@@ -24,17 +24,17 @@ class DownloadView extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Save original demo audio or files you have permission to copy. One active copy · 1 GB storage limit.',
+                    'Save authorized audio. One active transfer · 1 GB storage limit. Interrupted remote downloads can resume after reauthorization.',
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Bilibili downloads: unsupported (rights not established). Network download/resume is not enabled in this prototype.',
+                    'Bilibili downloads remain unsupported (rights not established). Only explicit provider grants enable remote storage.',
                   ),
                   if (downloads.busy)
                     TextButton.icon(
                       onPressed: downloads.cancel,
                       icon: const Icon(Icons.cancel_outlined),
-                      label: const Text('Cancel active copy'),
+                      label: const Text('Cancel active transfer'),
                     ),
                 ],
               ),
@@ -66,13 +66,27 @@ class DownloadView extends StatelessWidget {
                       '${item.state.name} · ${(item.bytes / 1024 / 1024).toStringAsFixed(1)} MB',
                 ),
                 trailing: item.state != DownloadState.copying
-                    ? IconButton(
-                        tooltip: 'Remove offline copy',
-                        onPressed: () => perform(
-                          context,
-                          () => downloads.remove(item.track.id),
-                        ),
-                        icon: const Icon(Icons.delete_outline),
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (item.resumable)
+                            IconButton(
+                              tooltip: 'Resume download',
+                              onPressed: () => perform(
+                                context,
+                                () => downloads.save(item.track),
+                              ),
+                              icon: const Icon(Icons.play_circle_outline),
+                            ),
+                          IconButton(
+                            tooltip: 'Remove download',
+                            onPressed: () => perform(
+                              context,
+                              () => downloads.remove(item.track.id),
+                            ),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
                       )
                     : null,
               );

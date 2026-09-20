@@ -66,7 +66,7 @@ void main() {
       await Directory('${root.path}/demo').delete(recursive: true);
       expect(
         (await resolver.resolve(DemoCatalog.decoderTracks.first)).uri,
-        path,
+        File(path).absolute.path,
       );
       await downloader.remove('demo:1');
       expect(await File(path).exists(), isFalse);

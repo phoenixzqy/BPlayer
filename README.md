@@ -79,13 +79,13 @@ The media library comes from `media_kit_libs_audio`.
 | Library | Create, rename, delete, import, select chapters, merge without duplicate identities, remove/reorder chapters |
 | Player | Native decode, queue, previous/next, seek, ±15 seconds, 0.75–2× speed, sleep timer, bookmarks, persisted resume; one fresh resolution on expiry-shaped CDN failure |
 | Persistence | SQLite albums, stable references, progress, last track, bookmarks, offline references |
-| Offline | Authorized local/demo copies, one active job, 200-item / 1 GB limits, cancellation, `.part` cleanup, size/SHA-256 verification, atomic final rename |
+| Offline | Authorized local/demo copies and explicitly granted HTTPS downloads; one active job, 200-item / 1 GB limits, recoverable partials, validator-aware range resume, SHA-256/container checks, atomic publication |
 | Discovery | Explicit demo/live choice, signed paginated Bilibili search, BV/video/page import, accessible favorites/seasons/series |
 | Account | QR generation, bounded polling, scan/confirm/expiry states, secure cookie+refresh-token storage, explicit session check and local logout |
 | UI | Compact bottom navigation, medium rail, wide player pane; keyboard and 200% text coverage |
 
-**Not implemented:** general network downloads or HTTP range-resume,
-automatic cookie refresh, background mobile playback/interruption handling,
+**Not implemented:** arbitrary download-URL import, automatic cookie refresh,
+background mobile playback/interruption handling,
 lock-screen/headset integration, arbitrary short-link redirects, automatic
 upstream album refresh, or remote queue synchronization. Importing a source
 again and merging is an explicit refresh that preserves existing local titles
@@ -140,6 +140,37 @@ but automatic refresh is deliberately not invented: expired sessions require
 a fresh QR. Logout clears this application's local session, not every other
 device's Bilibili session.
 
+### Authorized remote downloads
+
+Remote offline storage is a separate capability, never inferred from a playable
+URL. A provider must attach a `RemoteDownloadGrant` to its ephemeral
+`PlaybackSource`, supplying established permission, expected byte count,
+SHA-256 digest, and an allowed audio extension. Bilibili is rejected even if
+an adapter accidentally supplies a grant. The bundled demo continues to work
+entirely offline; this prototype does not invite arbitrary URL downloads.
+
+`ResumableHttpDownloads` uses credential-free HTTPS with redirects disabled.
+Plain HTTP is permitted only for explicitly enabled loopback tests. It sends
+`Range`/`If-Range` with a strong ETag, or a valid Last-Modified fallback, and
+verifies 206 start/end/total and response lengths. A 200 fallback truncates the
+old prefix; changed validators trigger at most one fresh request. Changed
+authorized hashes restart rather than append. Unknown or malformed ranges,
+oversized responses, wrong hashes, and wrong audio containers cannot publish.
+
+Cancellation and interruptions retain validated `.part` files and bounded
+recovery records. **Offline → Resume download** resolves the stable track again
+and obtains a fresh grant/URL. Recovery records contain no playback URLs,
+cookies, or authorization headers. Unresumable/orphaned partials are removed.
+A final file is hash/container-verified and renamed before SQLite publication;
+recovery metadata remains until that database update succeeds, covering a
+crash between the two. Removing a download removes its partial state too.
+
+`test/resumable_http_downloads_test.dart` uses an actual loopback `HttpServer`
+and original generated PCM bytes to test broken connections, process-style
+recovery, ETag/Last-Modified resume, 200 fallback, resource changes, malformed
+ranges, cancellation, quota, integrity, credential isolation, and controller
+state. These tests do not imply authorization to download Bilibili media.
+
 ## Source map and performance constraints
 
 ```text
@@ -149,12 +180,12 @@ lib/features/library/         user-owned album snapshots and views
 lib/features/discovery/       explicit provider selection, search/import
 lib/features/player/          transport, queue, resume and isolated progress
 lib/features/session/         typed QR state and account view
-lib/features/downloads/       bounded local offline lifecycle
+lib/features/downloads/       bounded offline lifecycle and resume presentation
 lib/infrastructure/bilibili/  HTTP, WBI, catalog/resolver, secure session adapter
 lib/infrastructure/demo/      deterministic original-audio catalog
 lib/infrastructure/playback/  media_kit engine adapter
 lib/infrastructure/persistence/ SQLite adapter
-lib/infrastructure/storage/   local audio picker and local-first resolution
+lib/infrastructure/storage/   local resolution and authorized HTTP range storage
 lib/shared/widgets/           reusable presentation components
 test/                         fixtures, persistence, state, adaptive widgets
 integration_test/             real native decoder and restart smoke

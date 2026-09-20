@@ -5,9 +5,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../core/contracts.dart';
+import '../../core/downloads.dart';
 import '../../core/models.dart';
 
-enum DownloadState { copying, ready, cancelled, failed }
+enum DownloadState { copying, ready, cancelled, failed, paused }
 
 class DownloadItem {
   const DownloadItem(
@@ -16,31 +17,43 @@ class DownloadItem {
     this.bytes = 0,
     this.total = 0,
     this.error,
+    this.resumable = false,
   });
   final Track track;
   final DownloadState state;
   final int bytes;
   final int total;
   final String? error;
+  final bool resumable;
 }
 
 class DownloadController extends ChangeNotifier {
-  DownloadController(this.repository, this.resolver, this.directory);
+  DownloadController(
+    this.repository,
+    this.resolver,
+    this.directory, {
+    this.remoteStore,
+  });
   final LibraryRepository repository;
   final PlaybackResolver resolver;
   final Directory directory;
+  final RemoteDownloadStore? remoteStore;
   static const quota = 1024 * 1024 * 1024;
   final Map<String, DownloadItem> items = {};
   bool _busy = false;
   bool _cancelled = false;
   bool _closing = false;
   Completer<void>? _activeDone;
+  DownloadCancellation? _remoteCancellation;
   bool get busy => _busy;
   Future<void> restore(List<Album> albums) async {
     await directory.create(recursive: true);
-    await for (final file in directory.list()) {
-      if (file is File && p.extension(file.path) == '.part') {
-        await file.delete();
+    final recovered = await remoteStore?.recover() ?? <RecoveredDownload>[];
+    if (remoteStore == null) {
+      await for (final file in directory.list()) {
+        if (file is File && p.extension(file.path) == '.part') {
+          await file.delete();
+        }
       }
     }
     final tracks = {
@@ -68,6 +81,19 @@ class DownloadController extends ChangeNotifier {
         await repository.setOfflinePath(entry.key, null);
       }
     }
+    for (final item in recovered) {
+      if (item.completedPath != null) {
+        await repository.setOfflinePath(item.track.id, item.completedPath);
+        await remoteStore!.acknowledge(item.track.id);
+      }
+      items[item.track.id] = DownloadItem(
+        item.track,
+        item.completedPath == null ? DownloadState.paused : DownloadState.ready,
+        bytes: item.bytes,
+        total: item.total,
+        resumable: item.completedPath == null,
+      );
+    }
     notifyListeners();
   }
 
@@ -90,9 +116,15 @@ class DownloadController extends ChangeNotifier {
     _busy = true;
     _activeDone = Completer<void>();
     _cancelled = false;
+    _remoteCancellation = DownloadCancellation();
     File? partial;
     try {
       final source = await resolver.resolve(track);
+      final uri = Uri.tryParse(source.uri);
+      if (uri?.scheme == 'https' || uri?.scheme == 'http') {
+        await _saveRemote(track, source);
+        return;
+      }
       final input = File(source.uri);
       final length = await input.length();
       var used = 0;
@@ -176,17 +208,62 @@ class DownloadController extends ChangeNotifier {
         error: e is AppFailure
             ? e.message
             : 'Unable to save audio. Check disk space and file access.',
+        resumable: e is DownloadTransferFailure && e.resumable,
+        bytes: e is DownloadTransferFailure ? e.bytes : 0,
+        total: e is DownloadTransferFailure ? e.total : 0,
       );
     } finally {
       _busy = false;
       _activeDone?.complete();
       _activeDone = null;
+      _remoteCancellation = null;
       if (!_closing) notifyListeners();
     }
   }
 
+  Future<void> _saveRemote(Track track, PlaybackSource source) async {
+    final store = remoteStore;
+    if (store == null || source.downloadGrant == null) {
+      throw const AppFailure(
+        'This provider has not supplied an authorized remote download.',
+      );
+    }
+    items[track.id] = DownloadItem(
+      track,
+      DownloadState.copying,
+      total: source.downloadGrant!.bytes,
+    );
+    notifyListeners();
+    final result = await store.download(track, source, _remoteCancellation!, (
+      bytes,
+      total,
+    ) {
+      items[track.id] = DownloadItem(
+        track,
+        DownloadState.copying,
+        bytes: bytes,
+        total: total,
+      );
+      notifyListeners();
+    });
+    if (result.completedPath != null) {
+      await repository.setOfflinePath(track.id, result.completedPath);
+      await store.acknowledge(track.id);
+    }
+    items[track.id] = DownloadItem(
+      track,
+      result.completedPath != null
+          ? DownloadState.ready
+          : DownloadState.cancelled,
+      bytes: result.bytes,
+      total: result.total,
+      resumable: result.completedPath == null && result.bytes > 0,
+    );
+  }
+
   void cancel() {
     _cancelled = true;
+    _remoteCancellation?.cancel();
   }
 
   Future<void> shutdown() async {
@@ -201,6 +278,7 @@ class DownloadController extends ChangeNotifier {
     }
     final path = await repository.offlinePath(trackId);
     if (path != null && await File(path).exists()) await File(path).delete();
+    await remoteStore?.remove(trackId);
     await repository.setOfflinePath(trackId, null);
     items.remove(trackId);
     notifyListeners();

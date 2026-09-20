@@ -38,6 +38,39 @@ AppServices fixture() {
 }
 
 void main() {
+  testWidgets(
+    'paused authorized transfers expose accessible Resume and Remove controls',
+    (tester) async {
+      final services = fixture();
+      services.downloads.items['paused'] = DownloadItem(
+        DemoCatalog.decoderTracks.first,
+        DownloadState.paused,
+        bytes: 1024,
+        total: 8192,
+        resumable: true,
+      );
+      await tester.pumpWidget(
+        BPlayerApp(
+          services: services,
+          initialDestination: AppDestination.offline,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Resume download'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.play_circle_outline),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(find.byTooltip('Remove download'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    },
+  );
   testWidgets('capture destinations select real app surfaces without network', (
     tester,
   ) async {

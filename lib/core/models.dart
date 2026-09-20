@@ -57,10 +57,25 @@ class Album {
       Album(id: id, title: title ?? this.title, tracks: tracks ?? this.tracks);
 }
 
+/// Issued only when the provider has established offline rights for this media.
+class RemoteDownloadGrant {
+  const RemoteDownloadGrant({
+    required this.sha256,
+    required this.bytes,
+    required this.extension,
+    required this.permission,
+  });
+  final String sha256;
+  final int bytes;
+  final String extension;
+  final String permission;
+}
+
 class PlaybackSource {
-  const PlaybackSource(this.uri, {this.headers = const {}});
+  const PlaybackSource(this.uri, {this.headers = const {}, this.downloadGrant});
   final String uri;
   final Map<String, String> headers;
+  final RemoteDownloadGrant? downloadGrant;
 }
 
 class SearchPage {

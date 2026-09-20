@@ -18,6 +18,7 @@ import '../infrastructure/demo/demo_catalog.dart';
 import '../infrastructure/persistence/sqlite_library.dart';
 import '../infrastructure/playback/media_kit_engine.dart';
 import '../infrastructure/storage/local_audio.dart';
+import '../infrastructure/storage/resumable_http_downloads.dart';
 
 class AppServices {
   AppServices({
@@ -63,6 +64,9 @@ class AppServices {
       repository,
       resolver,
       Directory(p.join(directory.path, 'offline')),
+      remoteStore: ResumableHttpDownloads(
+        Directory(p.join(directory.path, 'offline')),
+      ),
     );
     final player = PlayerController(MediaKitEngine(), resolver, repository);
     await library.load();
