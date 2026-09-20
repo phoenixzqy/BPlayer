@@ -13,7 +13,7 @@ class WbiSigner {
       final nav = await api.get('/x/web-interface/nav', allowAnonymous: true);
       final images = nav['wbi_img'] as Map?;
       if (images == null) {
-        throw const AppFailure('Bilibili signing keys are unavailable.');
+        throw const AppFailure.localized(MessageKey.signingUnavailable);
       }
       String key(dynamic value) =>
           Uri.parse(value as String).pathSegments.last.split('.').first;
@@ -96,7 +96,7 @@ class WbiSigner {
   static String mixin(String image, String sub) {
     final raw = image + sub;
     if (raw.length != 64) {
-      throw const AppFailure('Bilibili signing key format changed.');
+      throw const AppFailure.localized(MessageKey.signingChanged);
     }
     return _table.take(32).map((i) => raw[i]).join();
   }

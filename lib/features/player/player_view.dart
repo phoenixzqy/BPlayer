@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import 'player_controller.dart';
+import 'playback_mode_button.dart';
 import 'seek_control.dart';
 
 class MiniPlayer extends StatelessWidget {
@@ -16,21 +18,28 @@ class MiniPlayer extends StatelessWidget {
       return Material(
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
         child: ListTile(
+          isThreeLine: player.errorMessage != null,
           leading: const AlbumArtwork(size: 42),
           title: Text(
-            track.title,
+            context.trackTitle(track),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: Text(
-            player.loading
-                ? 'Preparing audio…'
-                : 'Now playing · ${player.rate}×',
-            maxLines: 1,
+            player.errorMessage != null
+                ? context.message(player.errorMessage!)
+                : player.loading
+                ? context.l10n.preparingAudio
+                : context.l10n.playingRate(player.rate),
+            maxLines: player.errorMessage == null ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: player.errorMessage == null
+                ? null
+                : TextStyle(color: Theme.of(context).colorScheme.error),
           ),
           onTap: onExpand,
           trailing: IconButton(
-            tooltip: player.isPlaying ? 'Pause' : 'Play',
+            tooltip: player.isPlaying ? context.l10n.pause : context.l10n.play,
             onPressed: () => perform(context, player.toggle),
             icon: Icon(
               player.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
@@ -52,34 +61,40 @@ class PlayerView extends StatelessWidget {
     builder: (context, _) {
       final track = player.current;
       if (track == null) {
-        return const EmptyState(
+        return EmptyState(
           icon: Icons.headphones_rounded,
-          title: 'Your next chapter',
-          message: 'Choose a chapter from your library to start listening.',
+          title: context.l10n.nextChapterHeading,
+          message: context.l10n.chooseChapter,
         );
       }
       return ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          Text('NOW PLAYING', style: Theme.of(context).textTheme.labelLarge),
+          Text(
+            context.l10n.nowPlayingHeading,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
           const SizedBox(height: 20),
           if (showArtwork) ...[
             const Center(child: AlbumArtwork(size: 160)),
             const SizedBox(height: 24),
           ],
-          Text(track.title, style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            context.trackTitle(track),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
           const SizedBox(height: 8),
           Text(
-            '${track.kind.name.toUpperCase()} · ${track.author}',
+            '${context.sourceLabel(track.kind)} · ${context.trackAuthor(track)}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 20),
           if (player.loading) const LinearProgressIndicator(),
-          if (player.error != null)
+          if (player.errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                player.error!,
+                context.message(player.errorMessage!),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
@@ -90,12 +105,12 @@ class PlayerView extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               IconButton(
-                tooltip: 'Previous chapter',
+                tooltip: context.l10n.previousChapter,
                 onPressed: () => perform(context, player.previous),
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
               IconButton(
-                tooltip: 'Rewind 15 seconds',
+                tooltip: context.l10n.rewind,
                 onPressed: () => perform(context, () => player.skip(-15)),
                 icon: const Icon(Icons.replay_rounded),
               ),
@@ -109,16 +124,18 @@ class PlayerView extends StatelessWidget {
                       ? Icons.pause_rounded
                       : Icons.play_arrow_rounded,
                   size: 36,
-                  semanticLabel: player.isPlaying ? 'Pause' : 'Play',
+                  semanticLabel: player.isPlaying
+                      ? context.l10n.pause
+                      : context.l10n.play,
                 ),
               ),
               IconButton(
-                tooltip: 'Forward 15 seconds',
+                tooltip: context.l10n.forward,
                 onPressed: () => perform(context, () => player.skip(15)),
                 icon: const Icon(Icons.fast_forward_rounded),
               ),
               IconButton(
-                tooltip: 'Next chapter',
+                tooltip: context.l10n.nextChapter,
                 onPressed: () => perform(context, player.next),
                 icon: const Icon(Icons.skip_next_rounded),
               ),
@@ -129,51 +146,70 @@ class PlayerView extends StatelessWidget {
             alignment: WrapAlignment.center,
             spacing: 8,
             children: [
+              PlaybackModeButton(
+                value: player.mode,
+                enabled: !player.loading,
+                onChanged: (mode) =>
+                    perform(context, () => player.setMode(mode)),
+              ),
               PopupMenuButton<double>(
-                tooltip: 'Playback speed',
+                tooltip: context.l10n.playbackSpeed,
                 initialValue: player.rate,
                 onSelected: (v) => perform(context, () => player.setRate(v)),
                 itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
-                    .map((v) => PopupMenuItem(value: v, child: Text('$v×')))
+                    .map(
+                      (v) => PopupMenuItem(
+                        value: v,
+                        child: Text(context.l10n.speedValue(v)),
+                      ),
+                    )
                     .toList(),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
-                  child: Text('${player.rate}× Speed'),
+                  child: Text(context.l10n.speedLabel(player.rate)),
                 ),
               ),
               PopupMenuButton<int>(
-                tooltip: 'Sleep timer',
+                tooltip: context.l10n.sleepTimer,
                 onSelected: (v) =>
                     player.sleep(v == 0 ? null : Duration(minutes: v)),
                 itemBuilder: (_) => [0, 5, 15, 30, 60]
                     .map(
                       (v) => PopupMenuItem(
                         value: v,
-                        child: Text(v == 0 ? 'Off' : '$v minutes'),
+                        child: Text(
+                          v == 0 ? context.l10n.off : context.l10n.minutes(v),
+                        ),
                       ),
                     )
                     .toList(),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Text(
-                    player.sleepUntil == null ? 'Sleep timer' : 'Sleep set',
+                    player.sleepUntil == null
+                        ? context.l10n.sleepTimer
+                        : context.l10n.sleepUntil(player.sleepUntil!),
                   ),
                 ),
               ),
               IconButton(
-                tooltip: 'Add bookmark',
+                tooltip: context.l10n.addBookmark,
                 onPressed: () => perform(context, () async {
-                  await player.bookmark();
+                  await player.bookmark(
+                    label: context.l10n.bookmarkAt(
+                      clock(player.position.value),
+                    ),
+                  );
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Bookmark saved')),
+                      SnackBar(content: Text(context.l10n.bookmarkSaved)),
                     );
                   }
                 }),
                 icon: const Icon(Icons.bookmark_add_outlined),
               ),
               IconButton(
-                tooltip: 'Saved bookmarks',
+                tooltip: context.l10n.savedBookmarks,
                 onPressed: () => perform(context, () async {
                   final bookmarks = await player.repository.bookmarks(track.id);
                   if (!context.mounted) return;
@@ -183,12 +219,16 @@ class PlayerView extends StatelessWidget {
                       child: ListView(
                         shrinkWrap: true,
                         children: [
-                          const ListTile(title: Text('Bookmarks')),
+                          ListTile(title: Text(context.l10n.bookmarks)),
                           if (bookmarks.isEmpty)
-                            const ListTile(title: Text('No bookmarks yet')),
+                            ListTile(title: Text(context.l10n.noBookmarks)),
                           ...bookmarks.map(
                             (b) => ListTile(
-                              title: Text(b.label),
+                              title: Text(
+                                b.label.isEmpty
+                                    ? context.l10n.bookmarkAt(clock(b.position))
+                                    : b.label,
+                              ),
                               trailing: Text(clock(b.position)),
                               onTap: () {
                                 Navigator.pop(context);
@@ -207,7 +247,7 @@ class PlayerView extends StatelessWidget {
           ),
           const Divider(height: 32),
           Text(
-            'UP NEXT · ${player.queue.length} chapters',
+            context.l10n.upNext(player.queue.length),
             style: Theme.of(context).textTheme.labelLarge,
           ),
           const SizedBox(height: 8),
@@ -227,18 +267,16 @@ class PlayerView extends StatelessWidget {
                         : Icons.queue_music,
                   ),
                   title: Text(
-                    entry.value.title,
+                    context.trackTitle(entry.value),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  onTap: () => perform(
-                    context,
-                    () => player.start(player.queue, entry.key),
-                  ),
+                  onTap: () =>
+                      perform(context, () => player.selectChapter(entry.key)),
                 ),
               ),
           if (player.queue.length - player.index > 12)
-            const Text('More chapters follow automatically.'),
+            Text(context.l10n.moreChapters),
         ],
       );
     },

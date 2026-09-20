@@ -60,6 +60,61 @@ final navData = {
   },
 };
 void main() {
+  for (final host in ['passport.bilibili.com', 'account.bilibili.com']) {
+    test('QR generation accepts the verified $host login origin', () async {
+      final api = BilibiliApi(
+        Dio()
+          ..httpClientAdapter = FixtureAdapter(
+            (_) => response({
+              'url':
+                  'https://$host/h5/account-h5/auth/scan-web?qrcode_key=fixture',
+              'qrcode_key': 'fixture',
+            }),
+          ),
+      );
+      final session = SessionController(BilibiliSession(api, MemoryVault()));
+      addTearDown(session.dispose);
+      await session.begin();
+      expect(session.state, LoginState.waiting);
+      expect(Uri.parse(session.qrUrl!).host, host);
+      expect(api.cookieHeader(Uri.https('account.bilibili.com', '/')), isEmpty);
+    });
+  }
+  for (final url in [
+    'http://account.bilibili.com/scan',
+    'https://account.bilibili.com.evil.invalid/scan',
+    'https://evil.invalid/scan',
+    'https://user@account.bilibili.com/scan',
+    'https://account.bilibili.com:8443/scan',
+  ]) {
+    test('QR generation rejects untrusted login origin $url', () async {
+      final api = BilibiliApi(
+        Dio()
+          ..httpClientAdapter = FixtureAdapter(
+            (_) => response({'url': url, 'qrcode_key': 'fixture'}),
+          ),
+      );
+      await expectLater(
+        BilibiliSession(api, MemoryVault()).generate(),
+        throwsA(isA<AppFailure>()),
+      );
+    });
+  }
+  test(
+    'QR errors retain the safe provider cause rather than blaming network',
+    () async {
+      final api = BilibiliApi(
+        Dio()
+          ..httpClientAdapter = FixtureAdapter((_) => response({}, code: -352)),
+      );
+      final session = SessionController(BilibiliSession(api, MemoryVault()));
+      addTearDown(session.dispose);
+      await session.begin();
+      expect(session.state, LoginState.error);
+      expect(session.message, contains('risk control'));
+      expect(session.qrUrl, isNull);
+    },
+  );
   test(
     'cookie scope respects path boundaries, expiry and rejects foreign domains',
     () {

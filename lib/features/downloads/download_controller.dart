@@ -16,14 +16,17 @@ class DownloadItem {
     this.state, {
     this.bytes = 0,
     this.total = 0,
-    this.error,
+    this.errorMessage,
+    this.orphan = false,
     this.resumable = false,
   });
   final Track track;
   final DownloadState state;
   final int bytes;
   final int total;
-  final String? error;
+  final AppMessage? errorMessage;
+  String? get error => errorMessage?.message;
+  final bool orphan;
   final bool resumable;
 }
 
@@ -66,16 +69,16 @@ class DownloadController extends ChangeNotifier {
           tracks[entry.key] ??
           Track(
             id: entry.key,
-            title: 'Saved audio from a deleted album',
+            title: '',
             kind: SourceKind.local,
             source: entry.value,
-            author: 'Offline copy',
           );
       if (await file.exists()) {
         items[entry.key] = DownloadItem(
           track,
           DownloadState.ready,
           bytes: await file.length(),
+          orphan: !tracks.containsKey(entry.key),
         );
       } else if (!await file.exists()) {
         await repository.setOfflinePath(entry.key, null);
@@ -99,19 +102,13 @@ class DownloadController extends ChangeNotifier {
 
   Future<void> save(Track track) async {
     if (!items.containsKey(track.id) && items.length >= 200) {
-      throw const AppFailure(
-        'The offline list is limited to 200 items. Remove saved copies before adding more.',
-      );
+      throw const AppFailure.localized(MessageKey.offlineListLimit);
     }
     if (track.downloadPermission != DownloadPermission.allowed) {
-      throw const AppFailure(
-        'Bilibili downloads are unsupported: permission to store this content has not been established.',
-      );
+      throw const AppFailure.localized(MessageKey.offlineUnsupported);
     }
     if (_busy || _closing) {
-      throw const AppFailure(
-        'One download is active. Wait or cancel it first.',
-      );
+      throw const AppFailure.localized(MessageKey.downloadBusy);
     }
     _busy = true;
     _activeDone = Completer<void>();
@@ -133,9 +130,7 @@ class DownloadController extends ChangeNotifier {
         if (entry is File) used += await entry.length();
       }
       if (length == 0 || used + length > quota) {
-        throw const AppFailure(
-          'Offline storage is limited to 1 GB; remove files before saving more.',
-        );
+        throw const AppFailure.localized(MessageKey.storageLimit);
       }
       final extension = p.extension(input.path).toLowerCase();
       if (!{
@@ -147,7 +142,7 @@ class DownloadController extends ChangeNotifier {
         '.aac',
         '.opus',
       }.contains(extension)) {
-        throw const AppFailure('Unsupported local audio container.');
+        throw const AppFailure.localized(MessageKey.unsupportedContainer);
       }
       final name = sha256.convert(utf8.encode(track.id)).toString();
       final destination = File(p.join(directory.path, '$name$extension'));
@@ -189,7 +184,7 @@ class DownloadController extends ChangeNotifier {
         if (await partial.length() != length ||
             await sha256.bind(partial.openRead()).first !=
                 await sha256.bind(input.openRead()).first) {
-          throw const AppFailure('File changed during copy. Try again.');
+          throw const AppFailure.localized(MessageKey.fileChanged);
         }
         await partial.rename(destination.path);
         await repository.setOfflinePath(track.id, destination.path);
@@ -205,9 +200,9 @@ class DownloadController extends ChangeNotifier {
       items[track.id] = DownloadItem(
         track,
         DownloadState.failed,
-        error: e is AppFailure
-            ? e.message
-            : 'Unable to save audio. Check disk space and file access.',
+        errorMessage: e is AppFailure
+            ? e.presentation
+            : const AppMessage(MessageKey.saveAudioFailed),
         resumable: e is DownloadTransferFailure && e.resumable,
         bytes: e is DownloadTransferFailure ? e.bytes : 0,
         total: e is DownloadTransferFailure ? e.total : 0,
@@ -224,9 +219,7 @@ class DownloadController extends ChangeNotifier {
   Future<void> _saveRemote(Track track, PlaybackSource source) async {
     final store = remoteStore;
     if (store == null || source.downloadGrant == null) {
-      throw const AppFailure(
-        'This provider has not supplied an authorized remote download.',
-      );
+      throw const AppFailure.localized(MessageKey.downloadUnauthorized);
     }
     items[track.id] = DownloadItem(
       track,
@@ -274,7 +267,7 @@ class DownloadController extends ChangeNotifier {
 
   Future<void> remove(String trackId) async {
     if (_busy) {
-      throw const AppFailure('Wait for the active copy before removing files.');
+      throw const AppFailure.localized(MessageKey.waitForCopy);
     }
     final path = await repository.offlinePath(trackId);
     if (path != null && await File(path).exists()) await File(path).delete();

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models.dart';
+import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../downloads/download_controller.dart';
 import '../player/player_controller.dart';
@@ -39,37 +40,49 @@ class LibraryView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'A little space to listen.',
+                    context.l10n.libraryHeading,
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 8),
-                  const Text('Your library. Your pace. One chapter at a time.'),
+                  Text(context.l10n.librarySubtitle),
                   const SizedBox(height: 24),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
                     children: [
                       FilledButton.icon(
-                        onPressed: () => perform(context, library.importFiles),
+                        onPressed: () => perform(
+                          context,
+                          () => library.importFiles(
+                            title: context.l10n.localListening,
+                          ),
+                        ),
                         icon: const Icon(Icons.audio_file_outlined),
-                        label: const Text('Import audio'),
+                        label: Text(context.l10n.importAudio),
                       ),
                       OutlinedButton.icon(
                         onPressed: onDiscover,
                         icon: const Icon(Icons.add_link),
-                        label: const Text('Discover'),
+                        label: Text(context.l10n.discover),
                       ),
                       OutlinedButton.icon(
                         onPressed: () async {
-                          final name = await askName(context, 'Create album');
+                          final name = await askName(
+                            context,
+                            context.l10n.createAlbum,
+                          );
                           if (name != null && context.mounted) {
                             await perform(context, () async {
-                              await library.create(name);
+                              await library.create(
+                                name.trim().isEmpty
+                                    ? context.l10n.untitledAlbum
+                                    : name,
+                              );
                             });
                           }
                         },
                         icon: const Icon(Icons.add),
-                        label: const Text('New album'),
+                        label: Text(context.l10n.newAlbum),
                       ),
                     ],
                   ),
@@ -82,23 +95,26 @@ class LibraryView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'MEET BPLAYER',
+                            context.l10n.meetBplayer,
                             style: Theme.of(context).textTheme.labelLarge,
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Try the original audio demo',
+                            context.l10n.demoHeading,
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            'Three original narrated chapters. Real audio, no account, no network. Demo is always explicit.',
-                          ),
+                          Text(context.l10n.demoDescription),
                           const SizedBox(height: 12),
                           FilledButton.tonalIcon(
-                            onPressed: () => perform(context, library.openDemo),
+                            onPressed: () => perform(
+                              context,
+                              () => library.openDemo(
+                                title: context.l10n.demoAlbum,
+                              ),
+                            ),
                             icon: const Icon(Icons.headphones_rounded),
-                            label: const Text('Open demo album'),
+                            label: Text(context.l10n.openDemo),
                           ),
                         ],
                       ),
@@ -106,7 +122,7 @@ class LibraryView extends StatelessWidget {
                   ),
                   const SizedBox(height: 28),
                   Text(
-                    'YOUR ALBUMS · ${library.albums.length}',
+                    context.l10n.yourAlbums(library.albums.length),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ],
@@ -114,12 +130,10 @@ class LibraryView extends StatelessWidget {
             ),
           ),
           if (library.albums.isEmpty)
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Your library is ready for its first chapter. Import your own audio or choose the demo above.',
-                ),
+                padding: const EdgeInsets.all(24),
+                child: Text(context.l10n.emptyLibrary),
               ),
             ),
           SliverList.builder(
@@ -136,12 +150,14 @@ class LibraryView extends StatelessWidget {
                     contentPadding: const EdgeInsets.all(14),
                     leading: AlbumArtwork(index: index),
                     title: Text(
-                      album.title,
+                      album.title.isEmpty
+                          ? context.l10n.untitledAlbum
+                          : album.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      '${album.tracks.length} chapters · Local album',
+                      context.l10n.localChapterCount(album.tracks.length),
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => library.select(album),
@@ -177,49 +193,53 @@ class AlbumView extends StatelessWidget {
         child: Row(
           children: [
             IconButton(
-              tooltip: 'Back to library',
+              tooltip: context.l10n.backToLibrary,
               onPressed: () => library.select(null),
               icon: const Icon(Icons.arrow_back),
             ),
             Expanded(
               child: Text(
-                album.title,
+                album.title.isEmpty ? context.l10n.untitledAlbum : album.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
             PopupMenuButton<String>(
-              tooltip: 'Album options',
+              tooltip: context.l10n.albumOptions,
               onSelected: (action) async {
                 if (action == 'rename') {
                   final name = await askName(
                     context,
-                    'Rename album',
+                    context.l10n.renameAlbum,
                     initial: album.title,
                   );
                   if (name != null && context.mounted) {
                     await perform(
                       context,
-                      () => library.update(album.copyWith(title: name)),
+                      () => library.update(
+                        album.copyWith(
+                          title: name.trim().isEmpty
+                              ? context.l10n.untitledAlbum
+                              : name,
+                        ),
+                      ),
                     );
                   }
                 } else if (action == 'delete') {
                   final confirmed = await showDialog<bool>(
                     context: context,
                     builder: (context) => AlertDialog(
-                      title: const Text('Delete this album?'),
-                      content: const Text(
-                        'Original audio files are not removed. Offline copies can be removed in Offline.',
-                      ),
+                      title: Text(context.l10n.deleteAlbumQuestion),
+                      content: Text(context.l10n.deleteAlbumDescription),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.pop(context, false),
-                          child: const Text('Cancel'),
+                          child: Text(context.l10n.cancel),
                         ),
                         FilledButton(
                           onPressed: () => Navigator.pop(context, true),
-                          child: const Text('Delete'),
+                          child: Text(context.l10n.delete),
                         ),
                       ],
                     ),
@@ -229,9 +249,15 @@ class AlbumView extends StatelessWidget {
                   }
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'rename', child: Text('Rename album')),
-                PopupMenuItem(value: 'delete', child: Text('Delete album')),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'rename',
+                  child: Text(context.l10n.renameAlbum),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(context.l10n.deleteAlbum),
+                ),
               ],
             ),
           ],
@@ -247,21 +273,20 @@ class AlbumView extends StatelessWidget {
             FilledButton.icon(
               onPressed: album.tracks.isEmpty
                   ? null
-                  : () => perform(context, () => player.start(album.tracks, 0)),
+                  : () => perform(context, () => player.startAlbum(album)),
               icon: const Icon(Icons.play_arrow),
-              label: const Text('Play album'),
+              label: Text(context.l10n.playAlbum),
             ),
-            Text('${album.tracks.length} chapters · Drag to reorder'),
+            Text(context.l10n.reorderChapterCount(album.tracks.length)),
           ],
         ),
       ),
       if (album.tracks.isEmpty)
-        const Expanded(
+        Expanded(
           child: EmptyState(
             icon: Icons.library_music,
-            title: 'An open chapter',
-            message:
-                'Use Discover to preview tracks and merge them into this album.',
+            title: context.l10n.emptyAlbum,
+            message: context.l10n.emptyAlbumHelp,
           ),
         ),
       if (album.tracks.isNotEmpty)
@@ -280,12 +305,12 @@ class AlbumView extends StatelessWidget {
                 key: ValueKey(track.id),
                 track: track,
                 onPlay: () =>
-                    perform(context, () => player.start(album.tracks, index)),
+                    perform(context, () => player.startAlbum(album, at: index)),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     PopupMenuButton<String>(
-                      tooltip: 'Chapter options',
+                      tooltip: context.l10n.chapterOptions,
                       onSelected: (value) => perform(context, () async {
                         if (value == 'save') {
                           await downloads.save(track);
@@ -304,23 +329,23 @@ class AlbumView extends StatelessWidget {
                           value: 'save',
                           child: Text(
                             track.kind == SourceKind.bilibili
-                                ? 'Offline unavailable (rights)'
-                                : 'Save offline',
+                                ? context.l10n.offlineRights
+                                : context.l10n.saveOffline,
                           ),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'remove',
-                          child: Text('Remove from album'),
+                          child: Text(context.l10n.removeFromAlbum),
                         ),
                       ],
                     ),
                     ReorderableDragStartListener(
                       index: index,
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
                         child: Icon(
                           Icons.drag_handle,
-                          semanticLabel: 'Drag to reorder chapter',
+                          semanticLabel: context.l10n.reorderChapter,
                         ),
                       ),
                     ),

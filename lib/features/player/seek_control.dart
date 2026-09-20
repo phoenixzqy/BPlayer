@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import 'player_controller.dart';
 
@@ -26,20 +27,27 @@ class _SeekControlState extends State<SeekControl> {
             .toDouble();
         return Column(
           children: [
-            Slider(
-              label: clock(Duration(milliseconds: value.round())),
-              value: value,
-              max: max,
-              onChanged: duration > Duration.zero
-                  ? (v) => setState(() => _dragPosition = v)
-                  : null,
-              onChangeEnd: (v) {
-                setState(() => _dragPosition = null);
-                perform(
-                  context,
-                  () => widget.player.seek(Duration(milliseconds: v.round())),
-                );
-              },
+            Semantics(
+              label: context.l10n.seekPosition,
+              child: Slider(
+                label: clock(Duration(milliseconds: value.round())),
+                value: value,
+                max: max,
+                semanticFormatterCallback: (value) => context.l10n.seekValue(
+                  clock(Duration(milliseconds: value.round())),
+                  clock(duration),
+                ),
+                onChanged: duration > Duration.zero
+                    ? (v) => setState(() => _dragPosition = v)
+                    : null,
+                onChangeEnd: (v) {
+                  setState(() => _dragPosition = null);
+                  perform(
+                    context,
+                    () => widget.player.seek(Duration(milliseconds: v.round())),
+                  );
+                },
+              ),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

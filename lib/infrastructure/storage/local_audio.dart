@@ -24,7 +24,6 @@ class FileAudioPicker implements LocalAudioPicker {
             title: p.basenameWithoutExtension(file.name),
             kind: SourceKind.local,
             source: file.path!,
-            author: 'Local audio · selected by you',
           ),
         )
         .toList();
@@ -47,15 +46,13 @@ class LocalFirstResolver implements PlaybackResolver {
         return remote.resolve(track);
       case SourceKind.local:
         if (!await File(track.source).exists()) {
-          throw const AppFailure(
-            'This local file has moved or is unavailable. Import it again.',
-          );
+          throw const AppFailure.localized(MessageKey.localFileMissing);
         }
         return PlaybackSource(p.normalize(p.absolute(track.source)));
       case SourceKind.demo:
         final asset = DemoCatalog.assetFiles[track.source];
         if (asset == null) {
-          throw const AppFailure('Unknown demo chapter.');
+          throw const AppFailure.localized(MessageKey.unknownDemo);
         }
         final file = File(p.join(directory.path, track.source));
         if (!await file.exists()) {

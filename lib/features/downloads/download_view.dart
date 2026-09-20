@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../shared/widgets/common.dart';
+import '../../l10n/l10n.dart';
 import 'download_controller.dart';
 
 class DownloadView extends StatelessWidget {
@@ -19,35 +20,30 @@ class DownloadView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Keep a chapter close',
+                    context.l10n.offlineHeading,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Save authorized audio. One active transfer · 1 GB storage limit. Interrupted remote downloads can resume after reauthorization.',
-                  ),
+                  Text(context.l10n.offlineDescription),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Bilibili downloads remain unsupported (rights not established). Only explicit provider grants enable remote storage.',
-                  ),
+                  Text(context.l10n.offlineNotice),
                   if (downloads.busy)
                     TextButton.icon(
                       onPressed: downloads.cancel,
                       icon: const Icon(Icons.cancel_outlined),
-                      label: const Text('Cancel active transfer'),
+                      label: Text(context.l10n.cancelTransfer),
                     ),
                 ],
               ),
             ),
           ),
           if (items.isEmpty)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               hasScrollBody: false,
               child: EmptyState(
                 icon: Icons.offline_pin_outlined,
-                title: 'Ready for offline listening',
-                message:
-                    'Open an album, then use a chapter’s menu → Save offline.',
+                title: context.l10n.offlineEmpty,
+                message: context.l10n.offlineEmptyHelp,
               ),
             ),
           SliverList.builder(
@@ -60,10 +56,21 @@ class DownloadView extends StatelessWidget {
                       ? Icons.offline_pin
                       : Icons.downloading,
                 ),
-                title: Text(item.track.title),
+                title: Text(
+                  item.orphan
+                      ? context.l10n.orphanAudio
+                      : context.trackTitle(item.track),
+                ),
                 subtitle: Text(
-                  item.error ??
-                      '${item.state.name} · ${(item.bytes / 1024 / 1024).toStringAsFixed(1)} MB',
+                  item.errorMessage != null
+                      ? context.message(item.errorMessage!)
+                      : context.l10n.downloadStatus(switch (item.state) {
+                          DownloadState.copying => context.l10n.copying,
+                          DownloadState.ready => context.l10n.ready,
+                          DownloadState.cancelled => context.l10n.cancelled,
+                          DownloadState.failed => context.l10n.failed,
+                          DownloadState.paused => context.l10n.paused,
+                        }, item.bytes / 1024 / 1024),
                 ),
                 trailing: item.state != DownloadState.copying
                     ? Row(
@@ -71,7 +78,7 @@ class DownloadView extends StatelessWidget {
                         children: [
                           if (item.resumable)
                             IconButton(
-                              tooltip: 'Resume download',
+                              tooltip: context.l10n.resumeDownload,
                               onPressed: () => perform(
                                 context,
                                 () => downloads.save(item.track),
@@ -79,7 +86,7 @@ class DownloadView extends StatelessWidget {
                               icon: const Icon(Icons.play_circle_outline),
                             ),
                           IconButton(
-                            tooltip: 'Remove download',
+                            tooltip: context.l10n.removeDownload,
                             onPressed: () => perform(
                               context,
                               () => downloads.remove(item.track.id),

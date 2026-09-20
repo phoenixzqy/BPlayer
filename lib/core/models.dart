@@ -1,6 +1,14 @@
+import 'messages.dart';
+export 'messages.dart';
+
 enum SourceKind { demo, local, bilibili }
 
 enum DownloadPermission { allowed, unsupported }
+
+Duration resumablePosition(Duration saved, Duration duration) =>
+    duration > Duration.zero && saved >= duration - const Duration(seconds: 1)
+    ? Duration.zero
+    : saved;
 
 class Track {
   const Track({
@@ -23,6 +31,16 @@ class Track {
   final int page;
   final Duration duration;
   final String author;
+  Track withDuration(Duration value) => Track(
+    id: id,
+    title: title,
+    kind: kind,
+    source: source,
+    cid: cid,
+    page: page,
+    duration: value,
+    author: author,
+  );
   DownloadPermission get downloadPermission => kind == SourceKind.bilibili
       ? DownloadPermission.unsupported
       : DownloadPermission.allowed;
@@ -85,8 +103,30 @@ class SearchPage {
 }
 
 class AppFailure implements Exception {
-  const AppFailure(this.message);
-  final String message;
+  const AppFailure(String message)
+    : _diagnostic = message,
+      _key = MessageKey.operationFailed,
+      _arguments = const {},
+      _presentation = null;
+  const AppFailure.localized(
+    MessageKey key, {
+    Map<String, Object> arguments = const {},
+  }) : _key = key,
+       _arguments = arguments,
+       _presentation = null,
+       _diagnostic = null;
+  const AppFailure.fromMessage(AppMessage presentation)
+    : _presentation = presentation,
+      _key = MessageKey.operationFailed,
+      _arguments = const {},
+      _diagnostic = null;
+  final MessageKey _key;
+  final Map<String, Object> _arguments;
+  final AppMessage? _presentation;
+  AppMessage get presentation =>
+      _presentation ?? AppMessage(_key, arguments: _arguments);
+  final String? _diagnostic;
+  String get message => _diagnostic ?? presentation.message;
   @override
   String toString() => message;
 }

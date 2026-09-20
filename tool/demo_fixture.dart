@@ -19,10 +19,15 @@ Future<void> main() async {
   );
   const play = bool.fromEnvironment('BPLAYER_FIXTURE_PLAY');
   const dark = bool.fromEnvironment('BPLAYER_FIXTURE_DARK');
+  const locale = String.fromEnvironment(
+    'BPLAYER_FIXTURE_LOCALE',
+    defaultValue: 'en',
+  );
   final support = await getApplicationSupportDirectory();
   final services = await AppServices.create(
     dataDirectory: Directory(p.join(support.path, 'capture-fixture')),
   );
+  await services.settings.setLanguage(locale);
   const album = Album(
     id: 'capture-demo',
     title: 'The quiet station · DEMO',
@@ -40,7 +45,7 @@ Future<void> main() async {
   if (surface == 'offline') {
     await services.downloads.save(DemoCatalog.tracks.first);
   }
-  if (play) await services.player.start(album.tracks, 0);
+  if (play) await services.player.startAlbum(album);
   final destination = switch (surface) {
     'discover' => AppDestination.discover,
     'offline' => AppDestination.offline,

@@ -61,9 +61,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     final staging = File('${file.path}.new');
     final json = jsonEncode(record.toJson());
     if (utf8.encode(json).length > 16384) {
-      throw const AppFailure(
-        'Download recovery metadata exceeds its size limit.',
-      );
+      throw const AppFailure.localized(MessageKey.metadataLimit);
     }
     await staging.writeAsString(json, flush: true);
     await staging.rename(file.path);
@@ -88,9 +86,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
   @override
   Future<void> remove(String trackId) async {
     if (_busy) {
-      throw const AppFailure(
-        'Wait for the active download before removing files.',
-      );
+      throw const AppFailure.localized(MessageKey.waitForDownload);
     }
     for (final extension in audioExtensions) {
       for (final suffix in ['', '.part']) {
@@ -106,9 +102,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
   @override
   Future<List<RecoveredDownload>> recover() async {
     if (_busy) {
-      throw const AppFailure(
-        'Cannot recover downloads while a transfer is active.',
-      );
+      throw const AppFailure.localized(MessageKey.recoveryBusy);
     }
     await directory.create(recursive: true);
     final recovered = <RecoveredDownload>[];
@@ -172,7 +166,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     DownloadCancellation cancellation,
     void Function(int, int) onProgress,
   ) async {
-    if (_busy) throw const AppFailure('One remote download is already active.');
+    if (_busy) throw const AppFailure.localized(MessageKey.remoteBusy);
     final uri = Uri.tryParse(source.uri);
     final stableUri = Uri.tryParse(track.source);
     final grant = source.downloadGrant;
@@ -193,9 +187,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         !(uri.scheme == 'https' || loopback)) {
-      throw const AppFailure(
-        'This remote source has no valid, explicit offline authorization.',
-      );
+      throw const AppFailure.localized(MessageKey.invalidAuthorization);
     }
     _busy = true;
     var record = DownloadRecord(
@@ -229,9 +221,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       if (record.total > quotaBytes ||
           used + record.total - bytes + 16384 > quotaBytes ||
           (previous == null && jobs >= maxJobs)) {
-        throw const AppFailure(
-          'Offline quota exceeded. Remove copies or partial downloads before retrying.',
-        );
+        throw const AppFailure.localized(MessageKey.quotaExceeded);
       }
       if (bytes > record.total ||
           (bytes > 0 && bytes < record.total && record.validator == null)) {
@@ -255,9 +245,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           record = record.withValidator(null, false);
           bytes = 0;
           if (attempt == 1) {
-            throw const _InvalidTransfer(
-              'The server repeatedly changed the download resource.',
-            );
+            throw const _InvalidTransfer(MessageKey.resourceChanged);
           }
         }
       }
@@ -289,8 +277,11 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       var bytes = await partial.exists() ? await partial.length() : 0;
       final invalid =
           error is _InvalidTransfer ||
-          (error is AppFailure && error.message.contains('integrity')) ||
-          (error is AppFailure && error.message.contains('container'));
+          (error is AppFailure &&
+              {
+                MessageKey.integrityFailed,
+                MessageKey.containerMismatch,
+              }.contains(error.presentation.key));
       final resumable =
           !invalid &&
           bytes > 0 &&
@@ -303,12 +294,12 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       if (cancellation.cancelled) {
         return RecoveredDownload(track, bytes, record.total);
       }
-      throw DownloadTransferFailure(
+      throw DownloadTransferFailure.localized(
         error is AppFailure
-            ? error.message
+            ? error.presentation
             : error is _InvalidTransfer
-            ? error.message
-            : 'Transfer interrupted. Retry or resume when the connection is available.',
+            ? AppMessage(error.key)
+            : const AppMessage(MessageKey.transferInterrupted),
         resumable: resumable,
         bytes: bytes,
         total: record.total,
@@ -350,16 +341,12 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       }
       if (response.statusCode != HttpStatus.ok &&
           response.statusCode != HttpStatus.partialContent) {
-        throw const AppFailure(
-          'The authorized media server rejected the download. No redirects or authentication are followed.',
-        );
+        throw const AppFailure.localized(MessageKey.serverRejected);
       }
       if ((response.headers.value(HttpHeaders.contentEncodingHeader) ??
               'identity') !=
           'identity') {
-        throw const _InvalidTransfer(
-          'Encoded range responses are not supported.',
-        );
+        throw const _InvalidTransfer(MessageKey.encodedRange);
       }
       final validator = _validator(response.headers);
       if (response.statusCode == HttpStatus.partialContent) {
@@ -372,9 +359,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             int.tryParse(match[3]!) != record.total ||
             (response.contentLength >= 0 &&
                 response.contentLength != record.total - offset)) {
-          throw const _InvalidTransfer(
-            'The server returned a malformed or inconsistent Content-Range.',
-          );
+          throw const _InvalidTransfer(MessageKey.invalidRange);
         }
         if (offset > 0 &&
             (validator.$1 != record.validator ||
@@ -385,9 +370,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         offset = 0;
         if (response.contentLength >= 0 &&
             response.contentLength != record.total) {
-          throw const _InvalidTransfer(
-            'The remote resource length changed. Obtain fresh authorization before downloading.',
-          );
+          throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
         }
       }
       record = record.withValidator(validator.$1, validator.$2);
@@ -400,9 +383,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       await for (final chunk in response.timeout(timeout)) {
         if (cancellation.cancelled) break;
         if (bytes + chunk.length > record.total) {
-          throw const _InvalidTransfer(
-            'The response exceeded the authorized size.',
-          );
+          throw const _InvalidTransfer(MessageKey.responseTooLarge);
         }
         await output.writeFrom(chunk);
         bytes += chunk.length;
@@ -414,9 +395,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       }
       await output.flush();
       if (!cancellation.cancelled && bytes != record.total) {
-        throw const AppFailure(
-          'Transfer interrupted before the authorized audio was complete.',
-        );
+        throw const AppFailure.localized(MessageKey.transferIncomplete);
       }
       return record;
     } finally {
@@ -454,6 +433,6 @@ class _RestartTransfer implements Exception {
 }
 
 class _InvalidTransfer implements Exception {
-  const _InvalidTransfer(this.message);
-  final String message;
+  const _InvalidTransfer(this.key);
+  final MessageKey key;
 }

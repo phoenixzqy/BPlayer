@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../features/discovery/discovery_view.dart';
 import '../features/downloads/download_view.dart';
+import '../features/history/history_view.dart';
 import '../features/library/library_view.dart';
 import '../features/player/player_view.dart';
 import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
+import '../l10n/l10n.dart';
 import 'services.dart';
 
-enum AppDestination { library, discover, offline, account, player }
+enum AppDestination { library, discover, offline, account, history, player }
 
 class BPlayerApp extends StatelessWidget {
   const BPlayerApp({
@@ -23,13 +25,22 @@ class BPlayerApp extends StatelessWidget {
   final AppDestination initialDestination;
   final ThemeMode themeMode;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'BPlayer',
-    debugShowCheckedModeBanner: false,
-    themeMode: themeMode,
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
-    home: AppShell(services: services, initialDestination: initialDestination),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: services.settings,
+    builder: (context, _) => MaterialApp(
+      onGenerateTitle: (context) => context.l10n.appTitle,
+      locale: services.settings.locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      debugShowCheckedModeBanner: false,
+      themeMode: themeMode,
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      home: AppShell(
+        services: services,
+        initialDestination: initialDestination,
+      ),
+    ),
   );
   ThemeData _theme(Brightness brightness) => ThemeData(
     useMaterial3: true,
@@ -60,12 +71,12 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int section = 0;
   bool playerVisible = false;
-  static const labels = ['Library', 'Discover', 'Offline', 'Account'];
   static const icons = [
     Icons.library_music_outlined,
     Icons.explore_outlined,
     Icons.offline_pin_outlined,
     Icons.person_outline,
+    Icons.history,
   ];
   @override
   void initState() {
@@ -105,6 +116,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final services = widget.services;
+    final labels = [
+      context.l10n.library,
+      context.l10n.discover,
+      context.l10n.offline,
+      context.l10n.account,
+      context.l10n.history,
+    ];
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): () {
@@ -144,14 +162,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 onImported: () => navigate(0),
               ),
               2 => DownloadView(downloads: services.downloads),
-              _ => SessionView(session: services.session),
+              4 => HistoryView(history: services.history),
+              _ => SessionView(
+                session: services.session,
+                settings: services.settings,
+              ),
             };
             return Scaffold(
               appBar: AppBar(
-                title: Text(playerVisible ? 'Now playing' : 'BPlayer'),
+                title: Text(
+                  playerVisible
+                      ? context.l10n.nowPlaying
+                      : context.l10n.appTitle,
+                ),
                 leading: playerVisible
                     ? IconButton(
-                        tooltip: 'Close player',
+                        tooltip: context.l10n.closePlayer,
                         onPressed: () => setState(() => playerVisible = false),
                         icon: const Icon(Icons.keyboard_arrow_down),
                       )
@@ -161,7 +187,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     padding: const EdgeInsets.only(right: 20),
                     child: Center(
                       child: Text(
-                        'LISTEN, SIMPLY',
+                        context.l10n.tagline,
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ),

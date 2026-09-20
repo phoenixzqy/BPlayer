@@ -16,11 +16,11 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
   Track _summary(Map item) {
     final bv = item['bvid'] as String?;
     if (bv == null || !_bv.hasMatch(bv)) {
-      throw const AppFailure('Bilibili returned an invalid video identity.');
+      throw const AppFailure.localized(MessageKey.invalidVideo);
     }
     return Track(
       id: 'bilibili:$bv',
-      title: plain('${item['title'] ?? 'Untitled video'}'),
+      title: plain('${item['title'] ?? ''}'),
       kind: SourceKind.bilibili,
       source: bv,
       author:
@@ -32,7 +32,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
   Future<SearchPage> search(String query, {int page = 1}) async {
     if (query.trim().isEmpty) return const SearchPage([]);
     if (page < 1 || page > 25) {
-      throw const AppFailure('Search is limited to 25 pages.');
+      throw const AppFailure.localized(MessageKey.searchLimit);
     }
     final result = await api.get(
       '/x/web-interface/wbi/search/type',
@@ -54,7 +54,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
     final data = await api.get('/x/web-interface/view', query: {'bvid': bvid});
     final pages = data['pages'] as List?;
     if (pages == null || pages.isEmpty) {
-      throw const AppFailure('This video has no accessible chapters.');
+      throw const AppFailure.localized(MessageKey.noChapters);
     }
     final result = pages
         .whereType<Map>()
@@ -76,7 +76,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
         )
         .toList();
     if (result.isEmpty) {
-      throw const AppFailure('The selected page does not exist.');
+      throw const AppFailure.localized(MessageKey.pageMissing);
     }
     return result;
   }
@@ -96,9 +96,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
         }.contains(uri.host) ||
         uri.userInfo.isNotEmpty ||
         (uri.hasPort && uri.port != 443)) {
-      throw const AppFailure(
-        'Use a BV ID or a full HTTPS bilibili.com video/collection URL. Short links are not followed.',
-      );
+      throw const AppFailure.localized(MessageKey.invalidSource);
     }
     final segments = uri.pathSegments;
     if (segments.length >= 2 &&
@@ -139,15 +137,13 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
     if (series != null && mid != null) {
       return _collection('series', series, mid);
     }
-    throw const AppFailure(
-      'Unsupported source. Paste a video, favorites fid, season_id, or series_id URL.',
-    );
+    throw const AppFailure.localized(MessageKey.unsupportedSource);
   }
 
   Future<List<Track>> _collection(String kind, String id, String? mid) async {
     if (!RegExp(r'^\d+$').hasMatch(id) ||
         (mid != null && !RegExp(r'^\d+$').hasMatch(mid))) {
-      throw const AppFailure('Invalid collection identity.');
+      throw const AppFailure.localized(MessageKey.invalidCollection);
     }
     final videos = <Track>[];
     for (var page = 1; page <= 5; page++) {
@@ -181,15 +177,11 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
       videos.addAll(items.map(_summary));
       if (items.length < 20 || data['has_more'] == false) break;
       if (page == 5) {
-        throw const AppFailure(
-          'This collection exceeds the 100-video preview limit. Import a smaller collection or individual videos.',
-        );
+        throw const AppFailure.localized(MessageKey.collectionLimit);
       }
     }
     if (videos.isEmpty) {
-      throw const AppFailure(
-        'This collection is empty, private, or unavailable.',
-      );
+      throw const AppFailure.localized(MessageKey.collectionUnavailable);
     }
     // Bounded, sequential metadata reads avoid bursts against an unstable public API.
     final tracks = <Track>[];
@@ -198,9 +190,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
       if (!seen.add(item.source)) continue;
       tracks.addAll(await video(item.source));
       if (tracks.length > 500) {
-        throw const AppFailure(
-          'Collection exceeds the 500-chapter import limit.',
-        );
+        throw const AppFailure.localized(MessageKey.importLimit);
       }
     }
     return tracks;
@@ -227,9 +217,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
             .toList() ??
         [];
     if (audio.isEmpty) {
-      throw const AppFailure(
-        'No permitted DASH audio is available for this account or region.',
-      );
+      throw const AppFailure.localized(MessageKey.noAudio);
     }
     audio.sort(
       (a, b) => ((a['bandwidth'] as num?) ?? 0).compareTo(
@@ -239,7 +227,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
     final item = audio.first;
     final uri = Uri.tryParse('${item['baseUrl'] ?? item['base_url']}');
     if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty) {
-      throw const AppFailure('Bilibili returned an unsafe media address.');
+      throw const AppFailure.localized(MessageKey.unsafeMedia);
     }
     // CDN requests intentionally carry no account cookies or refresh token.
     return PlaybackSource(

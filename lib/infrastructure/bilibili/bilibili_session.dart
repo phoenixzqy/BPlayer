@@ -7,6 +7,9 @@ class BilibiliSession implements SessionGateway {
   BilibiliSession(this.api, this.vault);
   final BilibiliApi api;
   final SessionVault vault;
+  // The live generate endpoint moved its QR page to account on 2026-09-20.
+  // These are QR destinations, not hosts authorized to receive our cookies.
+  static const _qrHosts = {'passport.bilibili.com', 'account.bilibili.com'};
   int _generation = 0;
   Future<void> _write = Future.value();
   @override
@@ -38,10 +41,12 @@ class BilibiliSession implements SessionGateway {
     final key = data['qrcode_key'];
     if (uri == null ||
         uri.scheme != 'https' ||
-        uri.host != 'passport.bilibili.com' ||
+        !_qrHosts.contains(uri.host) ||
+        uri.userInfo.isNotEmpty ||
+        uri.port != 443 ||
         key is! String ||
         key.isEmpty) {
-      throw const AppFailure('Unexpected login QR response.');
+      throw const AppFailure.localized(MessageKey.unexpectedQr);
     }
     return QrChallenge(uri.toString(), key);
   }
@@ -70,7 +75,7 @@ class BilibiliSession implements SessionGateway {
             .cookieHeader(Uri.https('api.bilibili.com', '/'))
             .contains('SESSDATA=')) {
           api.clearCookies();
-          throw const AppFailure('No valid session cookies returned.');
+          throw const AppFailure.localized(MessageKey.noSessionCookies);
         }
         _write = vault.write(
           jsonEncode({
@@ -88,7 +93,7 @@ class BilibiliSession implements SessionGateway {
             ? LoginState.signedIn
             : LoginState.signedOut;
       default:
-        throw const AppFailure('Unknown login state.');
+        throw const AppFailure.localized(MessageKey.unknownLogin);
     }
   }
 

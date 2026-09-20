@@ -84,13 +84,9 @@ class BilibiliApi {
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 412 || e.response?.statusCode == 429) {
-        throw const AppFailure(
-          'Bilibili risk control: wait before trying again.',
-        );
+        throw const AppFailure.localized(MessageKey.riskControl);
       }
-      throw const AppFailure(
-        'Bilibili network request failed. Check your connection and try again.',
-      );
+      throw const AppFailure.localized(MessageKey.networkFailed);
     }
   }
 
@@ -102,29 +98,27 @@ class BilibiliApi {
         ? jsonDecode(response.data as String)
         : response.data;
     if (body is! Map) {
-      throw const AppFailure('Bilibili returned an unexpected response.');
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
     }
     final code = body['code'];
     if (code != 0 && !(allowAnonymous && code == -101)) {
-      throw AppFailure(switch (code) {
-        -101 => 'Bilibili session expired or login required. Sign in again.',
-        -404 || 62002 => 'This Bilibili item is deleted or unavailable.',
-        -403 || 62012 =>
-          'This content is private, region-limited, or requires entitlement.',
-        -352 ||
-        -412 ||
-        -509 => 'Bilibili risk control rejected this request. Try later.',
-        _ => 'Bilibili rejected this request (code $code).',
-      });
+      throw AppFailure.localized(
+        switch (code) {
+          -101 => MessageKey.loginRequired,
+          -404 || 62002 => MessageKey.itemUnavailable,
+          -403 || 62012 => MessageKey.restrictedContent,
+          -352 || -412 || -509 => MessageKey.riskRejected,
+          _ => MessageKey.requestRejected,
+        },
+        arguments: {'code': '$code'},
+      );
     }
     final data = body['data'];
     if (data is! Map) {
-      throw const AppFailure('Bilibili response is missing expected data.');
+      throw const AppFailure.localized(MessageKey.missingData);
     }
     if (data.containsKey('v_voucher')) {
-      throw const AppFailure(
-        'Bilibili requires risk verification. Use its official app.',
-      );
+      throw const AppFailure.localized(MessageKey.verificationRequired);
     }
     return Map<String, dynamic>.from(data);
   }

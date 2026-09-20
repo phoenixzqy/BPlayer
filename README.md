@@ -32,6 +32,50 @@ is in `%USERPROFILE%\Downloads\BPlayer-prototype-20260920\Release\`.
 See [the prototype plan](plan/initial-prototype.md#delivery-2026-09-20) for
 the build identity, evidence, and remaining hardware/live-service gates.
 
+## Listening history and playback order
+
+**History** offers two views:
+
+- **Albums:** one recent-listening entry per album. **Resume listening** restores
+  that album's last chapter and position, using its current local chapter order.
+  The same source in two albums has independent resume positions.
+- **Timeline:** successful listening sessions, newest first, independent of
+  album grouping. Replaying a timeline entry resumes its saved track snapshot
+  and position as a single-track queue, not its former album.
+
+Choose **Sequential**, **Repeat album**, or **Shuffle** on an album-history
+entry or in the player. Album mode choices survive restart. Sequential stops
+at the end; repeat wraps to the first chapter; shuffle visits all chapters
+before another cycle and Previous follows listening order. Explicit queue
+selection preserves the album context. Failed playback attempts and merely
+restoring the application do not create listening events.
+
+History stays local and bounded: up to 200 album entries and 1,000 timeline
+entries, with paged timeline loading. Removing album history forgets its resume
+positions but preserves the timeline and playback-mode choice. Removing timeline
+history preserves album resume. Neither operation deletes albums, audio files,
+or bookmarks. Clear actions require confirmation.
+
+An existing library migrates without deleting its data. Older releases did not
+record listening timestamps, so the upgrade does not invent historical events.
+If the last chapter was removed or its source changed, select another chapter
+explicitly instead of silently resuming the wrong content.
+
+## Language
+
+English is the default, including on Chinese-language systems. Choose
+**Account -> Language -> 简体中文 / English** to change the entire application;
+the explicit choice is saved locally and restored before the main screen.
+User-created titles, imported source metadata, and the original demo story are
+not machine-translated.
+
+UI, accessibility labels, statuses, errors, counts, numbers, and dates use
+Flutter `gen-l10n` resources in `lib/l10n/app_en.arb` and `app_zh.arb`.
+Domain failures carry stable message identities; their safe English diagnostic
+text is not used as a translation lookup key. After changing resources, run
+`flutter gen-l10n`; generated Dart files are ignored by Git. Add both
+translations together and retain typed placeholders/plural forms.
+
 ## Development
 
 Pinned validation SDK: **Flutter 3.47.5 / Dart 3.13.4**, stable framework
@@ -117,10 +161,12 @@ The media library comes from `media_kit_libs_audio`.
 | Library | Create, rename, delete, import, select chapters, merge without duplicate identities, remove/reorder chapters |
 | Player | Native decode, queue, previous/next, seek, ±15 seconds, 0.75–2× speed, sleep timer, bookmarks, persisted resume; one fresh resolution on expiry-shaped CDN failure |
 | Persistence | SQLite albums, stable references, progress, last track, bookmarks, offline references |
+| History | Album-owned resume and playback modes; chronological session snapshots; paged local history, remove/clear controls |
 | Offline | Authorized local/demo copies and explicitly granted HTTPS downloads; one active job, 200-item / 1 GB limits, recoverable partials, validator-aware range resume, SHA-256/container checks, atomic publication |
 | Discovery | Explicit demo/live choice, signed paginated Bilibili search, BV/video/page import, accessible favorites/seasons/series |
 | Account | QR generation, bounded polling, scan/confirm/expiry states, secure cookie+refresh-token storage, explicit session check and local logout |
 | UI | Compact bottom navigation, medium rail, wide player pane; keyboard and 200% text coverage |
+| Language | English default, persisted English/Simplified Chinese selection, localized UI and typed failures |
 
 **Not implemented:** arbitrary download-URL import, automatic cookie refresh,
 background mobile playback/interruption handling,
@@ -170,6 +216,12 @@ controls can change. Failures remain visible; use Bilibili's official client
 for verification or restricted content. No application keys/secrets are shipped.
 
 QR login requires a real person to scan and confirm in the official app.
+The QR destination returned by the live API was observed at
+`account.bilibili.com` on 2026-09-20, while older documentation showed
+`passport.bilibili.com`. Both exact HTTPS origins are accepted for QR display;
+this does not extend the API cookie allowlist. The opt-in native Windows probe
+`flutter test integration_test/live/bilibili_probe.dart -d windows` verified
+generation and the unscanned waiting state. It does not confirm account login.
 Credentials go only into platform secure storage, never SQLite or application
 logs. Requests do not follow API redirects. Cookies are restricted by their
 domain/path and to HTTPS API/passport hosts; media CDN requests carry only
@@ -217,6 +269,8 @@ lib/core/                     typed models and injected contracts
 lib/features/library/         user-owned album snapshots and views
 lib/features/discovery/       explicit provider selection, search/import
 lib/features/player/          transport, queue, resume and isolated progress
+lib/features/history/         album and chronological listening history
+lib/features/settings/        explicit persisted language selection
 lib/features/session/         typed QR state and account view
 lib/features/downloads/       bounded offline lifecycle and resume presentation
 lib/infrastructure/bilibili/  HTTP, WBI, catalog/resolver, secure session adapter
@@ -225,6 +279,7 @@ lib/infrastructure/playback/  media_kit engine adapter
 lib/infrastructure/persistence/ SQLite adapter
 lib/infrastructure/storage/   local resolution and authorized HTTP range storage
 lib/shared/widgets/           reusable presentation components
+lib/l10n/                     English/Chinese resources and presentation helpers
 test/                         fixtures, persistence, state, adaptive widgets
 integration_test/             real native decoder and restart smoke
 ```

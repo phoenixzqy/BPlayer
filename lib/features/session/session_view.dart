@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../shared/widgets/common.dart';
+import '../../l10n/l10n.dart';
+import '../settings/settings_controller.dart';
 import 'session_controller.dart';
 
 class SessionView extends StatelessWidget {
-  const SessionView({super.key, required this.session});
+  const SessionView({super.key, required this.session, this.settings});
   final SessionController session;
+  final SettingsController? settings;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -13,13 +16,46 @@ class SessionView extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       children: [
         Text(
-          'Account & privacy',
+          context.l10n.accountHeading,
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 20),
-        const Text(
-          'An account is optional. The demo and your own files always work without login.',
-        ),
+        if (settings != null) ...[
+          Text(
+            context.l10n.language,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          Text(context.l10n.languageHelp),
+          const SizedBox(height: 12),
+          ListenableBuilder(
+            listenable: settings!,
+            builder: (context, _) => DropdownButtonFormField<String>(
+              key: ValueKey(settings!.locale.languageCode),
+              initialValue: settings!.locale.languageCode,
+              decoration: InputDecoration(labelText: context.l10n.language),
+              items: [
+                DropdownMenuItem(
+                  value: 'en',
+                  child: Text(context.l10n.english),
+                ),
+                DropdownMenuItem(
+                  value: 'zh',
+                  child: Text(context.l10n.chinese),
+                ),
+              ],
+              onChanged: settings!.saving
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        perform(context, () => settings!.setLanguage(value));
+                      }
+                    },
+            ),
+          ),
+          const Divider(height: 36),
+        ],
+        Text(context.l10n.optionalAccount),
         const SizedBox(height: 20),
         Card(
           child: Padding(
@@ -33,7 +69,9 @@ class SessionView extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Bilibili · ${session.state.name}',
+                        context.l10n.bilibiliState(
+                          context.loginState(session.state),
+                        ),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
@@ -41,15 +79,16 @@ class SessionView extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  session.message ??
-                      'Scan a QR code in the official Bilibili app to start a secure session.',
+                  session.statusMessage == null
+                      ? context.l10n.loginHelp
+                      : context.message(session.statusMessage!),
                 ),
                 if (session.qrUrl != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     child: Center(
                       child: Semantics(
-                        label: 'Bilibili login QR code',
+                        label: context.l10n.loginQr,
                         child: Container(
                           color: Colors.white,
                           padding: const EdgeInsets.all(10),
@@ -66,15 +105,15 @@ class SessionView extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: () => perform(context, session.begin),
                       icon: const Icon(Icons.qr_code),
-                      label: const Text('New login QR'),
+                      label: Text(context.l10n.newQr),
                     ),
                     OutlinedButton(
                       onPressed: () => perform(context, session.restore),
-                      child: const Text('Check saved session'),
+                      child: Text(context.l10n.checkSession),
                     ),
                     TextButton(
                       onPressed: () => perform(context, session.logout),
-                      child: const Text('Log out locally'),
+                      child: Text(context.l10n.logout),
                     ),
                   ],
                 ),
@@ -83,22 +122,16 @@ class SessionView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Session credentials are kept in platform secure storage, never in your library database or application logs. Cookies are sent only to the Bilibili API and passport hosts, not media CDNs.',
-        ),
+        Text(context.l10n.credentialNotice),
         const SizedBox(height: 16),
-        const Text(
-          'Automatic session renewal is not implemented. If your session expires, log in again. No real account login has been verified without a human scan.',
-        ),
+        Text(context.l10n.renewalNotice),
         const Divider(height: 36),
         Text(
-          'Prototype boundaries',
+          context.l10n.prototypeBoundaries,
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Bilibili offline downloads are disabled because content download rights cannot be established. Native background audio, headset/lock-screen controls, and mobile lifecycle behavior are not yet validated.',
-        ),
+        Text(context.l10n.prototypeNotice),
       ],
     ),
   );

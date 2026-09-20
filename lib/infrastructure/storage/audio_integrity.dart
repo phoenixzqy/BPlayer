@@ -11,9 +11,7 @@ Future<void> verifyAudioFile(
 ) async {
   if (await file.length() != bytes ||
       (await sha256.bind(file.openRead()).first).toString() != digest) {
-    throw const AppFailure(
-      'Downloaded audio failed its size or SHA-256 integrity check.',
-    );
+    throw const AppFailure.localized(MessageKey.integrityFailed);
   }
   final header = await file
       .openRead(0, bytes.clamp(0, 64))
@@ -37,8 +35,6 @@ Future<void> verifyAudioFile(
     _ => false,
   };
   if (!valid) {
-    throw const AppFailure(
-      'Downloaded bytes do not match the authorized audio container.',
-    );
+    throw const AppFailure.localized(MessageKey.containerMismatch);
   }
 }

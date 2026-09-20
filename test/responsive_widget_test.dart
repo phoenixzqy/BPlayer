@@ -9,6 +9,7 @@ import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/session/session_controller.dart';
+import 'package:bplayer/features/settings/settings_controller.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_session.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
@@ -18,7 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 
-AppServices fixture() {
+AppServices fixture({SettingsController? settings}) {
   final repo = MemoryLibrary();
   final resolver = FakeResolver();
   return AppServices(
@@ -34,6 +35,7 @@ AppServices fixture() {
       BilibiliSession(BilibiliApi(Dio()), MemoryVault()),
     ),
     repository: repo,
+    settings: settings,
   );
 }
 
@@ -89,6 +91,7 @@ void main() {
         AppDestination.discover => 'Find your next chapter',
         AppDestination.offline => 'Keep a chapter close',
         AppDestination.account => 'Account & privacy',
+        AppDestination.history => 'Listening history',
         AppDestination.player => 'Now playing',
       };
       expect(find.text(heading), findsOneWidget);
@@ -153,7 +156,7 @@ void main() {
           await services.player.start(DemoCatalog.decoderTracks, 0);
           await tester.pumpAndSettle();
           if (size.width < 1040) {
-            await tester.tap(find.text('Now playing · 1.0×'));
+            await tester.tap(find.byType(MiniPlayer));
             await tester.pumpAndSettle();
           }
           await tester.scrollUntilVisible(

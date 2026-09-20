@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../library/library_controller.dart';
 import 'discovery_controller.dart';
@@ -39,21 +40,21 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Find your next chapter',
+                    context.l10n.discoveryHeading,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 16),
                   SegmentedButton<bool>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: true,
-                        label: Text('Demo'),
-                        icon: Icon(Icons.science_outlined),
+                        label: Text(context.l10n.demo),
+                        icon: const Icon(Icons.science_outlined),
                       ),
                       ButtonSegment(
                         value: false,
-                        label: Text('Bilibili live'),
-                        icon: Icon(Icons.public),
+                        label: Text(context.l10n.bilibiliLive),
+                        icon: const Icon(Icons.public),
                       ),
                     ],
                     selected: {controller.useDemo},
@@ -64,16 +65,16 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                   const SizedBox(height: 12),
                   Text(
                     controller.useDemo
-                        ? 'Explicit demo · Original audio, no account required.'
-                        : 'Unofficial web API · availability and account restrictions apply. Never replaced by demo data.',
+                        ? context.l10n.demoNotice
+                        : context.l10n.liveNotice,
                   ),
                   const SizedBox(height: 20),
                   TextField(
                     controller: query,
-                    decoration: const InputDecoration(
-                      labelText: 'Search or paste a source',
-                      hintText: 'Title, BV ID, or full Bilibili URL',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.searchSource,
+                      hintText: context.l10n.searchHint,
+                      border: const OutlineInputBorder(),
                     ),
                     onSubmitted: (v) => controller.search(v),
                   ),
@@ -87,14 +88,14 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                             ? null
                             : () => controller.search(query.text),
                         icon: const Icon(Icons.search),
-                        label: const Text('Search'),
+                        label: Text(context.l10n.search),
                       ),
                       OutlinedButton.icon(
                         onPressed: controller.busy
                             ? null
                             : () => controller.import(query.text),
                         icon: const Icon(Icons.playlist_add),
-                        label: const Text('Preview source'),
+                        label: Text(context.l10n.previewSource),
                       ),
                     ],
                   ),
@@ -103,11 +104,11 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                       padding: EdgeInsets.only(top: 16),
                       child: LinearProgressIndicator(),
                     ),
-                  if (controller.error != null)
+                  if (controller.errorMessage != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(
-                        controller.error!,
+                        context.message(controller.errorMessage!),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
@@ -115,7 +116,9 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     ),
                   if (controller.preview.isNotEmpty) ...[
                     const SizedBox(height: 20),
-                    Text('${controller.selected.length} selected chapters'),
+                    Text(
+                      context.l10n.selectedChapters(controller.selected.length),
+                    ),
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
@@ -127,26 +130,28 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                               : () async {
                                   final name = await askName(
                                     context,
-                                    'Import as album',
+                                    context.l10n.importAsAlbum,
                                     initial: controller.useDemo
-                                        ? 'Demo listening'
-                                        : 'Bilibili listening',
+                                        ? context.l10n.demoListening
+                                        : context.l10n.bilibiliListening,
                                   );
                                   if (name != null && context.mounted) {
                                     await perform(context, () async {
                                       await widget.library.create(
-                                        name,
+                                        name.trim().isEmpty
+                                            ? context.l10n.untitledAlbum
+                                            : name,
                                         controller.selectedTracks,
                                       );
                                       widget.onImported();
                                     });
                                   }
                                 },
-                          child: const Text('New album'),
+                          child: Text(context.l10n.newAlbum),
                         ),
                         if (widget.library.albums.isNotEmpty)
                           PopupMenuButton<String>(
-                            tooltip: 'Merge into existing album',
+                            tooltip: context.l10n.mergeExisting,
                             onSelected: (id) => perform(context, () async {
                               final album = widget.library.albums.firstWhere(
                                 (a) => a.id == id,
@@ -166,13 +171,17 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                                 .map(
                                   (a) => PopupMenuItem(
                                     value: a.id,
-                                    child: Text(a.title),
+                                    child: Text(
+                                      a.title.isEmpty
+                                          ? context.l10n.untitledAlbum
+                                          : a.title,
+                                    ),
                                   ),
                                 )
                                 .toList(),
-                            child: const Padding(
-                              padding: EdgeInsets.all(14),
-                              child: Text('Merge into album'),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Text(context.l10n.mergeAlbum),
                             ),
                           ),
                       ],
@@ -189,8 +198,8 @@ class _DiscoveryViewState extends State<DiscoveryView> {
               return CheckboxListTile(
                 value: controller.selected.contains(track.id),
                 onChanged: (v) => controller.toggle(track.id, v ?? false),
-                title: Text(track.title),
-                subtitle: Text(track.author),
+                title: Text(context.trackTitle(track)),
+                subtitle: Text(context.trackAuthor(track)),
               );
             },
           ),
@@ -201,11 +210,11 @@ class _DiscoveryViewState extends State<DiscoveryView> {
               return ListTile(
                 leading: const Icon(Icons.audio_file_outlined),
                 title: Text(
-                  track.title,
+                  context.trackTitle(track),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text(track.author),
+                subtitle: Text(context.trackAuthor(track)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: controller.busy
                     ? null
@@ -219,7 +228,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                 onPressed: controller.busy
                     ? null
                     : () => controller.search(query.text, more: true),
-                child: const Text('Load next page'),
+                child: Text(context.l10n.loadNextPage),
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 32)),

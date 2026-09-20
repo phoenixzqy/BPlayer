@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models.dart';
+import '../../l10n/l10n.dart';
 
 String clock(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
@@ -14,15 +15,9 @@ Future<void> perform(
     await action();
   } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error is AppFailure
-                ? error.message
-                : 'The operation failed. Please try again.',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.failure(error))));
     }
   }
 }
@@ -41,17 +36,17 @@ Future<String?> askName(
         controller: controller,
         autofocus: true,
         maxLength: 120,
-        decoration: const InputDecoration(labelText: 'Album name'),
+        decoration: InputDecoration(labelText: context.l10n.albumName),
         onSubmitted: (v) => Navigator.pop(context, v),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, controller.text),
-          child: const Text('Save'),
+          child: Text(context.l10n.save),
         ),
       ],
     ),
@@ -140,13 +135,17 @@ class TrackTile extends StatelessWidget {
     selected: selected,
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
     leading: IconButton(
-      tooltip: 'Play ${track.title}',
+      tooltip: context.l10n.playTrack(context.trackTitle(track)),
       icon: const Icon(Icons.play_arrow_rounded),
       onPressed: onPlay,
     ),
-    title: Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+    title: Text(
+      context.trackTitle(track),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
     subtitle: Text(
-      '${track.kind == SourceKind.demo ? 'DEMO · ' : ''}${track.author}${track.duration > Duration.zero ? ' · ${clock(track.duration)}' : ''}',
+      '${track.kind == SourceKind.demo ? '${context.l10n.sourceDemo} · ' : ''}${context.trackAuthor(track)}${track.duration > Duration.zero ? ' · ${clock(track.duration)}' : ''}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),

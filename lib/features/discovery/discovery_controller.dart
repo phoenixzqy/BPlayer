@@ -8,7 +8,8 @@ class DiscoveryController extends ChangeNotifier {
   final Catalog demo;
   bool useDemo = true;
   bool busy = false;
-  String? error;
+  AppMessage? errorMessage;
+  String? get error => errorMessage?.message;
   List<Track> results = [];
   List<Track> preview = [];
   final Set<String> selected = {};
@@ -22,7 +23,7 @@ class DiscoveryController extends ChangeNotifier {
     results = [];
     preview = [];
     selected.clear();
-    error = null;
+    errorMessage = null;
     hasMore = false;
     notifyListeners();
   }
@@ -30,14 +31,14 @@ class DiscoveryController extends ChangeNotifier {
   Future<void> _run(Future<void> Function() action) async {
     if (busy) return;
     busy = true;
-    error = null;
+    errorMessage = null;
     notifyListeners();
     try {
       await action();
     } catch (e) {
-      error = e is AppFailure
-          ? e.message
-          : 'Provider protocol changed or the source is unavailable.';
+      errorMessage = e is AppFailure
+          ? e.presentation
+          : const AppMessage(MessageKey.providerUnavailable);
     } finally {
       busy = false;
       notifyListeners();

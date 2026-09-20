@@ -21,11 +21,13 @@ class LibraryController extends ChangeNotifier {
 
   Future<Album> create(String title, [List<Track> tracks = const []]) async {
     if (albums.length >= 200) {
-      throw const AppFailure('The prototype supports up to 200 albums.');
+      throw const AppFailure.localized(MessageKey.albumLimit);
     }
     final album = Album(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
-      title: title.trim().isEmpty ? 'Untitled album' : title.trim(),
+      title: title.trim().isEmpty
+          ? MessageKey.untitledAlbum.diagnostic
+          : title.trim(),
       tracks: List.unmodifiable(tracks),
     );
     await repository.saveAlbum(album);
@@ -58,12 +60,14 @@ class LibraryController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> importFiles() async {
+  Future<void> importFiles({String? title}) async {
     final tracks = await picker.pick();
-    if (tracks.isNotEmpty) await create('My local listening', tracks);
+    if (tracks.isNotEmpty) {
+      await create(title ?? MessageKey.localListening.diagnostic, tracks);
+    }
   }
 
-  Future<void> openDemo() async {
+  Future<void> openDemo({String? title}) async {
     final tracks = await demo.importSource('demo');
     final ids = tracks.map((track) => track.id).toSet();
     final existing = albums
@@ -72,7 +76,7 @@ class LibraryController extends ChangeNotifier {
     if (existing != null) {
       select(existing);
     } else {
-      await create('The quiet station · DEMO', tracks);
+      await create(title ?? MessageKey.demoAlbum.diagnostic, tracks);
     }
   }
 }

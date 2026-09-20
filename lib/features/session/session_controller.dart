@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../../core/models.dart';
 import '../../core/session.dart';
 export '../../core/session.dart' show LoginState;
 
@@ -8,7 +9,8 @@ class SessionController extends ChangeNotifier {
   final SessionGateway gateway;
   LoginState state = LoginState.signedOut;
   String? qrUrl;
-  String? message;
+  AppMessage? statusMessage;
+  String? get message => statusMessage?.message;
   String? _key;
   Timer? _poll;
   DateTime? _deadline;
@@ -20,13 +22,15 @@ class SessionController extends ChangeNotifier {
       final restored = await gateway.restore();
       if (generation != _generation) return;
       state = restored;
-      message = state == LoginState.expired
-          ? 'Session expired. Scan a new QR code.'
+      statusMessage = state == LoginState.expired
+          ? const AppMessage(MessageKey.sessionExpired)
           : null;
-    } catch (_) {
+    } catch (error) {
       if (generation != _generation) return;
       state = LoginState.error;
-      message = 'Could not restore secure session. Retry login.';
+      statusMessage = error is AppFailure
+          ? error.presentation
+          : const AppMessage(MessageKey.sessionRestoreFailed);
     }
     notifyListeners();
   }
@@ -41,13 +45,15 @@ class SessionController extends ChangeNotifier {
       _key = challenge.key;
       _deadline = DateTime.now().add(const Duration(minutes: 3));
       state = LoginState.waiting;
-      message = 'Scan with the official Bilibili app, then confirm.';
+      statusMessage = const AppMessage(MessageKey.scanQr);
       notifyListeners();
       _schedule(generation);
-    } catch (_) {
+    } catch (error) {
       if (generation != _generation) return;
       state = LoginState.error;
-      message = 'Unable to create a login QR. Check your connection.';
+      statusMessage = error is AppFailure
+          ? error.presentation
+          : const AppMessage(MessageKey.qrCreateFailed);
       notifyListeners();
     }
   }
@@ -66,6 +72,7 @@ class SessionController extends ChangeNotifier {
     }
     if (_deadline != null && DateTime.now().isAfter(_deadline!)) {
       state = LoginState.expired;
+      statusMessage = const AppMessage(MessageKey.qrExpired);
       qrUrl = null;
       _key = null;
       notifyListeners();
@@ -80,14 +87,13 @@ class SessionController extends ChangeNotifier {
         case LoginState.signedIn:
           qrUrl = null;
           _key = null;
-          message =
-              'Signed in. Credentials are stored in platform secure storage.';
+          statusMessage = const AppMessage(MessageKey.signedInSecure);
         case LoginState.scanned:
-          message = 'Scanned. Confirm in the official app.';
+          statusMessage = const AppMessage(MessageKey.qrScanned);
         case LoginState.expired:
           qrUrl = null;
           _key = null;
-          message = 'QR expired. Generate a new one.';
+          statusMessage = const AppMessage(MessageKey.qrExpired);
         default:
           break;
       }
@@ -95,12 +101,14 @@ class SessionController extends ChangeNotifier {
       if (state == LoginState.waiting || state == LoginState.scanned) {
         _schedule(generation);
       }
-    } catch (_) {
+    } catch (error) {
       if (generation != _generation) return;
       state = LoginState.error;
       qrUrl = null;
       _key = null;
-      message = 'Login failed. No session was accepted. Try a new QR.';
+      statusMessage = error is AppFailure
+          ? error.presentation
+          : const AppMessage(MessageKey.loginFailed);
       notifyListeners();
     } finally {
       if (_pollingGeneration == generation) _pollingGeneration = null;
@@ -118,7 +126,7 @@ class SessionController extends ChangeNotifier {
     cancel();
     await gateway.logout();
     state = LoginState.signedOut;
-    message = 'Local session removed. Other Bilibili sessions are not revoked.';
+    statusMessage = const AppMessage(MessageKey.loggedOut);
     notifyListeners();
   }
 

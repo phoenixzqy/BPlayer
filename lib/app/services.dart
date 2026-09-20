@@ -7,9 +7,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/contracts.dart';
 import '../features/discovery/discovery_controller.dart';
 import '../features/downloads/download_controller.dart';
+import '../features/history/history_controller.dart';
 import '../features/library/library_controller.dart';
 import '../features/player/player_controller.dart';
 import '../features/session/session_controller.dart';
+import '../features/settings/settings_controller.dart';
+import '../infrastructure/persistence/file_preferences.dart';
 import '../infrastructure/bilibili/bilibili_api.dart';
 import '../infrastructure/bilibili/bilibili_catalog.dart';
 import '../infrastructure/bilibili/bilibili_session.dart';
@@ -29,7 +32,11 @@ class AppServices {
     required this.session,
     required this.repository,
     this.http,
-  });
+    SettingsController? settings,
+    this.history,
+  }) : settings = settings ?? SettingsController();
+  final SettingsController settings;
+  final HistoryController? history;
   final LibraryController library;
   final PlayerController player;
   final DiscoveryController discovery;
@@ -37,9 +44,26 @@ class AppServices {
   final SessionController session;
   final LibraryRepository repository;
   final Dio? http;
-  static Future<AppServices> create({Directory? dataDirectory}) async {
+  static Future<SettingsController> loadSettings({
+    Directory? dataDirectory,
+  }) async {
+    final directory = dataDirectory ?? await getApplicationSupportDirectory();
+    final settings = SettingsController(
+      store: FilePreferences(
+        File(p.join(directory.path, 'language.preference')),
+      ),
+    );
+    await settings.load();
+    return settings;
+  }
+
+  static Future<AppServices> create({
+    Directory? dataDirectory,
+    SettingsController? settings,
+  }) async {
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
     await directory.create(recursive: true);
+    settings ??= await loadSettings(dataDirectory: directory);
     final factory = Platform.isWindows || Platform.isLinux
         ? databaseFactoryFfi
         : mobile.databaseFactory;
@@ -80,13 +104,17 @@ class AppServices {
       session: SessionController(BilibiliSession(api, SecureSessionVault())),
       repository: repository,
       http: dio,
+      settings: settings,
+      history: HistoryController(repository, player),
     );
   }
 
   Future<void>? _shutdown;
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
+    history?.dispose();
     session.dispose();
+    settings.dispose();
     discovery.dispose();
     library.dispose();
     await downloads.shutdown();

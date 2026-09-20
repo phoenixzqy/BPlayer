@@ -7,6 +7,7 @@ build/
 .scratch/
 .pub-cache/
 coverage/
+lib/l10n/generated/
 *.log
 *.iml
 .idea/

@@ -36,6 +36,12 @@ class DownloadTransferFailure extends AppFailure {
     this.bytes = 0,
     this.total = 0,
   });
+  const DownloadTransferFailure.localized(
+    super.presentation, {
+    this.resumable = false,
+    this.bytes = 0,
+    this.total = 0,
+  }) : super.fromMessage();
   final bool resumable;
   final int bytes;
   final int total;

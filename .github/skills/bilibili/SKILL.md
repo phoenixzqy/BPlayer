@@ -32,6 +32,11 @@ depends on it.
   require an authenticated session.
 - Web QR login uses a generated QR URL and a polling key. On confirmation, keep
   the complete cookie jar plus the returned refresh token in secure storage.
+- A live Windows probe on 2026-09-20 returned QR pages at
+  `https://account.bilibili.com/h5/account-h5/auth/scan-web`; older community
+  examples use `passport.bilibili.com`. Keep those exact HTTPS QR origins
+  separate from the API cookie allowlist. Do not allow arbitrary subdomains,
+  user information in the URL, or nonstandard ports.
 - The important cookies include `SESSDATA`, `bili_jct`, `DedeUserID`, and
   `DedeUserID__ckMd5`. Treat all of them as secrets.
 - Web endpoints do not require our own application key. Some requests require
@@ -104,3 +109,13 @@ Import rules:
 Use sanitized recorded fixtures for parsing and deterministic contract tests.
 Keep a small opt-in live probe for endpoint drift; it must not run in normal CI,
 must not require committed credentials, and must never mutate a user account.
+
+From the Windows-local staged checkout, the explicit anonymous probe is:
+
+```sh
+flutter test integration_test/live/bilibili_probe.dart -d windows
+```
+
+It generates an ephemeral QR and checks the unscanned state without displaying
+or logging its URL/key, accepting credentials, or asking anyone to scan. It is
+intentionally not named `*_test.dart`, so ordinary test discovery stays offline.

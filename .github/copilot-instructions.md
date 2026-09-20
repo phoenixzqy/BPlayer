@@ -39,6 +39,15 @@ URL immediately before streaming unless a permitted local download is present.
   merged, and edited independently of their upstream source.
 - Separate stable source identity, cached metadata, ephemeral playback
   resolution, and downloaded assets.
+- Album listening history owns its last chapter and position by album identity;
+  the same source can belong to several albums without sharing their resume
+  positions. Chronological listening history is a separate, bounded view.
+- Keep all application-facing text, errors, tooltips, semantic labels, and
+  parameterized messages in Flutter localization resources. Support English
+  and Simplified Chinese, with English as the default and a persisted explicit
+  language choice. Do not translate user-created titles or source metadata.
+- Domain/provider code exposes stable message identities and arguments, not
+  locale-dependent strings or `BuildContext`; presentation resolves translations.
 - Keep credentials out of SQLite and logs. Store session cookies and refresh
   tokens in platform secure storage.
 - Treat unofficial Bilibili web APIs as unstable adapters. Surface protocol,
