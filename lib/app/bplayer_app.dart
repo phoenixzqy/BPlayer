@@ -10,17 +10,26 @@ import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
 import 'services.dart';
 
+enum AppDestination { library, discover, offline, account, player }
+
 class BPlayerApp extends StatelessWidget {
-  const BPlayerApp({super.key, required this.services});
+  const BPlayerApp({
+    super.key,
+    required this.services,
+    this.initialDestination = AppDestination.library,
+    this.themeMode = ThemeMode.system,
+  });
   final AppServices services;
+  final AppDestination initialDestination;
+  final ThemeMode themeMode;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'BPlayer',
     debugShowCheckedModeBanner: false,
-    themeMode: ThemeMode.system,
+    themeMode: themeMode,
     theme: _theme(Brightness.light),
     darkTheme: _theme(Brightness.dark),
-    home: AppShell(services: services),
+    home: AppShell(services: services, initialDestination: initialDestination),
   );
   ThemeData _theme(Brightness brightness) => ThemeData(
     useMaterial3: true,
@@ -37,8 +46,13 @@ class BPlayerApp extends StatelessWidget {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.services});
+  const AppShell({
+    super.key,
+    required this.services,
+    this.initialDestination = AppDestination.library,
+  });
   final AppServices services;
+  final AppDestination initialDestination;
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -56,6 +70,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    playerVisible = widget.initialDestination == AppDestination.player;
+    section = playerVisible ? 0 : widget.initialDestination.index;
     WidgetsBinding.instance.addObserver(this);
   }
 

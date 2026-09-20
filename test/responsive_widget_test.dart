@@ -38,6 +38,32 @@ AppServices fixture() {
 }
 
 void main() {
+  testWidgets('capture destinations select real app surfaces without network', (
+    tester,
+  ) async {
+    for (final destination in AppDestination.values) {
+      final services = fixture();
+      await tester.pumpWidget(
+        BPlayerApp(
+          services: services,
+          initialDestination: destination,
+          themeMode: ThemeMode.dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final heading = switch (destination) {
+        AppDestination.library => 'A little space to listen.',
+        AppDestination.discover => 'Find your next chapter',
+        AppDestination.offline => 'Keep a chapter close',
+        AppDestination.account => 'Account & privacy',
+        AppDestination.player => 'Now playing',
+      };
+      expect(find.text(heading), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    }
+  });
   testWidgets('a 500-chapter album builds only visible rows', (tester) async {
     final services = fixture();
     await services.library.create(

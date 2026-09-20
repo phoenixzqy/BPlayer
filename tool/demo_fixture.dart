@@ -1,0 +1,57 @@
+import 'dart:io';
+import 'package:bplayer/app/bplayer_app.dart';
+import 'package:bplayer/app/services.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
+import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart' show MediaKit;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+/// An explicitly selected, isolated native demo for screenshot and smoke runs.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+  const surface = String.fromEnvironment(
+    'BPLAYER_FIXTURE_SURFACE',
+    defaultValue: 'album',
+  );
+  const play = bool.fromEnvironment('BPLAYER_FIXTURE_PLAY');
+  const dark = bool.fromEnvironment('BPLAYER_FIXTURE_DARK');
+  final support = await getApplicationSupportDirectory();
+  final services = await AppServices.create(
+    dataDirectory: Directory(p.join(support.path, 'capture-fixture')),
+  );
+  const album = Album(
+    id: 'capture-demo',
+    title: 'Quiet horizons · DEMO',
+    tracks: DemoCatalog.tracks,
+  );
+  await services.repository.saveAlbum(album);
+  await services.repository.saveLastTrack(DemoCatalog.tracks.first.id);
+  await services.repository.savePosition(
+    DemoCatalog.tracks.first.id,
+    const Duration(seconds: 8),
+  );
+  await services.library.load();
+  services.library.select(surface == 'library' ? null : album);
+  await services.player.restore([album]);
+  if (surface == 'offline') {
+    await services.downloads.save(DemoCatalog.tracks.first);
+  }
+  if (play) await services.player.start(album.tracks, 0);
+  final destination = switch (surface) {
+    'discover' => AppDestination.discover,
+    'offline' => AppDestination.offline,
+    'account' => AppDestination.account,
+    'player' => AppDestination.player,
+    _ => AppDestination.library,
+  };
+  runApp(
+    BPlayerApp(
+      services: services,
+      initialDestination: destination,
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    ),
+  );
+}

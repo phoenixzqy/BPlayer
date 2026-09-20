@@ -43,6 +43,22 @@ For an opt-in, deterministic large-library profile scenario:
 This creates one clearly labeled 500-chapter demo album in the normal local
 library; delete that album afterward if desired. It does not autoplay.
 
+For deterministic native screenshots or optional audible smoke, use the isolated
+demo entry point (its SQLite data is separate from the normal library):
+
+```sh
+flutter run -d windows -t tool/demo_fixture.dart \
+  --dart-define=BPLAYER_FIXTURE_SURFACE=player \
+  --dart-define=BPLAYER_FIXTURE_PLAY=true
+```
+
+`BPLAYER_FIXTURE_SURFACE` accepts `library`, `album` (default), `player`,
+`discover`, `offline`, or `account`. Playback defaults to paused; set
+`BPLAYER_FIXTURE_PLAY=true` to exercise actual decoding. `offline` creates a
+verified owned-audio copy. `BPLAYER_FIXTURE_DARK=true` selects dark theme;
+otherwise screenshots use light theme. No fixture requests Bilibili credentials
+or silently replaces live results.
+
 From WSL, use the checked-in `.github/scripts/flutter-win.sh` bridge; its
 `verify` action is the repository's native Windows verification entry point.
 Keep Windows and Linux Flutter caches separate. A scoped Linux SDK under
