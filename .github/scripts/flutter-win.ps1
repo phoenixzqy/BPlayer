@@ -63,7 +63,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $SourceRoot "pubspec.yaml"))) {
 
 # Native CMake and Dart caches must never share the Linux checkout's caches.
 $manifest = Join-Path $workspace "source-files.json"
-$excluded = @(".git", ".dart_tool", ".tools", ".fvm", "build", ".idea", ".vscode", ".symlinks", "ephemeral", "Pods", ".plugin_symlinks")
+$excluded = @(".git", ".dart_tool", ".tools", ".scratch", ".fvm", "build", ".idea", ".vscode", ".symlinks", "ephemeral", "Pods", ".plugin_symlinks")
 $pending = [Collections.Generic.Queue[string]]::new()
 $pending.Enqueue($SourceRoot)
 $files = [Collections.Generic.List[string]]::new()

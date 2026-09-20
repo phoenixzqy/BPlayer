@@ -5,6 +5,7 @@ import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:bplayer/infrastructure/storage/local_audio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/fakes.dart';
 
@@ -66,7 +67,7 @@ void main() {
       await Directory('${root.path}/demo').delete(recursive: true);
       expect(
         (await resolver.resolve(DemoCatalog.decoderTracks.first)).uri,
-        File(path).absolute.path,
+        p.normalize(File(path).absolute.path),
       );
       await downloader.remove('demo:1');
       expect(await File(path).exists(), isFalse);
