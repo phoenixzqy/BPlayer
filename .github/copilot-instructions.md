@@ -1,0 +1,64 @@
+# BPlayer repository instructions
+
+## Product
+
+BPlayer is a performance-first, cross-platform audiobook player built with
+Flutter and Dart. Android and iOS are the primary product targets; Windows and
+macOS are supported desktop targets. Users create local albums from Bilibili
+videos, multipart videos, seasons, series, favorites, and individual pages.
+
+Albums are local application data. Persist stable Bilibili identities such as
+`bvid` and `cid`, never temporary CDN playback URLs. Resolve a fresh playback
+URL immediately before streaming unless a permitted local download is present.
+
+## Required skills
+
+- Use `.github/skills/flutter-dev-cycle` for every implementation change.
+- Use `.github/skills/flutter-performance-first` before designing, implementing,
+  or reviewing runtime behavior.
+- Use `.github/skills/adaptive-player-design` for UI and interaction work.
+- Use `.github/skills/flutter-screenshot` when a change alters rendered UI.
+- Use `.github/skills/bilibili` for Bilibili authentication, metadata, search,
+  collection import, playback, or download behavior.
+
+## Architecture
+
+- Keep provider-specific behavior behind typed interfaces. Domain, playback,
+  persistence, and UI code must not depend directly on Bilibili response JSON.
+- Model imported albums as user-owned snapshots that can be renamed, reordered,
+  merged, and edited independently of their upstream source.
+- Separate stable source identity, cached metadata, ephemeral playback
+  resolution, and downloaded assets.
+- Keep credentials out of SQLite and logs. Store session cookies and refresh
+  tokens in platform secure storage.
+- Treat unofficial Bilibili web APIs as unstable adapters. Surface protocol,
+  authentication, entitlement, region, deletion, and risk-control failures
+  explicitly.
+- Do not bypass DRM, payment, regional restrictions, access controls, or
+  download restrictions. Offline storage must be authorized for the content.
+
+## Development policy
+
+- Optimize for low startup time, smooth scrolling, bounded memory, low idle CPU,
+  and interruption-free audio before adding visual complexity.
+- Keep expensive parsing, database work, networking, image processing, and
+  waveform generation off the UI isolate.
+- Use lazy, bounded collections and caches. Never retain unbounded artwork,
+  search results, playback events, logs, or downloaded temporary files.
+- Run the Windows-native verification cycle after every meaningful change. Its
+  compact viewport is the fast cross-platform UI check, not proof that Android
+  or iOS background audio and lifecycle behavior work.
+- Do not install or configure an Android SDK during routine development. Add
+  native mobile validation only when requested or before a mobile release.
+- Keep all durable LLM guidance under `.github`. Root-level compatibility files
+  for other assistants must be symbolic links into `.github`, not independent
+  copies.
+
+## Change quality
+
+- Fix root causes with small, typed changes.
+- Add tests with behavior changes and reproduce regressions before fixing them.
+- Do not weaken tests, suppress diagnostics, silently catch failures, or return
+  success-shaped fallbacks.
+- Prefer official documentation. Clearly label community-documented behavior
+  and record the date when an unstable external API was last verified.

@@ -1,0 +1,108 @@
+---
+name: flutter-dev-cycle
+description: Run BPlayer's Windows-first Flutter development cycle from WSL, including formatting, analysis, tests, compact mobile-shaped UI coverage, integration tests, and a Windows build. Use for every Flutter or Dart implementation change.
+---
+
+# Windows-first Flutter development cycle
+
+Use Windows as the fast native host. Do not install or configure Android tooling
+for routine work. Windows success gives useful confidence in shared Dart,
+Flutter rendering, persistence, networking, and desktop plugins; it does not
+prove Android/iOS lifecycle, background playback, permissions, secure storage,
+or store packaging.
+
+## One-time prerequisite
+
+Windows must have Flutter stable and Visual Studio with **Desktop development
+with C++**. From WSL, verify:
+
+```bash
+powershell.exe -NoProfile -Command "flutter --version; flutter doctor -v"
+```
+
+Ignore missing Android tooling for this workflow. Do not mutate the user's
+ordinary WSL or Windows environment automatically; report a missing prerequisite
+with the official setup link:
+<https://docs.flutter.dev/platform-integration/windows/setup>.
+
+The repository currently lives in WSL. Invoke the checked-in wrapper, which
+maps the UNC checkout to a temporary Windows drive before Flutter starts:
+
+```bash
+.github/scripts/flutter-win.sh verify
+```
+
+## Required inner loop
+
+For a meaningful change, run:
+
+```bash
+.github/scripts/flutter-win.sh verify
+```
+
+`verify` performs dependency resolution, formatting verification, static
+analysis, unit/widget tests, optional Windows integration tests, and
+`flutter build windows`. Do not replace the build with tests alone.
+
+Use narrower actions while iterating:
+
+```bash
+.github/scripts/flutter-win.sh analyze
+.github/scripts/flutter-win.sh test
+.github/scripts/flutter-win.sh build
+```
+
+Fix failures at their cause. Do not disable analyzers, skip tests, update
+goldens blindly, or substitute a Linux/web build for the required Windows build.
+
+## Compact viewport contract
+
+Every screen and major state needs widget coverage at these logical sizes:
+
+- Compact phone: `390 x 844`
+- Narrow phone: `360 x 800`
+- Medium/tablet: `700 x 900`
+- Expanded desktop: `1280 x 800`
+
+The compact phone size is mandatory in the Windows-hosted test cycle. Set the
+test view explicitly and restore it after each test. Prefer modern
+`tester.view.physicalSize` and `tester.view.devicePixelRatio` APIs supported by
+the pinned Flutter SDK rather than deprecated window overrides.
+
+Test, at minimum:
+
+- no overflow or clipped primary controls;
+- readable current title and chapter;
+- reachable play/pause, seek, skip, speed, sleep timer, and queue controls;
+- keyboard focus and shortcuts on desktop;
+- text scaling and long Chinese/English titles;
+- loading, empty, offline, expired-session, unavailable-track, and error states.
+
+Golden tests are host-renderer-sensitive. Pin the Windows Flutter version and
+fonts before treating Windows goldens as authoritative. Prefer semantic and
+layout assertions for behavior; use goldens for deliberate visual contracts.
+For rendered UI changes, also follow
+[`flutter-screenshot`](../flutter-screenshot/SKILL.md). Goldens catch
+regressions; screenshots provide human-reviewable visual evidence.
+
+## Platform boundary
+
+Wrap plugins behind interfaces and test shared behavior with fakes. Windows
+tests must exercise the real Windows implementation where practical, especially
+SQLite, secure storage, filesystem paths, networking, audio playback, and media
+controls. Before a mobile release, add real-device Android/iOS validation for:
+
+- background audio and interruption handling;
+- lock-screen/headset controls;
+- app lifecycle and process restoration;
+- network and storage permissions;
+- Keychain/Keystore behavior;
+- download behavior under suspension and low storage.
+
+## References
+
+- [Flutter Windows builds](https://docs.flutter.dev/platform-integration/windows/building)
+- [Flutter testing overview](https://docs.flutter.dev/testing/overview)
+- [Integration testing](https://docs.flutter.dev/cookbook/testing/integration/introduction)
+- [Testing plugins](https://docs.flutter.dev/testing/testing-plugins)
+- [Adaptive and responsive design](https://docs.flutter.dev/ui/layout/adaptive-responsive)

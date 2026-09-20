@@ -1,0 +1,106 @@
+---
+name: bilibili
+description: Design or implement Bilibili search, collection import, QR authentication, metadata, playback resolution, and authorized offline behavior for BPlayer. Use for every change that calls, models, stores, or tests Bilibili data.
+---
+
+# Bilibili integration
+
+Treat Bilibili as an unstable provider boundary. The official Open Platform and
+the consumer website APIs are different products; never present a
+community-documented endpoint as an official public contract.
+
+## Source hierarchy
+
+Check current documentation before changing an endpoint or authentication flow:
+
+1. [Bilibili Open Platform](https://open.bilibili.com/)
+2. [Official documentation center](https://open.bilibili.com/doc)
+3. [Bilibili user service terms](https://www.bilibili.com/blackboard/protocal/activity-1RIGA-C2-.html)
+4. [Community API collection](https://github.com/bilibili-plugins/bilibili-api-collect)
+5. [Community WBI signing notes](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/misc/sign/wbi.md)
+6. [Community QR login notes](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/login/login_action/QR.md)
+
+The community collection documents observed web behavior. It is useful
+engineering evidence, but it grants neither API permission nor content rights.
+Record the verification date in tests or provider documentation when behavior
+depends on it.
+
+## Current conclusions
+
+- Public search and public metadata generally work without login.
+- Private favorites, personal collections, and better account-entitled playback
+  require an authenticated session.
+- Web QR login uses a generated QR URL and a polling key. On confirmation, keep
+  the complete cookie jar plus the returned refresh token in secure storage.
+- The important cookies include `SESSDATA`, `bili_jct`, `DedeUserID`, and
+  `DedeUserID__ckMd5`. Treat all of them as secrets.
+- Web endpoints do not require our own application key. Some requests require
+  WBI parameters derived from current server-provided keys.
+- Never copy Bilibili mobile or TV `appkey`/secret values into this project.
+- Official Open Platform credentials require application registration and
+  approval. A client secret must live on a backend, never in a shipped app.
+- Playback URLs are short-lived CDN capabilities. Persist `bvid`, `cid`, page,
+  and canonical source URL; resolve playback immediately before use.
+- Audio-only playback selects an allowed representation from the DASH audio
+  response. Do not assume requested quality, availability, or entitlement.
+- Download support must not bypass DRM, payment, geographic, account, or
+  provider download restrictions.
+
+## Provider boundaries
+
+Keep these responsibilities separate:
+
+```text
+BilibiliSession
+  QR login, cookie jar, refresh, logout, authenticated-user state
+
+BilibiliSigner
+  current WBI key retrieval, cache lifetime, canonical parameter signing
+
+BilibiliCatalog
+  search, video metadata, multipart pages, seasons, series, favorites
+
+BilibiliPlaybackResolver
+  fresh playback URL, allowed audio representation, backup URL, expiry retry
+
+BilibiliImporter
+  upstream source -> local album/track snapshot
+```
+
+Domain models must not expose raw provider JSON. Preserve unknown fields only in
+test fixtures, not application state.
+
+## Stable album model
+
+A track stores a provider ID, `bvid`, `cid`, optional page number, canonical
+source URL, cached display metadata, and an optional downloaded-asset reference.
+It does not store an ephemeral URL as its source of truth.
+
+Import rules:
+
+- A video becomes one track unless it has multiple pages.
+- A multipart video expands into ordered chapter tracks.
+- A season, series, or favorites folder becomes an editable local snapshot.
+- Refresh is explicit and must preserve user edits or present a merge decision.
+- Removed, private, region-blocked, or entitlement-restricted items remain
+  visible with an actionable unavailable state.
+
+## Playback and download invariants
+
+- Resolve late and retry once with a newly resolved URL after an expiry-shaped
+  failure.
+- Preserve required request headers and HTTP range behavior without logging
+  cookies or signed URLs.
+- Select only representations returned for the current account.
+- Write downloads to a bounded temporary file, validate the completed asset,
+  then atomically publish it to app-private storage.
+- Make cancellation, resume, quota, partial-file cleanup, and checksum/container
+  failures explicit.
+- If authorization to download cannot be established, return `unsupported`;
+  never silently switch to scraping or a bypass.
+
+## Test boundary
+
+Use sanitized recorded fixtures for parsing and deterministic contract tests.
+Keep a small opt-in live probe for endpoint drift; it must not run in normal CI,
+must not require committed credentials, and must never mutate a user account.
