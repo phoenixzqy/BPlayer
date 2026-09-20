@@ -94,6 +94,15 @@ manufacture app state or prove that the frame is correct: inspect the PNG.
 Never resize a PNG
 after capture and label it as an app rendered at a different logical viewport.
 
+Disconnected Remote Desktop can make the OS compositor return black images.
+Reject those captures. For additional evidence, the opt-in
+`tool/demo_fixture.dart` native app exports its real Flutter framebuffer when
+`BPLAYER_CAPTURE_DIR` is set in the Windows launch environment. Resize its
+native window with the same capture utility, inspect the resulting
+`frame-WIDTHxHEIGHT.png` and metadata, and label it as native Flutter rendering,
+not an OS-compositor capture. Window chrome and platform overlays remain
+unverified until an interactive desktop capture is possible.
+
 Prefer a focused crop when it contains all relevant context. Capture the whole
 window for navigation, responsive-layout, title-bar, or system-integration
 changes.

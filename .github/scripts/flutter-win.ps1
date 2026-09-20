@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "build", "profile", "verify", "path")]
+    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "frames", "build", "profile", "verify", "path")]
     [string]$Action = "verify",
     [string]$SourceRoot = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
 )
@@ -107,7 +107,7 @@ ConvertTo-Json -InputObject @($files.ToArray()) | Set-Content -LiteralPath $mani
 Write-Output "Windows build workspace: $stage"
 
 function Invoke-Format {
-    $directories = @("lib", "test", "integration_test", "tool") | Where-Object { Test-Path $_ }
+    $directories = @("lib", "test", "test_driver", "integration_test", "tool") | Where-Object { Test-Path $_ }
     Invoke-Checked $dart (@("format", "--output=none", "--set-exit-if-changed") + $directories)
 }
 function Invoke-Integration {
@@ -124,6 +124,7 @@ switch ($Action) {
     "test" { Invoke-Checked $flutter @("test") }
     "integration" { Invoke-Integration }
     "decode" { Invoke-Checked $flutter @("test", "integration_test/native_decode_test.dart", "-d", "windows") }
+    "frames" { Invoke-Checked $flutter @("drive", "--profile", "-d", "windows", "--driver=test_driver/integration_driver.dart", "--target=integration_test/native_rendering_test.dart") }
     "build" { Invoke-Checked $flutter @("build", "windows", "--release") }
     "profile" { Invoke-Checked $flutter @("build", "windows", "--profile") }
     "verify" {

@@ -61,8 +61,17 @@ Use narrower actions while iterating:
 .github/scripts/flutter-win.sh test
 .github/scripts/flutter-win.sh build
 .github/scripts/flutter-win.sh integration
+.github/scripts/flutter-win.sh decode
+.github/scripts/flutter-win.sh frames
 .github/scripts/flutter-win.sh profile
 ```
+
+`decode` is a separate real-native PCM output check for hosts without audio
+hardware. It must validate decoded non-silent audio, not merely use a null sink.
+It does not replace the speaker-backed integration test in `verify`: when a
+disconnected RDP session removes audio endpoints, report that gate as blocked.
+`frames` runs profile-mode integration through `flutter drive`; the installed
+Flutter does not support `flutter test --profile`.
 
 Fix failures at their cause. Do not disable analyzers, skip tests, update
 goldens blindly, or substitute a Linux/web build for the required Windows build.

@@ -42,8 +42,9 @@ flutter build windows --release
 
 For an opt-in, deterministic large-library profile scenario:
 `flutter run -d windows --profile -t tool/performance_fixture.dart`.
-This creates one clearly labeled 500-chapter demo album in the normal local
-library; delete that album afterward if desired. It does not autoplay.
+This creates one clearly labeled 500-chapter demo album in a separate
+`performance-fixture` data directory, not the normal local library. It does not
+autoplay.
 
 For deterministic native screenshots or optional audible smoke, use the isolated
 demo entry point (its SQLite data is separate from the normal library):
@@ -63,9 +64,38 @@ or silently replaces live results.
 
 From WSL, use the checked-in `.github/scripts/flutter-win.sh` bridge; its
 `verify` action is the repository's native Windows verification entry point.
+The bridge detects Windows Flutter on PATH or the scoped installation at
+`%LOCALAPPDATA%\BPlayerToolchain\flutter` and stages source under
+`%LOCALAPPDATA%\BPlayerBuilds`. `flutter-win.sh path` prints that build directory.
 Keep Windows and Linux Flutter caches separate. A scoped Linux SDK under
 `.tools/flutter` can run analysis and unit/widget tests; those tests do **not**
 prove native Windows playback.
+
+Additional native evidence commands:
+
+```sh
+.github/scripts/flutter-win.sh decode
+.github/scripts/flutter-win.sh frames
+```
+
+`decode` runs actual libmpv decoding into a WAV file and verifies non-silent PCM;
+it works without a speaker. It is **not an audible-output test**. The default
+`integration`/`verify` actions still include the speaker-backed
+`native_playback_test.dart`, which requires an available Windows audio endpoint.
+A disconnected Remote Desktop session may remove that endpoint. The app reports
+this explicitly; reconnect with audio enabled or attach an output device before
+running the hardware test. The shipping app always uses normal audio output,
+never a silent or file-output fallback.
+
+`frames` uses `flutter drive --profile` for the real Windows 500-chapter
+scrolling test. Its frame report is printed as `BPLAYER_FRAME_EVIDENCE` and
+exported by the integration driver.
+
+For captures on a disconnected desktop, set `BPLAYER_CAPTURE_DIR` in the Windows
+process environment when launching a `tool/demo_fixture.dart` profile build.
+The fixture exports the actual Windows Flutter render tree after viewport
+changes. These are labeled native Flutter framebuffer captures, not OS
+compositor screenshots; neither should be confused with synthetic mockups.
 
 The release directory must retain all DLLs, Flutter `data/`, plugin/native
 assets, and the executable. SQLite uses `sqflite_common_ffi` on Windows and
