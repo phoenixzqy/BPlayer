@@ -71,6 +71,21 @@ Measure profile or release builds, not debug builds:
 5. Repeat the same workload after the change. Do not claim an improvement from
    incomparable runs.
 
+For Windows process-level evidence, use the checked-in bounded sampler with a
+verified PID of the app you launched:
+
+```powershell
+& .github/scripts/measure-windows.ps1 -ProcessId 12345 `
+  -Seconds 60 -Scenario paused-library -Build COMMIT_ID `
+  -OutputPath C:\scratch\bplayer-idle.json
+```
+
+Use a new output filename each time. This measures interval CPU deltas for the
+root process (100% = one logical core), resident working set, private bytes and
+handles. It neither includes children/GPU usage nor substitutes for Dart heap
+and frame evidence. Sampling gaps and process exits must fail visibly rather
+than become zero cost. Repeat matched trials before claiming a speedup.
+
 Add integration performance tests for repeatable hot interactions using
 `IntegrationTestWidgetsFlutterBinding.traceAction`. Keep thresholds tolerant of
 shared-runner noise, but fail deterministic regressions such as request count,

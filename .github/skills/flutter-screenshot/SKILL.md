@@ -76,6 +76,21 @@ the affected window or focused region. Record:
 - theme and application state;
 - exact navigation or fixture used.
 
+The repository includes a Windows client-area capture utility. From Windows
+PowerShell, supply the verified PID of the app you launched and an absolute
+scratch path outside the checkout:
+
+```powershell
+& .github/scripts/capture-windows.ps1 -ProcessId 12345 `
+  -Width 390 -Height 844 -OutputPath C:\scratch\bplayer-compact.png
+```
+
+It accounts for the window's DPI, checks the resulting client dimensions,
+requires the app to be foreground and fully onscreen, and writes a JSON
+sidecar with actual dimensions. It does not manufacture app state or prove that
+the frame is correct: open and inspect the resulting PNG. Never resize a PNG
+after capture and label it as an app rendered at a different logical viewport.
+
 Prefer a focused crop when it contains all relevant context. Capture the whole
 window for navigation, responsive-layout, title-bar, or system-integration
 changes.

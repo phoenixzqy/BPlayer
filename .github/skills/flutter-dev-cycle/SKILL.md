@@ -17,7 +17,7 @@ Windows must have Flutter stable and Visual Studio with **Desktop development
 with C++**. From WSL, verify:
 
 ```bash
-powershell.exe -NoProfile -Command "flutter --version; flutter doctor -v"
+.github/scripts/flutter-win.sh doctor
 ```
 
 Ignore missing Android tooling for this workflow. Do not mutate the user's
@@ -25,8 +25,18 @@ ordinary WSL or Windows environment automatically; report a missing prerequisite
 with the official setup link:
 <https://docs.flutter.dev/platform-integration/windows/setup>.
 
-The repository currently lives in WSL. Invoke the checked-in wrapper, which
-maps the UNC checkout to a temporary Windows drive before Flutter starts:
+The wrapper accepts Windows Flutter on PATH, `BPLAYER_FLUTTER_ROOT` in the
+Windows process environment, or the scoped installation at
+`%LOCALAPPDATA%\BPlayerToolchain\flutter`. It changes PATH only for its process.
+
+The repository lives in WSL. The wrapper synchronizes source into an isolated
+Windows-local directory under `%LOCALAPPDATA%\BPlayerBuilds`. This keeps CMake,
+plugin symlinks and Dart package caches separate from Linux. It removes only
+previously staged source files absent from the new source manifest, never source
+checkout files. Native build outputs are retained in that Windows workspace.
+Use `.github/scripts/flutter-win.sh path` to locate it. The wrapper uses a
+process-scoped PowerShell execution-policy override for the checked-in script;
+it does not modify machine/user policy.
 
 ```bash
 .github/scripts/flutter-win.sh verify
@@ -40,8 +50,8 @@ For a meaningful change, run:
 .github/scripts/flutter-win.sh verify
 ```
 
-`verify` performs dependency resolution, formatting verification, static
-analysis, unit/widget tests, optional Windows integration tests, and
+`verify` performs lockfile-enforced dependency resolution, formatting
+verification, static analysis, unit/widget tests, Windows integration tests, and
 `flutter build windows`. Do not replace the build with tests alone.
 
 Use narrower actions while iterating:
@@ -50,6 +60,8 @@ Use narrower actions while iterating:
 .github/scripts/flutter-win.sh analyze
 .github/scripts/flutter-win.sh test
 .github/scripts/flutter-win.sh build
+.github/scripts/flutter-win.sh integration
+.github/scripts/flutter-win.sh profile
 ```
 
 Fix failures at their cause. Do not disable analyzers, skip tests, update
