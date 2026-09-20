@@ -15,7 +15,7 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, version) async {
           await db.execute(
             'CREATE TABLE albums(id TEXT PRIMARY KEY, title TEXT NOT NULL, tracks TEXT NOT NULL, cover TEXT)',
@@ -38,6 +38,12 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
           if (oldVersion < 2) await _createHistoryTables(db);
           if (oldVersion < 3) {
             await db.execute('ALTER TABLE albums ADD COLUMN cover TEXT');
+          }
+          if (oldVersion < 4) {
+            await db.execute(
+              'DELETE FROM playback_history WHERE album_id IS NOT NULL '
+              'AND NOT EXISTS (SELECT 1 FROM albums WHERE albums.id = playback_history.album_id)',
+            );
           }
         },
       ),
@@ -167,6 +173,7 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
         'album_positions',
         'album_history',
         'album_modes',
+        'playback_history',
       ]) {
         await txn.delete(
           table,
@@ -404,6 +411,18 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
     String? albumId,
     String? albumTitle,
   }) => database.transaction((txn) async {
+    if (albumId != null) {
+      final exists = await txn.query(
+        'albums',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [albumId],
+        limit: 1,
+      );
+      if (exists.isEmpty) {
+        throw const AppFailure.localized(MessageKey.albumMissing);
+      }
+    }
     // A successful v2 play supersedes the ambiguous legacy restoration pointer.
     await txn.delete('settings', where: 'key = ?', whereArgs: ['lastTrack']);
     final encoded = jsonEncode(track.toJson());

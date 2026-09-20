@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../core/models.dart';
+import '../../core/following.dart';
 import '../../core/session.dart';
 export '../../core/session.dart' show LoginState;
 
-class SessionController extends ChangeNotifier {
+class SessionController extends ChangeNotifier implements AccountScope {
   SessionController(this.gateway);
   final SessionGateway gateway;
   LoginState state = LoginState.signedOut;
@@ -15,8 +16,16 @@ class SessionController extends ChangeNotifier {
   Timer? _poll;
   DateTime? _deadline;
   int _generation = 0;
+  @override
+  int get accountRevision => _generation;
+  @override
+  bool get signedIn => state == LoginState.signedIn;
   int? _pollingGeneration;
   Future<void> restore() async {
+    cancel();
+    state = LoginState.signedOut;
+    statusMessage = null;
+    notifyListeners();
     final generation = _generation;
     try {
       final restored = await gateway.restore();
@@ -37,6 +46,9 @@ class SessionController extends ChangeNotifier {
 
   Future<void> begin() async {
     cancel();
+    state = LoginState.waiting;
+    statusMessage = null;
+    notifyListeners();
     final generation = _generation;
     try {
       final challenge = await gateway.generate();
@@ -124,7 +136,12 @@ class SessionController extends ChangeNotifier {
 
   Future<void> logout() async {
     cancel();
+    final generation = _generation;
+    state = LoginState.signedOut;
+    statusMessage = null;
+    notifyListeners();
     await gateway.logout();
+    if (generation != _generation) return;
     state = LoginState.signedOut;
     statusMessage = const AppMessage(MessageKey.loggedOut);
     notifyListeners();

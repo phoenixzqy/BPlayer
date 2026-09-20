@@ -63,6 +63,7 @@ class BilibiliApi {
     String path, {
     Map<String, dynamic> query = const {},
     bool passport = false,
+    CancelToken? cancelToken,
   }) async {
     final uri = Uri.https(
       passport ? 'passport.bilibili.com' : 'api.bilibili.com',
@@ -72,6 +73,7 @@ class BilibiliApi {
     try {
       return await dio.getUri<dynamic>(
         uri,
+        cancelToken: cancelToken,
         options: Options(
           followRedirects: false,
           sendTimeout: const Duration(seconds: 15),
@@ -107,7 +109,7 @@ class BilibiliApi {
         switch (code) {
           -101 => MessageKey.loginRequired,
           -404 || 62002 => MessageKey.itemUnavailable,
-          -403 || 62012 => MessageKey.restrictedContent,
+          -403 || 62012 || 22115 => MessageKey.restrictedContent,
           -352 || -412 || -509 => MessageKey.riskRejected,
           _ => MessageKey.requestRejected,
         },
@@ -129,8 +131,14 @@ class BilibiliApi {
     Map<String, dynamic> query = const {},
     bool passport = false,
     bool allowAnonymous = false,
+    CancelToken? cancelToken,
   }) async => data(
-    await request(path, query: query, passport: passport),
+    await request(
+      path,
+      query: query,
+      passport: passport,
+      cancelToken: cancelToken,
+    ),
     allowAnonymous: allowAnonymous,
   );
 }

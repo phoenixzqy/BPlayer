@@ -94,13 +94,25 @@ Future<ArtworkFixture> createArtworkFixture({
     images[covers[index]] = await _drawOriginalCover(index);
   }
   final artwork = _FixtureArtwork(images);
-  final tracks = [
-    for (var index = 0; index < DemoCatalog.tracks.length; index++)
-      Track.fromJson({
-        ...DemoCatalog.tracks[index].toJson(),
-        'cover': covers[index % covers.length].toString(),
-      }),
-  ];
+  final tracks = surface == 'queue'
+      ? [
+          for (var index = 0; index < 58; index++)
+            Track(
+              id: 'queue-$index',
+              title: 'Chapter ${index + 1} · The quiet station',
+              kind: SourceKind.demo,
+              source: 'chapter-1.wav',
+              duration: const Duration(minutes: 65),
+              cover: covers[index % covers.length],
+            ),
+        ]
+      : [
+          for (var index = 0; index < DemoCatalog.tracks.length; index++)
+            Track.fromJson({
+              ...DemoCatalog.tracks[index].toJson(),
+              'cover': covers[index % covers.length].toString(),
+            }),
+        ];
   final catalog = _FixtureCatalog(tracks, covers);
   final repository = MemoryLibrary();
   final albums = [
@@ -126,14 +138,24 @@ Future<ArtworkFixture> createArtworkFixture({
   for (final album in albums) {
     await repository.saveAlbum(album);
   }
-  await repository.saveLastTrack(tracks.first.id);
-  await repository.savePosition(tracks.first.id, const Duration(seconds: 8));
+  final current = surface == 'queue' ? tracks[29] : tracks.first;
+  await repository.saveLastTrack(current.id);
+  await repository.savePosition(
+    current.id,
+    surface == 'queue'
+        ? const Duration(minutes: 48)
+        : const Duration(seconds: 8),
+  );
   final library = LibraryController(repository, FakePicker());
   await library.load();
   if (surface == 'album') library.select(albums.first);
   final resolver = FakeResolver();
   final player = PlayerController(FakeEngine(), resolver, repository);
   await player.restore(albums);
+  if (surface == 'queue') {
+    await player.startAlbum(albums.first, at: 29);
+    await player.toggle();
+  }
   final discovery = DiscoveryController(live: catalog);
   if (surface == 'collections') {
     discovery.setMode(DiscoveryMode.collections);
@@ -181,7 +203,7 @@ Future<ArtworkFixture> createArtworkFixture({
     'videos' ||
     'related' ||
     'import' => AppDestination.discover,
-    'player' => AppDestination.player,
+    'player' || 'queue' => AppDestination.player,
     _ => AppDestination.library,
   };
   return ArtworkFixture(services, artwork, destination, dark);

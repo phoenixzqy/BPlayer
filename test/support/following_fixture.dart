@@ -1,0 +1,117 @@
+import 'package:bplayer/core/artwork.dart';
+import 'package:bplayer/core/catalog.dart';
+import 'package:bplayer/core/following.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:flutter/foundation.dart';
+
+class FixtureAccount extends ChangeNotifier implements AccountScope {
+  FixtureAccount({this.signedIn = true});
+  @override
+  bool signedIn;
+  @override
+  int accountRevision = 0;
+  void change(bool value) {
+    signedIn = value;
+    accountRevision++;
+    notifyListeners();
+  }
+}
+
+class FollowingFixtureCatalog implements FollowingCatalog, CreatorCatalog {
+  FollowingFixtureCatalog({this.covers = const [], this.total = 53});
+  final List<CoverUri> covers;
+  int total;
+  String owner = '900';
+  AppFailure? followingFailure;
+  AppFailure? creatorFailure;
+  final followingPages = <int>[];
+  final expectedAccounts = <String?>[];
+  final videoPages = <(String, int)>[];
+  final collectionPages = <(String, int)>[];
+  final requests = <CatalogRequest?>[];
+  Future<FollowingPage> Function(int page)? delayedFollowing;
+  Future<CreatorVideoPage> Function(String id, int page)? delayedVideos;
+  Future<CollectionPage> Function(String id, int page)? delayedCollections;
+  CoverUri? cover(int index) =>
+      covers.isEmpty ? null : covers[index % covers.length];
+  @override
+  Future<FollowingPage> followings({
+    int page = 1,
+    String? expectedAccountId,
+    CatalogRequest? request,
+  }) async {
+    followingPages.add(page);
+    expectedAccounts.add(expectedAccountId);
+    requests.add(request);
+    if (followingFailure != null) throw followingFailure!;
+    if (delayedFollowing != null) return delayedFollowing!(page);
+    final start = (page - 1) * followingPageSize;
+    final length = (total - start).clamp(0, followingPageSize);
+    return FollowingPage(
+      List.generate(
+        length,
+        (i) => FollowedCreator(
+          id: '${start + i + 1}',
+          name: 'Reader ${start + i + 1} · 原创有声读物',
+          avatar: cover(i),
+        ),
+      ),
+      accountId: owner,
+      page: page,
+      total: total,
+    );
+  }
+
+  @override
+  Future<CreatorVideoPage> creatorVideos(
+    String creatorId, {
+    int page = 1,
+    CatalogRequest? request,
+  }) async {
+    videoPages.add((creatorId, page));
+    requests.add(request);
+    if (creatorFailure != null) throw creatorFailure!;
+    if (delayedVideos != null) return delayedVideos!(creatorId, page);
+    return CreatorVideoPage(
+      List.generate(
+        page == 1 ? 30 : 1,
+        (index) => Track(
+          id: 'video:$creatorId:$page:$index',
+          title: 'Narrated chapter $page-${index + 1} · 原创章节',
+          kind: SourceKind.bilibili,
+          source: 'BV1xx411c7mD',
+          author: 'Reader $creatorId',
+          cover: cover(index),
+        ),
+      ),
+      page: page,
+      total: 31,
+    );
+  }
+
+  @override
+  Future<CollectionPage> creatorCollections(
+    String creatorId, {
+    int page = 1,
+    CatalogRequest? request,
+  }) async {
+    collectionPages.add((creatorId, page));
+    requests.add(request);
+    if (creatorFailure != null) throw creatorFailure!;
+    if (delayedCollections != null) return delayedCollections!(creatorId, page);
+    return CollectionPage(
+      List.generate(
+        page == 1 ? 20 : 1,
+        (index) => CatalogCollection(
+          id: '${page * 20 + index}',
+          creatorId: creatorId,
+          title: 'Original playlist $page-${index + 1} · 原创合集',
+          kind: index.isEven ? CollectionKind.season : CollectionKind.series,
+          videoCount: 3,
+          cover: cover(index),
+        ),
+      ),
+      hasMore: page == 1,
+    );
+  }
+}

@@ -23,10 +23,11 @@ class PlayerController extends ChangeNotifier {
     _subscriptions.addAll([
       engine.positions.listen(_position),
       engine.durations.listen((v) {
-        duration.value = v;
+        if (!_closed && !_openFailed && v > Duration.zero) duration.value = v;
       }),
       engine.playing.listen((v) {
-        isPlaying = v;
+        if (_closed) return;
+        isPlaying = v && _loaded && !_openFailed;
         notifyListeners();
       }),
       engine.buffering.listen((value) {
@@ -75,6 +76,7 @@ class PlayerController extends ChangeNotifier {
   bool isPlaying = false;
   bool buffering = false;
   bool _opening = false;
+  Completer<void>? _transitionDone;
   bool get loading => _opening;
   double rate = 1;
   String? error;
@@ -107,6 +109,7 @@ class PlayerController extends ChangeNotifier {
 
   void _engineError(String message) {
     if (_closed) return;
+    final resumePlaying = isPlaying;
     _loaded = false;
     _openFailed = true;
     if (current?.kind == SourceKind.bilibili &&
@@ -119,8 +122,8 @@ class PlayerController extends ChangeNotifier {
         unawaited(
           _transition(() async {
             await persist();
-            await _open(retry: true);
-          }).catchError(_persistenceError),
+            await _open(retry: true, playAfter: resumePlaying);
+          }).catchError(_playbackError),
         );
       }
       return;
@@ -128,8 +131,22 @@ class PlayerController extends ChangeNotifier {
     _setError(
       message.toLowerCase().contains('audio device')
           ? MessageKey.noAudioDevice
+          : RegExp(
+              r'tcp:|https?:|HTTP|connection|timed out',
+              caseSensitive: false,
+            ).hasMatch(message)
+          ? MessageKey.networkFailed
           : MessageKey.decodeFailed,
     );
+    notifyListeners();
+    if (!_opening) {
+      unawaited(_transition(persist).catchError(_playbackError));
+    }
+  }
+
+  void _playbackError(Object value) {
+    if (_closed) return;
+    _setException(value, MessageKey.playbackFailed);
     notifyListeners();
   }
 
@@ -183,11 +200,23 @@ class PlayerController extends ChangeNotifier {
   Future<void> _transition(Future<void> Function() action) async {
     if (_opening || _closed) return;
     _opening = true;
+    final done = _transitionDone = Completer<void>();
     notifyListeners();
     try {
       await action();
     } finally {
+      if (_openFailed && !_closed) {
+        try {
+          await engine.stop();
+          isPlaying = false;
+          buffering = false;
+        } catch (value) {
+          _playbackError(value);
+        }
+      }
       _opening = false;
+      _transitionDone = null;
+      done.complete();
       _lastSavedSecond = -1;
       final completed = _completedTrackId;
       _completedTrackId = null;
@@ -198,6 +227,33 @@ class PlayerController extends ChangeNotifier {
         }
       }
     }
+  }
+
+  Future<void> removeAlbum(String id, Future<void> Function() remove) async {
+    while (_transitionDone != null) {
+      await _transitionDone!.future;
+    }
+    if (_closed) {
+      throw const AppFailure.localized(MessageKey.playbackFailed);
+    }
+    await _transition(() async {
+      if (albumId == id) {
+        await persist();
+        _loaded = false;
+        await engine.stop();
+        _selectQueue(const [], 0);
+        _openFailed = false;
+        _retryAfterOpen = false;
+        isPlaying = false;
+        buffering = false;
+        position.value = Duration.zero;
+        duration.value = Duration.zero;
+        error = null;
+        errorMessage = null;
+      }
+      await remove();
+      if (!_closed) historyRevision.value++;
+    });
   }
 
   Future<void> restore(List<Album> albums) => _transition(() async {
@@ -530,7 +586,7 @@ class PlayerController extends ChangeNotifier {
     if (_openFailed) throw const _EngineOpenFailed();
   }
 
-  Future<void> _open({bool retry = false}) async {
+  Future<void> _open({bool retry = false, bool playAfter = true}) async {
     final track = current;
     if (track == null || _closed) return;
     if (!retry) {
@@ -572,10 +628,11 @@ class PlayerController extends ChangeNotifier {
         albumId: albumId,
         track: track,
         sessionId:
-            retry &&
+            (retry || !playAfter) &&
                 previousOwner?.albumId == albumId &&
-                previousOwner?.track.id == track.id
-            ? previousOwner?.sessionId
+                previousOwner != null &&
+                sameTrackIdentity(previousOwner.track, track)
+            ? previousOwner.sessionId
             : null,
       );
       position.value = resume;
@@ -586,13 +643,13 @@ class PlayerController extends ChangeNotifier {
       await engine.setRate(rate);
       _checkOpen(generation);
       _loaded = true;
-      await engine.play();
+      if (playAfter) await engine.play();
       _checkOpen(generation);
       if (history == null) await repository.saveLastTrack(track.id);
       _checkOpen(generation);
       _resumeOverride = null;
       _pendingSeek = null;
-      if (!_openSequencePlayed) {
+      if (playAfter && !_openSequencePlayed) {
         _markHeard();
         _openSequencePlayed = true;
         await _recordPlay();
@@ -612,8 +669,11 @@ class PlayerController extends ChangeNotifier {
         }
         _setException(e, MessageKey.playbackFailed);
       }
+      _openFailed = true;
     }
-    if (_retryAfterOpen && !_closed) await _open(retry: true);
+    if (_retryAfterOpen && !_closed) {
+      await _open(retry: true, playAfter: playAfter);
+    }
     if (!_retryAfterOpen) _heardTarget = null;
   }
 
@@ -629,14 +689,21 @@ class PlayerController extends ChangeNotifier {
       await persist();
     } else {
       await engine.play();
-      if (!_openFailed && !_closed) await _recordPlay();
+      if (!_openFailed && !_closed) {
+        if (!_openSequencePlayed) {
+          _markHeard();
+          _openSequencePlayed = true;
+        }
+        await _recordPlay();
+      }
     }
   });
 
   Future<void> seek(Duration value) => _transition(() => _seek(value));
 
   Future<void> _seek(Duration value) async {
-    if (!_loaded) return;
+    if (current == null) return;
+    final resumePlaying = isPlaying;
     final bounded = Duration(
       milliseconds: value.inMilliseconds.clamp(
         0,
@@ -647,6 +714,11 @@ class PlayerController extends ChangeNotifier {
     );
     position.value = bounded;
     _pendingSeek = (albumId: albumId, track: current!, position: bounded);
+    if (!_loaded) {
+      await _open(playAfter: false);
+      await persist();
+      return;
+    }
     _retryAfterOpen = false;
     try {
       await engine.seek(bounded);
@@ -663,10 +735,13 @@ class PlayerController extends ChangeNotifier {
         }
         _setException(value, MessageKey.playbackFailed);
       }
+      _openFailed = true;
     }
     if (_closed) return;
     await persist();
-    if (_retryAfterOpen) await _open(retry: true);
+    if (_retryAfterOpen) {
+      await _open(retry: true, playAfter: resumePlaying);
+    }
   }
 
   Future<void> skip(int seconds) =>

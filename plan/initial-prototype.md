@@ -384,3 +384,91 @@ Production artifact:
   certificate. No private key export, trusted-root import, Defender exclusion,
   or other security-policy change was made. Windows still reports the chain
   as untrusted (`UnknownError`).
+
+## Follow-up 0.4.0: playback state, history cleanup, followed creators and queue
+
+Changes:
+
+- Reproduced native audio continuing after the controller entered an error state
+  and stopped accepting position events. Terminal failures now stop native audio
+  and clear playing/buffering state; native seek readiness preserves playing
+  versus paused intent. Failed seeks retain their requested target for retry.
+- Reproduced a second frozen-progress cause: an interrupted slider gesture left
+  a stale drag preview covering subsequent real progress. Playback transitions
+  now discard that preview. Conflicting transport, history-resume and album-play
+  controls are disabled during a transition.
+- A restored paused chapter can now be positioned before playback. Its existing
+  history owner survives preloading, so the position is saved without fabricating
+  a listening event; first actual play also establishes shuffle listening order.
+- Native stalled-response evidence exposed media_kit's five-second network
+  timeout preceding our twenty-second operation deadline. The adapter now uses
+  one consistent budget. Slow range reads, timeout/stop/retry and repeated
+  play/pause/seek/resume are exercised without changing to a null audio sink.
+- Album deletion removes its owned timeline/resume data in one transaction,
+  stops/clears its active queue, and waits for a pending playback transition.
+  Late history writes cannot recreate deleted-album entries. SQLite v4 also
+  removes orphaned album timeline rows left by older deletions, while preserving
+  standalone plays and history owned by other albums sharing the same source.
+- Discover includes read-only Following, creator videos and creator playlists.
+  Account identity is derived internally. Current-page filtering is explicitly
+  labeled, pages are bounded, obsolete requests are cancelled, and account-scope
+  changes clear the memory-only data. No follow/unfollow operation was added.
+- The complete lazy queue replaces the twelve-item suffix preview. It locates
+  the current chapter on entry/change and provides an explicit locator action.
+  Tests cover reaching both ends of a 500-chapter queue at four viewports and
+  100%/200% text scaling without eagerly constructing all rows.
+- Production assembly now starts with `flutter clean` in the isolated Windows
+  workspace. A real demo-to-production build exposed stale recordings in
+  Flutter's shared incremental asset output; a clean rebuild resolved it.
+  The post-build and package audits still reject forbidden assets rather than
+  silently deleting leaked files.
+
+Evidence collected on 2026-09-20:
+
+- Windows static analysis and 269 unit/widget tests passed, plus the three
+  unflavored production-boundary checks. Focused fixture assertions also verify
+  that the native queue fixture really has 58 chapters with chapter 30 selected.
+- Five Windows streaming cases passed: real WAV and fragmented AAC range seeks,
+  disposal during loading, a twenty-second timeout followed by a successful
+  six-second-delayed range response, and four repeated controller transition
+  cycles with advancing UI position. Separate non-silent native PCM decoding
+  passed without speakers.
+- The authorized read-only saved-session probe passed public search/metadata,
+  cover decoding, a bounded 4096-byte HTTP 206 response, native middle seek and
+  resume, and two repeated controller cycles around 48 and 30 minutes. It also
+  read one following page and the first followed creator's video/playlist pages.
+  Only aggregate counts/booleans and safe diagnostic categories were emitted.
+  No account relationship, credential, or production-library data was modified.
+- Profile-mode 500-chapter scrolling produced 224 frames: UI p95 2.412 ms,
+  raster p95 5.419 ms, one frame over 16.67 ms. This is a bounded scenario
+  measurement, not a matched-baseline speedup claim.
+- Inspected native Windows Flutter framebuffers for following, creator videos,
+  creator playlists, provider-error state and the full-queue player at 390x844
+  and 1280x800, including English and Chinese. All use visibly synthetic data
+  and original artwork. They are not OS-compositor screenshots.
+- **Environmental gates remain blocked:** full `verify` stopped at the
+  speaker-backed native case because the Windows session had no audio output
+  device. OS `PrintWindow` screenshots were black and rejected. No hardware
+  check was skipped, no null-sink fallback was substituted, and no remote desktop
+  or security policy was changed. Native decoding/framebuffers do not establish
+  audible output or OS chrome/compositor correctness.
+- The final clean production Windows build and asset audit passed. The bundle
+  contains no demo recordings, capture/test sources, or fixture assets. Live
+  success does not guarantee that external CDN/risk-control failures cannot recur;
+  those failures now have explicit, recoverable playback state.
+
+Production artifact:
+
+- `%USERPROFILE%\Downloads\BPlayer-0.4.0-windows-x64-selfsigned.zip`, with the
+  extracted `BPlayer-0.4.0-windows-x64-selfsigned\Release\bplayer.exe`.
+- Executable version `0.4.0+4`; 21,162,020 archive bytes and 18 files, every one
+  verified against the signed directory by hash.
+- SHA-256:
+  `9a234d248baefa3f64fd47d292b242b13438849dcffa8d667d7041992674d7d8`.
+- Reused the existing non-exportable development certificate; Windows still
+  reports the untrusted self-signed chain (`UnknownError`). No trust-store or
+  Defender changes were made.
+
+Close older versions before launching the upgrade so that old and new processes
+do not write the library concurrently. The delivered executable was not
+automatically launched against the owner's library.

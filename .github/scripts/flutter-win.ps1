@@ -138,7 +138,18 @@ function Assert-ProductionAssets {
     }
 }
 
-Invoke-Checked $flutter @("pub", "get", "--enforce-lockfile")
+function Invoke-ProductionBuild {
+    # Flutter shares incremental asset output across flavors and can retain
+    # recordings from an earlier demo build. Reassemble from clean inputs.
+    Invoke-Checked $flutter @("clean")
+    Invoke-Checked $flutter @("pub", "get", "--enforce-lockfile")
+    Invoke-Checked $flutter @("build", "windows", "--release", "--no-pub")
+    Assert-ProductionAssets
+}
+
+if ($Action -ne "build") {
+    Invoke-Checked $flutter @("pub", "get", "--enforce-lockfile")
+}
 switch ($Action) {
     "bootstrap" { }
     "format" { Invoke-Format }
@@ -150,8 +161,7 @@ switch ($Action) {
     "live" { Invoke-Checked $flutter @("test", "integration_test/live/authenticated_probe.dart", "-d", "windows") }
     "frames" { Invoke-Checked $flutter @("drive", "--profile", "-d", "windows", "--flavor", "demo", "--driver=test_driver/integration_driver.dart", "--target=integration_test/native_rendering_test.dart") }
     "build" {
-        Invoke-Checked $flutter @("build", "windows", "--release")
-        Assert-ProductionAssets
+        Invoke-ProductionBuild
     }
     "demo" { Invoke-Checked $flutter @("build", "windows", "--release", "--flavor", "demo", "--target=tool/demo_main.dart") }
     "profile" { Invoke-Checked $flutter @("build", "windows", "--profile") }
@@ -160,7 +170,6 @@ switch ($Action) {
         Invoke-Checked $flutter @("analyze")
         Invoke-Tests
         Invoke-Integration
-        Invoke-Checked $flutter @("build", "windows", "--release")
-        Assert-ProductionAssets
+        Invoke-ProductionBuild
     }
 }

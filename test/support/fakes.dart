@@ -119,6 +119,9 @@ class FakeEngine implements AudioEngine {
   }
 
   @override
+  Future<void> stop() => pause();
+
+  @override
   Future<void> seek(Duration position) async {
     sought = position;
     positionController.add(position);

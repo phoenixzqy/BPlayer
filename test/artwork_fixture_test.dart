@@ -1,4 +1,5 @@
 import 'package:bplayer/shared/widgets/artwork.dart';
+import 'package:bplayer/features/player/player_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../tool/artwork_fixture.dart';
@@ -12,6 +13,7 @@ void main() {
       'library',
       'album',
       'player',
+      'queue',
       'import',
     ]) {
       testWidgets('original artwork native fixture renders $surface at $size', (
@@ -33,6 +35,21 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 40));
         });
         await tester.pumpAndSettle();
+        if (surface == 'queue') {
+          expect(fixture.services.player.queue, hasLength(58));
+          expect(fixture.services.player.index, 29);
+          await tester.scrollUntilVisible(
+            find.text('QUEUE · 58 chapters'),
+            160,
+            scrollable: find
+                .descendant(
+                  of: find.byType(PlayerView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          expect(find.text('QUEUE · 58 chapters'), findsOneWidget);
+        }
         expect(find.byType(Banner), findsOneWidget);
         expect(find.byType(AlbumArtwork), findsWidgets);
         expect(

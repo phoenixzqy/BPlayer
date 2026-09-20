@@ -12,6 +12,35 @@ class SeekControl extends StatefulWidget {
 
 class _SeekControlState extends State<SeekControl> {
   double? _dragPosition;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.player.addListener(_playbackChanged);
+  }
+
+  @override
+  void didUpdateWidget(SeekControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.player != widget.player) {
+      oldWidget.player.removeListener(_playbackChanged);
+      widget.player.addListener(_playbackChanged);
+      _dragPosition = null;
+    }
+  }
+
+  void _playbackChanged() {
+    if (_dragPosition != null && widget.player.loading) {
+      setState(() => _dragPosition = null);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.player.removeListener(_playbackChanged);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.player.duration,
@@ -37,16 +66,20 @@ class _SeekControlState extends State<SeekControl> {
                   clock(Duration(milliseconds: value.round())),
                   clock(duration),
                 ),
-                onChanged: duration > Duration.zero
+                onChanged: !widget.player.loading && duration > Duration.zero
                     ? (v) => setState(() => _dragPosition = v)
                     : null,
-                onChangeEnd: (v) {
-                  setState(() => _dragPosition = null);
-                  perform(
-                    context,
-                    () => widget.player.seek(Duration(milliseconds: v.round())),
-                  );
-                },
+                onChangeEnd: widget.player.loading
+                    ? null
+                    : (v) {
+                        setState(() => _dragPosition = null);
+                        perform(
+                          context,
+                          () => widget.player.seek(
+                            Duration(milliseconds: v.round()),
+                          ),
+                        );
+                      },
               ),
             ),
             Row(

@@ -10,6 +10,7 @@ extension LocalizedContext on BuildContext {
       error is AppFailure ? message(error.presentation) : l10n.operationFailed;
 
   String message(AppMessage value) => switch (value.key) {
+    MessageKey.followingAccountChanged => l10n.followingAccountChanged,
     MessageKey.albumMissing => l10n.albumMissing,
     MessageKey.albumEmpty => l10n.albumEmpty,
     MessageKey.chapterMissing => l10n.chapterMissing,
@@ -94,6 +95,7 @@ extension LocalizedContext on BuildContext {
     MessageKey.decodeFailed => l10n.decodeFailed,
     MessageKey.progressSaveFailed => l10n.progressSaveFailed,
     MessageKey.playbackFailed => l10n.playbackFailed,
+    MessageKey.playbackTimedOut => l10n.playbackTimedOut,
     MessageKey.historyLoadFailed => l10n.historyLoadFailed,
     MessageKey.historySaveFailed => l10n.historySaveFailed,
     MessageKey.historyClearFailed => l10n.historyClearFailed,

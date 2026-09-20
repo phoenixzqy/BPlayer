@@ -41,6 +41,7 @@ abstract interface class AudioEngine {
   });
   Future<void> play();
   Future<void> pause();
+  Future<void> stop();
   Future<void> seek(Duration position);
   Future<void> setRate(double rate);
   Future<void> dispose();

@@ -6,11 +6,15 @@ import 'dart:io';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/session.dart';
+import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_catalog.dart';
+import 'package:bplayer/infrastructure/bilibili/bilibili_creator_catalog.dart';
+import 'package:bplayer/infrastructure/bilibili/bilibili_following_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_session.dart';
 import 'package:bplayer/infrastructure/bilibili/wbi_signer.dart';
 import 'package:bplayer/infrastructure/playback/media_kit_engine.dart';
+import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -18,6 +22,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit, NativePlayer;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _ReadOnlyVault implements SessionVault {
   final _vault = SecureSessionVault();
@@ -87,7 +92,8 @@ void main() {
           },
         ),
       );
-      final catalog = BilibiliCatalog(api, WbiSigner(api));
+      final signer = WbiSigner(api);
+      final catalog = BilibiliCatalog(api, signer);
       final results = await catalog.search('\u6709\u58f0\u5c0f\u8bf4');
       if (results.tracks.isEmpty) throw StateError('No public search results.');
       evidence['videoResults'] = results.tracks.length;
@@ -171,6 +177,28 @@ void main() {
         resume: true,
         evidence: evidence,
       );
+      stage = 'controller-cycles';
+      evidence['controllerCycles'] = await _controllerCycles(
+        catalog,
+        longTrack,
+      );
+      stage = 'followings';
+      final following = await BilibiliFollowingCatalog(api).followings();
+      evidence['followingPageCount'] = following.creators.length;
+      evidence['followingHasMore'] = following.hasMore;
+      if (following.creators.isNotEmpty) {
+        final creators = BilibiliCreatorCatalog(api, signer);
+        stage = 'followed-creator-videos';
+        final videos = await creators.creatorVideos(
+          following.creators.first.id,
+        );
+        evidence['followedCreatorVideos'] = videos.videos.length;
+        stage = 'followed-creator-collections';
+        final playlists = await creators.creatorCollections(
+          following.creators.first.id,
+        );
+        evidence['followedCreatorPlaylists'] = playlists.collections.length;
+      }
       debugPrint('BPLAYER_LIVE_EVIDENCE ${jsonEncode(evidence)}');
     } catch (error) {
       // Native/test reporters must not stringify a request, response, or URL.
@@ -186,6 +214,88 @@ void main() {
       dio.close(force: true);
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
+}
+
+Future<int> _controllerCycles(BilibiliCatalog catalog, Track track) async {
+  sqfliteFfiInit();
+  final repository = await SqliteLibrary.open(
+    databaseFactoryFfiNoIsolate,
+    inMemoryDatabasePath,
+  );
+  final directory = await Directory.systemTemp.createTemp(
+    'bplayer-live-cycles-',
+  );
+  final output = File('${directory.path}/decoded.wav');
+  final engine = MediaKitEngine();
+  final player = PlayerController(engine, catalog, repository);
+  final album = Album(
+    id: 'temporary-probe',
+    title: 'Temporary probe',
+    tracks: [track],
+  );
+  try {
+    final native = engine.player.platform as NativePlayer;
+    await native.setProperty('ao', 'pcm');
+    await native.setProperty('ao-pcm-file', output.path);
+    await native.setProperty('ao-pcm-waveheader', 'yes');
+    await native.setProperty('audio-format', 's16');
+    await repository.saveAlbum(album);
+    await player.startAlbum(album);
+    for (final minute in [48, 30]) {
+      final target = Duration(minutes: minute);
+      await player.seek(target);
+      await _controllerAdvances(player, target + const Duration(seconds: 1));
+      await player.toggle();
+      await player.seek(target + const Duration(seconds: 3));
+      if (player.loading ||
+          player.isPlaying ||
+          engine.player.state.playing ||
+          player.error != null) {
+        throw StateError('Paused seek did not preserve playback state.');
+      }
+      await player.resumeAlbum(album);
+      await _controllerAdvances(player, target + const Duration(seconds: 4));
+      if (!player.isPlaying ||
+          !engine.player.state.playing ||
+          player.error != null) {
+        throw StateError(
+          'Resume did not synchronize controller and native player.',
+        );
+      }
+      await player.toggle();
+      final length = await output.length();
+      if (length < 32000 || length > 16 * 1024 * 1024) {
+        throw StateError('Decoded stress evidence outside its bound.');
+      }
+      await player.toggle();
+    }
+    return 2;
+  } finally {
+    await player.shutdown();
+    player.dispose();
+    await repository.close();
+    await directory.delete(recursive: true);
+  }
+}
+
+Future<void> _controllerAdvances(
+  PlayerController player,
+  Duration target,
+) async {
+  final advanced = Completer<void>();
+  void check() {
+    if (!advanced.isCompleted && player.position.value >= target) {
+      advanced.complete();
+    }
+  }
+
+  player.position.addListener(check);
+  check();
+  try {
+    await advanced.future.timeout(const Duration(seconds: 25));
+  } finally {
+    player.position.removeListener(check);
+  }
 }
 
 Future<bool> _decodeCover(CoverUri cover) async {

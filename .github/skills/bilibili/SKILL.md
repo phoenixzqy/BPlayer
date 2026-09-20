@@ -50,6 +50,17 @@ depends on it.
   response. Do not assume requested quality, availability, or entitlement.
 - Download support must not bypass DRM, payment, geographic, account, or
   provider download restrictions.
+- Followed creators are read-only, account-scoped data, never a second local
+  follow/unfollow system. Derive the owner from authenticated `/x/web-interface/nav`,
+  then page `/x/relation/followings` (50/page). Creator videos use WBI-signed
+  `/x/space/wbi/arc/search` (30/page); playlists use
+  `/x/polymer/web-space/seasons_series_list` (20/page).
+  Community [relations](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/user/relation.md),
+  [space](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/user/space.md),
+  and [collections](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/video/collection.md)
+  documentation and an authorized Windows live probe were checked on 2026-09-20.
+  Retain only the current page, label local filtering scope, cancel stale work,
+  and clear following/creator data when authentication scope changes.
 
 ## Provider boundaries
 
@@ -123,6 +134,9 @@ intentionally not named `*_test.dart`, so ordinary test discovery stays offline.
 With the account owner's explicit permission, the separate `flutter-win.sh live`
 action reads the production app's existing secure session to check authenticated
 public search, metadata, resolution, and bounded CDN range responses. The probe
+also checks repeated native/controller playback transitions and one authenticated
+following page plus the first followed creator's public video/playlist pages.
+It never modifies following relationships. The probe
 wraps the vault as read-only, never opens the user's library, and emits only
 counts, booleans, HTTP status, and safe failure categories. Never print response
 bodies, signed media URLs, cookies, tokens, QR keys, or private account metadata.

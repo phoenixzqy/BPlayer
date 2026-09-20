@@ -61,6 +61,93 @@ void main() {
     return value;
   }
 
+  test(
+    'seeking a restored paused album saves its position without inventing a play',
+    () async {
+      final f = await fixture();
+      await f.repository.recordPlayback(
+        track: historyA,
+        albumId: albumOne.id,
+        albumTitle: albumOne.title,
+        position: const Duration(seconds: 12),
+        playedAt: f.now,
+      );
+      await f.player.restore(await f.repository.loadAlbums());
+      await f.player.seek(const Duration(seconds: 60));
+      expect(f.player.isPlaying, isFalse);
+      expect(f.engine.active, isFalse);
+      expect(
+        (await f.repository.albumHistory(albumOne.id))!.position,
+        const Duration(seconds: 60),
+      );
+      expect(await f.repository.loadTimeline(), hasLength(1));
+      expect(
+        (await f.repository.loadTimeline()).single.position,
+        const Duration(seconds: 60),
+      );
+      await f.player.setMode(PlaybackMode.shuffle);
+      await f.player.toggle();
+      await f.player.next();
+      expect(f.player.current!.id, isNot(historyA.id));
+      await f.player.previous();
+      expect(f.player.current!.id, historyA.id);
+    },
+  );
+  test(
+    'deleting the active album stops and clears its queue and history',
+    () async {
+      final f = await fixture();
+      await f.player.startAlbum(albumTwo);
+      await f.player.seek(const Duration(seconds: 30));
+      await f.player.startAlbum(albumOne);
+      await f.player.removeAlbum('one', () => f.repository.deleteAlbum('one'));
+      expect(f.player.current, isNull);
+      expect(f.player.queue, isEmpty);
+      expect(f.player.isPlaying, isFalse);
+      expect(f.engine.active, isFalse);
+      expect(
+        (await f.repository.loadTimeline()).map((entry) => entry.albumId),
+        ['two'],
+      );
+      f.engine.positionController.add(const Duration(seconds: 40));
+      await f.player.persist();
+      expect((await f.repository.albumHistory('two'))!.position.inSeconds, 30);
+      expect(await f.repository.albumHistory('one'), isNull);
+    },
+  );
+
+  test(
+    'album removal waits for an in-flight open and cannot be silently lost',
+    () async {
+      final resolver = HistoryResolver()..pending = Completer<PlaybackSource>();
+      final f = await fixture(resolver: resolver);
+      final opening = f.player.startAlbum(albumOne);
+      await Future<void>.delayed(Duration.zero);
+      final removing = f.player.removeAlbum(
+        'one',
+        () => f.repository.deleteAlbum('one'),
+      );
+      resolver.pending!.complete(const PlaybackSource('a.wav'));
+      await Future.wait([opening, removing]);
+      expect(f.player.current, isNull);
+      expect(f.engine.active, isFalse);
+      expect(await f.repository.historyAlbum('one'), isNull);
+      expect(await f.repository.loadTimeline(), isEmpty);
+    },
+  );
+
+  test(
+    'deleting a different album preserves current playback and its history',
+    () async {
+      final f = await fixture();
+      await f.player.startAlbum(albumTwo);
+      await f.player.removeAlbum('one', () => f.repository.deleteAlbum('one'));
+      expect(f.player.albumId, 'two');
+      expect(f.engine.active, isTrue);
+      expect((await f.repository.loadTimeline()).single.albumId, 'two');
+    },
+  );
+
   for (final mode in [PlaybackMode.listLoop, PlaybackMode.shuffle]) {
     test('completed zero-metadata local audio restarts in $mode', () async {
       final f = await fixture();

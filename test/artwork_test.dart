@@ -158,7 +158,7 @@ void main() {
       await repository.database.setVersion(2);
       await repository.close();
       repository = await SqliteLibrary.open(factory, path);
-      expect(await repository.database.getVersion(), 3);
+      expect(await repository.database.getVersion(), 4);
       expect((await repository.loadAlbums()).single.cover, isNull);
       expect((await repository.loadAlbums()).single.artwork, cover);
       expect((await repository.loadTimeline()).single.position.inSeconds, 12);

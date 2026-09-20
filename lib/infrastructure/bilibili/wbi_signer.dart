@@ -8,23 +8,33 @@ class WbiSigner {
   final BilibiliApi api;
   String? _key;
   DateTime? _expires;
+  Future<void>? _loading;
   Future<Map<String, String>> sign(Map<String, dynamic> parameters) async {
     if (_key == null || !_expires!.isAfter(DateTime.now())) {
-      final nav = await api.get('/x/web-interface/nav', allowAnonymous: true);
-      final images = nav['wbi_img'] as Map?;
-      if (images == null) {
-        throw const AppFailure.localized(MessageKey.signingUnavailable);
+      final pending = _loading ??= _loadKey();
+      try {
+        await pending;
+      } finally {
+        if (identical(_loading, pending)) _loading = null;
       }
-      String key(dynamic value) =>
-          Uri.parse(value as String).pathSegments.last.split('.').first;
-      _key = mixin(key(images['img_url']), key(images['sub_url']));
-      _expires = DateTime.now().add(const Duration(hours: 1));
     }
     return signWithKey(
       parameters,
       _key!,
       DateTime.now().millisecondsSinceEpoch ~/ 1000,
     );
+  }
+
+  Future<void> _loadKey() async {
+    final nav = await api.get('/x/web-interface/nav', allowAnonymous: true);
+    final images = nav['wbi_img'] as Map?;
+    if (images == null) {
+      throw const AppFailure.localized(MessageKey.signingUnavailable);
+    }
+    String key(dynamic value) =>
+        Uri.parse(value as String).pathSegments.last.split('.').first;
+    _key = mixin(key(images['img_url']), key(images['sub_url']));
+    _expires = DateTime.now().add(const Duration(hours: 1));
   }
 
   static const _table = [

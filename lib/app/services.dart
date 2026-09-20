@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart' as mobile;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/contracts.dart';
 import '../features/discovery/discovery_controller.dart';
+import '../features/following/following_controller.dart';
 import '../features/downloads/download_controller.dart';
 import '../features/history/history_controller.dart';
 import '../features/library/library_controller.dart';
@@ -15,6 +16,8 @@ import '../features/settings/settings_controller.dart';
 import '../infrastructure/persistence/file_preferences.dart';
 import '../infrastructure/bilibili/bilibili_api.dart';
 import '../infrastructure/bilibili/bilibili_catalog.dart';
+import '../infrastructure/bilibili/bilibili_creator_catalog.dart';
+import '../infrastructure/bilibili/bilibili_following_catalog.dart';
 import '../infrastructure/bilibili/bilibili_session.dart';
 import '../infrastructure/bilibili/wbi_signer.dart';
 import '../infrastructure/artwork/bilibili_artwork.dart';
@@ -35,6 +38,7 @@ class AppServices {
     SettingsController? settings,
     this.history,
     this.artwork,
+    this.following,
   }) : settings = settings ?? SettingsController();
   final SettingsController settings;
   final HistoryController? history;
@@ -46,6 +50,7 @@ class AppServices {
   final LibraryRepository repository;
   final Dio? http;
   final BilibiliArtwork? artwork;
+  final FollowingController? following;
   static Future<SettingsController> loadSettings({
     Directory? dataDirectory,
   }) async {
@@ -78,7 +83,8 @@ class AppServices {
     );
     final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15)));
     final api = BilibiliApi(dio);
-    final catalog = BilibiliCatalog(api, WbiSigner(api));
+    final signer = WbiSigner(api);
+    final catalog = BilibiliCatalog(api, signer);
     final resolver = LocalFirstResolver(
       repository,
       catalog,
@@ -101,13 +107,19 @@ class AppServices {
     await library.load();
     await player.restore(library.albums);
     await downloads.restore(library.albums);
+    final session = SessionController(
+      BilibiliSession(api, sessionVault ?? SecureSessionVault()),
+    );
     return AppServices(
       library: library,
       player: player,
       discovery: DiscoveryController(live: catalog, demo: demoCatalog),
       downloads: downloads,
-      session: SessionController(
-        BilibiliSession(api, sessionVault ?? SecureSessionVault()),
+      session: session,
+      following: FollowingController(
+        following: BilibiliFollowingCatalog(api),
+        creators: BilibiliCreatorCatalog(api, signer),
+        account: session,
       ),
       repository: repository,
       http: dio,
@@ -120,6 +132,7 @@ class AppServices {
   Future<void>? _shutdown;
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
+    following?.dispose();
     history?.dispose();
     session.dispose();
     settings.dispose();

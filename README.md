@@ -6,11 +6,15 @@ verification host; Android, iOS, and macOS projects are scaffolded, not certifie
 for release.
 
 The current production Windows package is
-`%USERPROFILE%\Downloads\BPlayer-0.3.0-windows-x64-selfsigned.zip`.
+`%USERPROFILE%\Downloads\BPlayer-0.4.0-windows-x64-selfsigned.zip`.
 Its extracted executable is
-`%USERPROFILE%\Downloads\BPlayer-0.3.0-windows-x64-selfsigned\Release\bplayer.exe`.
+`%USERPROFILE%\Downloads\BPlayer-0.4.0-windows-x64-selfsigned\Release\bplayer.exe`.
 Close older versions before starting it. This package excludes demonstration
 assets and controls; the signature is development-only, not public Windows trust.
+The 0.4.0 build and authenticated native decoding checks passed. This session's
+missing Windows audio endpoint blocked the speaker-backed verification gate;
+black OS-compositor captures were rejected in favor of explicitly labeled native
+Flutter framebuffer evidence. See the [0.4.0 delivery notes](plan/initial-prototype.md#follow-up-040-playback-state-history-cleanup-followed-creators-and-queue).
 
 ## Listen without an account
 
@@ -73,10 +77,39 @@ positions but preserves the timeline and playback-mode choice. Removing timeline
 history preserves album resume. Neither operation deletes albums, audio files,
 or bookmarks. Clear actions require confirmation.
 
-An existing library migrates without deleting its data. Older releases did not
+Deleting an **album** is different: it stops that album's current playback,
+clears its queue and its album-owned timeline/resume records. Other albums'
+history, even for the same source, and standalone timeline plays remain.
+The upgrade also removes orphaned timeline records left by albums deleted in
+older versions. Original audio files and other albums are not deleted.
+
+An existing library retains its albums and tracks during migration. Older releases did not
 record listening timestamps, so the upgrade does not invent historical events.
 If the last chapter was removed or its source changed, select another chapter
 explicitly instead of silently resuming the wrong content.
+
+The player shows the **complete queue**, lazily rendered and initially positioned
+at the current chapter. Scroll in either direction or use **Show current chapter**
+to return to it. During source loading or an uncached seek, conflicting playback
+controls are disabled until the operation finishes. A failed operation stops
+native audio rather than leaving sound playing behind a frozen progress display.
+Loading timeout and network errors remain explicit; retry preserves the requested
+position, and seeking while paused does not start playback.
+
+## Followed creators
+
+Open **Discover -> Following** and sync your existing Bilibili following list.
+The signed-in account is identified automatically; no own-account UID is needed.
+Select a creator to browse **Videos** or **Playlists**, then preview/import into
+a local album using the same chapter-selection workflow as search.
+
+Lists are paginated and retain only the current page: 50 followed creators,
+30 videos, or up to 20 seasons plus 20 series. The name filter searches the
+**currently loaded following page**, not the entire account. Use previous/next
+pages to browse more. Refresh is explicit; the app does not change who you follow
+or persist your following graph. Logout, account changes and session revalidation
+clear account-scoped browsing data. Provider login, privacy and risk-control
+failures remain visible instead of becoming an empty successful result.
 
 ## Language
 
@@ -133,10 +166,9 @@ The owner has since launched the self-signed build successfully, but this does
 not establish public trust or guarantee another machine's Defender decision.
 Public distribution needs an approved trusted signing service or Store distribution.
 
-The current development-signed copy is in
-`%USERPROFILE%\Downloads\BPlayer-0.2.0-windows-x64-selfsigned\Release`, also
-packaged as `BPlayer-0.2.0-windows-x64-selfsigned.zip` with a SHA-256 sidecar.
-The owner's running installation was observed without stopping or modifying it.
+The current development-signed package is listed at the start of this README.
+Earlier packages remain unchanged. New builds are not automatically launched
+against the owner's production library.
 
 Pinned validation SDK: **Flutter 3.47.5 / Dart 3.13.4**, stable framework
 `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`. `pubspec.lock` pins package versions.
@@ -172,7 +204,10 @@ preferences, downloads, and secure-storage session key; it never uses the
 production account session. Import preview is a real feature and remains in
 production; screenshot/performance fixtures are not.
 
-The bridge checks production assets after building. Packaging defaults to
+The bridge cleans the isolated Windows build outputs before production assembly:
+Flutter's shared incremental asset directory can otherwise retain recordings
+after a demo-flavor build. It still checks the resulting production assets,
+rather than deleting forbidden files to make an audit pass. Packaging defaults to
 production and refuses demo assets; pass `-BundleKind demo` only when intentionally
 packaging the separate demo release. The boundary test inspects the actual
 asset manifest both with and without the demo flavor and checks the production

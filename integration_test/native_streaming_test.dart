@@ -171,6 +171,163 @@ void main() {
       await server.close();
     }
   }, timeout: const Timeout(Duration(seconds: 20)));
+
+  testWidgets('native load timeout can retry without losing position events', (
+    tester,
+  ) async {
+    MediaKit.ensureInitialized();
+    final directory = await Directory.systemTemp.createTemp('bplayer-timeout-');
+    final stalled = await _RangeAudioServer.start(hold: true);
+    final playable = await _RangeAudioServer.start(
+      fragmented: true,
+      responseDelay: const Duration(seconds: 6),
+    );
+    final engine = MediaKitEngine();
+    try {
+      final native = engine.player.platform as NativePlayer;
+      await native.setProperty('ao', 'pcm');
+      await native.setProperty('ao-pcm-file', '${directory.path}/decoded.wav');
+      const middle = Duration(minutes: 30);
+      await expectLater(
+        engine.open(PlaybackSource(stalled.uri), initialPosition: middle),
+        throwsA(
+          isA<AppFailure>().having(
+            (error) => error.presentation.key,
+            'message',
+            MessageKey.playbackTimedOut,
+          ),
+        ),
+      );
+      expect(engine.player.state.playing, isFalse);
+      await engine.open(
+        PlaybackSource(
+          playable.uri,
+          headers: const {'X-BPlayer-Fixture': 'range-audio'},
+        ),
+        initialPosition: middle,
+      );
+      final advancing = engine.positions.firstWhere(
+        (position) => position > middle + const Duration(seconds: 1),
+      );
+      await engine.play();
+      await advancing.timeout(const Duration(seconds: 10));
+      await engine.pause();
+      expect(
+        await File('${directory.path}/decoded.wav').length(),
+        greaterThan(32000),
+      );
+    } finally {
+      await engine.dispose();
+      await stalled.close();
+      await playable.close();
+      await directory.delete(recursive: true);
+    }
+  }, timeout: const Timeout(Duration(minutes: 1)));
+
+  testWidgets(
+    'repeated remote play pause seek and resume keep controller progress live',
+    (tester) async {
+      MediaKit.ensureInitialized();
+      sqfliteFfiInit();
+      final directory = await Directory.systemTemp.createTemp(
+        'bplayer-stress-',
+      );
+      final server = await _RangeAudioServer.start(fragmented: true);
+      final repository = await SqliteLibrary.open(
+        databaseFactoryFfiNoIsolate,
+        inMemoryDatabasePath,
+      );
+      final engine = MediaKitEngine();
+      final controller = PlayerController(
+        engine,
+        _FixtureResolver(server.uri),
+        repository,
+      );
+      const album = Album(
+        id: 'stress',
+        title: 'Original streaming stress fixture',
+        tracks: [
+          Track(
+            id: 'stress-audio',
+            title: 'Original tone',
+            kind: SourceKind.bilibili,
+            source: 'fixture-only',
+            duration: Duration(minutes: 61),
+          ),
+        ],
+      );
+      final output = File('${directory.path}/decoded.wav');
+      try {
+        final native = engine.player.platform as NativePlayer;
+        await native.setProperty('ao', 'pcm');
+        await native.setProperty('ao-pcm-file', output.path);
+        await native.setProperty('ao-pcm-waveheader', 'yes');
+        await native.setProperty('audio-format', 's16');
+        await repository.saveAlbum(album);
+        await controller.startAlbum(album);
+        for (final minute in [48, 5, 30, 1]) {
+          final target = Duration(minutes: minute);
+          final before = server.bytesSent;
+          final seeking = controller.seek(target);
+          expect(controller.loading, isTrue);
+          await Future.wait([
+            seeking,
+            controller.toggle(),
+            controller.seek(Duration.zero),
+          ]);
+          expect(controller.loading, isFalse);
+          expect(controller.error, isNull);
+          await _waitForControllerPosition(
+            controller,
+            target + const Duration(milliseconds: 500),
+          );
+          expect(controller.isPlaying, engine.player.state.playing);
+          await controller.toggle();
+          await controller.seek(target + const Duration(seconds: 3));
+          expect(controller.isPlaying, isFalse);
+          expect(engine.player.state.playing, isFalse);
+          await controller.resumeAlbum(album);
+          await _waitForControllerPosition(
+            controller,
+            target + const Duration(seconds: 4),
+          );
+          expect(controller.isPlaying, isTrue);
+          expect(controller.error, isNull);
+          expect(server.bytesSent - before, lessThan(8 * 1024 * 1024));
+        }
+        await controller.toggle();
+        expect(engine.player.state.playing, isFalse);
+        expect(await output.length(), greaterThan(32000));
+      } finally {
+        await controller.shutdown();
+        controller.dispose();
+        await repository.close();
+        await server.close();
+        await directory.delete(recursive: true);
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+}
+
+Future<void> _waitForControllerPosition(
+  PlayerController player,
+  Duration target,
+) async {
+  final advanced = Completer<void>();
+  void check() {
+    if (!advanced.isCompleted && player.position.value >= target) {
+      advanced.complete();
+    }
+  }
+
+  player.position.addListener(check);
+  check();
+  try {
+    await advanced.future.timeout(const Duration(seconds: 15));
+  } finally {
+    player.position.removeListener(check);
+  }
 }
 
 class _FixtureResolver implements PlaybackResolver {
@@ -185,10 +342,16 @@ class _FixtureResolver implements PlaybackResolver {
 /// A 61-minute original tone, generated in bounded 16 KiB chunks. A range
 /// request computes its samples directly, without generating the preceding audio.
 class _RangeAudioServer {
-  _RangeAudioServer(this.server, this.hold, this.fragmented);
+  _RangeAudioServer(
+    this.server,
+    this.hold,
+    this.fragmented,
+    this.responseDelay,
+  );
   final HttpServer server;
   final bool hold;
   final FragmentedTestAudio? fragmented;
+  final Duration responseDelay;
   final firstRequest = Completer<void>();
   static const sampleRate = 16000;
   static const dataLength = sampleRate * 2 * 61 * 60;
@@ -208,11 +371,13 @@ class _RangeAudioServer {
   static Future<_RangeAudioServer> start({
     bool hold = false,
     bool fragmented = false,
+    Duration responseDelay = const Duration(milliseconds: 200),
   }) async {
     final value = _RangeAudioServer(
       await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
       hold,
       fragmented ? FragmentedTestAudio() : null,
+      responseDelay,
     );
     value.server.listen((request) {
       final handling = value._serve(request);
@@ -264,7 +429,7 @@ class _RangeAudioServer {
     }
     try {
       // Keep initial open and out-of-cache range reads observably asynchronous.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await Future<void>.delayed(responseDelay);
       for (var offset = start; offset <= end && !_closed;) {
         final chunk = _chunk(offset, min(16384, end - offset + 1));
         response.add(chunk);

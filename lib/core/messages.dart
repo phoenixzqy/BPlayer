@@ -1,5 +1,8 @@
 /// Stable presentation identities. Domain code never depends on a UI locale.
 enum MessageKey {
+  followingAccountChanged(
+    'The signed-in account changed. Sync following again.',
+  ),
   albumMissing('This album no longer exists.'),
   albumEmpty('This album has no chapters.'),
   chapterMissing('This chapter is no longer in the album.'),
@@ -133,6 +136,9 @@ enum MessageKey {
     'Audio could not be decoded or the stream is unavailable. Try this chapter again.',
   ),
   progressSaveFailed('Listening progress could not be saved.'),
+  playbackTimedOut(
+    'Audio loading timed out. Check the connection and try this chapter again.',
+  ),
   playbackFailed(
     'Unable to play this chapter. Check the source or your connection.',
   ),

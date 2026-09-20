@@ -4,6 +4,7 @@ import '../../shared/widgets/common.dart';
 import 'player_controller.dart';
 import 'playback_mode_button.dart';
 import 'seek_control.dart';
+import 'player_queue.dart';
 
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key, required this.player, required this.onExpand});
@@ -42,7 +43,9 @@ class MiniPlayer extends StatelessWidget {
           onTap: onExpand,
           trailing: IconButton(
             tooltip: player.isPlaying ? context.l10n.pause : context.l10n.play,
-            onPressed: () => perform(context, player.toggle),
+            onPressed: player.loading
+                ? null
+                : () => perform(context, player.toggle),
             icon: Icon(
               player.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
             ),
@@ -113,12 +116,16 @@ class PlayerView extends StatelessWidget {
             children: [
               IconButton(
                 tooltip: context.l10n.previousChapter,
-                onPressed: () => perform(context, player.previous),
+                onPressed: player.loading
+                    ? null
+                    : () => perform(context, player.previous),
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
               IconButton(
                 tooltip: context.l10n.rewind,
-                onPressed: () => perform(context, () => player.skip(-15)),
+                onPressed: player.loading
+                    ? null
+                    : () => perform(context, () => player.skip(-15)),
                 icon: const Icon(Icons.replay_rounded),
               ),
               FilledButton.tonal(
@@ -138,12 +145,16 @@ class PlayerView extends StatelessWidget {
               ),
               IconButton(
                 tooltip: context.l10n.forward,
-                onPressed: () => perform(context, () => player.skip(15)),
+                onPressed: player.loading
+                    ? null
+                    : () => perform(context, () => player.skip(15)),
                 icon: const Icon(Icons.fast_forward_rounded),
               ),
               IconButton(
                 tooltip: context.l10n.nextChapter,
-                onPressed: () => perform(context, player.next),
+                onPressed: player.loading
+                    ? null
+                    : () => perform(context, player.next),
                 icon: const Icon(Icons.skip_next_rounded),
               ),
             ],
@@ -253,37 +264,13 @@ class PlayerView extends StatelessWidget {
             ],
           ),
           const Divider(height: 32),
-          Text(
-            context.l10n.upNext(player.queue.length),
-            style: Theme.of(context).textTheme.labelLarge,
+          PlayerQueue(
+            tracks: player.queue,
+            currentIndex: player.index,
+            enabled: !player.loading,
+            onSelect: (index) =>
+                perform(context, () => player.selectChapter(index)),
           ),
-          const SizedBox(height: 8),
-          ...player.queue
-              .asMap()
-              .entries
-              .skip(player.index)
-              .take(12)
-              .map(
-                (entry) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  selected: entry.key == player.index,
-                  leading: Icon(
-                    entry.key == player.index
-                        ? Icons.graphic_eq
-                        : Icons.queue_music,
-                  ),
-                  title: Text(
-                    context.trackTitle(entry.value),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onTap: () =>
-                      perform(context, () => player.selectChapter(entry.key)),
-                ),
-              ),
-          if (player.queue.length - player.index > 12)
-            Text(context.l10n.moreChapters),
         ],
       );
     },

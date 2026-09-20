@@ -70,7 +70,7 @@ class _HistoryViewState extends State<HistoryView> {
       );
     }
     return ListenableBuilder(
-      listenable: history,
+      listenable: Listenable.merge([history, history.player]),
       builder: (context, _) {
         final count = _albums ? history.albums.length : history.timeline.length;
         return CustomScrollView(
@@ -218,7 +218,8 @@ class _HistoryViewState extends State<HistoryView> {
         ],
         actions: [
           FilledButton.tonalIcon(
-            onPressed: history.loading || !entry.canResume
+            onPressed:
+                history.loading || history.player.loading || !entry.canResume
                 ? null
                 : () => history.resumeAlbum(entry),
             icon: const Icon(Icons.play_arrow),
@@ -226,7 +227,7 @@ class _HistoryViewState extends State<HistoryView> {
           ),
           PlaybackModeButton(
             value: entry.mode,
-            enabled: !history.loading,
+            enabled: !history.loading && !history.player.loading,
             onChanged: (mode) => history.setMode(entry, mode),
           ),
           IconButton(
@@ -249,7 +250,9 @@ class _HistoryViewState extends State<HistoryView> {
         ],
         actions: [
           FilledButton.tonalIcon(
-            onPressed: history.loading ? null : () => history.replay(entry),
+            onPressed: history.loading || history.player.loading
+                ? null
+                : () => history.replay(entry),
             icon: const Icon(Icons.play_arrow),
             label: Text(context.l10n.resumeListening),
           ),

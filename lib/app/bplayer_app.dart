@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../features/discovery/discovery_view.dart';
+import '../features/discovery/discovery_hub.dart';
 import '../features/downloads/download_view.dart';
 import '../features/history/history_view.dart';
 import '../features/library/library_view.dart';
@@ -166,10 +166,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 downloads: services.downloads,
                 onDiscover: () => navigate(1),
               ),
-              1 => DiscoveryView(
+              1 => DiscoveryHub(
                 discovery: services.discovery,
                 library: services.library,
                 onImported: () => navigate(0),
+                onAccount: () => navigate(3),
+                following: services.following,
               ),
               2 => DownloadView(downloads: services.downloads),
               4 => HistoryView(history: services.history),

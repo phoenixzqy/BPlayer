@@ -76,7 +76,7 @@ void main() {
   });
 
   test(
-    'edits preserve stable identity, invalidate changed source, and deletion retains timeline',
+    'edits preserve stable identity, invalidate changed source, and deletion clears its timeline',
     () async {
       await record('one', historyA, 12);
       await repository.saveAlbumMode('one', PlaybackMode.shuffle);
@@ -105,11 +105,80 @@ void main() {
       expect(await repository.historyAlbum('one'), isNull);
       expect(await repository.loadAlbumMode('one'), PlaybackMode.sequential);
       expect(await repository.loadLastTrack(), isNull);
-      expect(
-        (await repository.loadTimeline()).single.track.source,
-        historyA.source,
-      );
+      expect(await repository.loadTimeline(), isEmpty);
       expect(await repository.historyAlbum('two'), isNotNull);
+    },
+  );
+
+  test(
+    'album deletion removes only its history and late writes cannot recreate it',
+    () async {
+      final deletedSession = await record('one', historyA, 12);
+      await record('two', historyA, 40);
+      await repository.recordPlayback(
+        track: historyA,
+        position: const Duration(seconds: 7),
+        playedAt: date,
+      );
+      await repository.deleteAlbum('one');
+      expect((await repository.loadTimeline()).map((entry) => entry.albumId), [
+        null,
+        'two',
+      ]);
+      await repository.updateHistoryPosition(
+        sessionId: deletedSession,
+        track: historyA,
+        albumId: 'one',
+        position: const Duration(seconds: 90),
+      );
+      await expectLater(
+        record('one', historyA, 90),
+        throwsA(isA<AppFailure>()),
+      );
+      expect((await repository.loadTimeline()).length, 2);
+      expect((await repository.albumHistory('two'))!.position.inSeconds, 40);
+      expect(await repository.albumHistory('one'), isNull);
+    },
+  );
+
+  test(
+    'v4 removes previously deleted album timeline rows but preserves standalone plays',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'bplayer-history-v4-',
+      );
+      try {
+        final path = '${directory.path}/library.sqlite';
+        var database = await SqliteLibrary.open(
+          databaseFactoryFfiNoIsolate,
+          path,
+        );
+        await database.saveAlbum(albumOne);
+        await database.recordPlayback(
+          track: historyA,
+          position: const Duration(seconds: 5),
+          playedAt: date,
+          albumId: albumOne.id,
+        );
+        await database.recordPlayback(
+          track: historyA,
+          position: const Duration(seconds: 2),
+          playedAt: date,
+        );
+        await database.database.delete(
+          'albums',
+          where: 'id = ?',
+          whereArgs: [albumOne.id],
+        );
+        await database.database.setVersion(3);
+        await database.close();
+        database = await SqliteLibrary.open(databaseFactoryFfiNoIsolate, path);
+        expect((await database.loadTimeline()).single.albumId, isNull);
+        expect(await database.database.getVersion(), 4);
+        await database.close();
+      } finally {
+        await directory.delete(recursive: true);
+      }
     },
   );
 
@@ -205,7 +274,7 @@ void main() {
   });
 
   test(
-    'v1 migration preserves all legacy data without inventing history and v3 survives reopen',
+    'v1 migration preserves all legacy data without inventing history and v4 survives reopen',
     () async {
       final directory = Directory(
         '.scratch/history-migration-$pid-${DateTime.now().microsecondsSinceEpoch}',
@@ -247,7 +316,7 @@ void main() {
       });
       await legacy.close();
       var migrated = await SqliteLibrary.open(factory, path);
-      expect(await migrated.database.getVersion(), 3);
+      expect(await migrated.database.getVersion(), 4);
       expect((await migrated.loadAlbums()).single.title, 'Legacy');
       expect((await migrated.loadPosition('a')).inSeconds, 45);
       expect(await migrated.loadLastTrack(), 'a');

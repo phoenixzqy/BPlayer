@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
@@ -20,9 +21,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 
-AppServices fixture({SettingsController? settings, BilibiliArtwork? artwork}) {
+AppServices fixture({
+  SettingsController? settings,
+  BilibiliArtwork? artwork,
+  FakeResolver? playbackResolver,
+}) {
   final repo = MemoryLibrary();
-  final resolver = FakeResolver();
+  final resolver = playbackResolver ?? FakeResolver();
   return AppServices(
     library: LibraryController(repo, FakePicker(), DemoCatalog()),
     player: PlayerController(FakeEngine(), resolver, repo),
@@ -41,7 +46,89 @@ AppServices fixture({SettingsController? settings, BilibiliArtwork? artwork}) {
   );
 }
 
+class _PendingResolver extends FakeResolver {
+  final pending = Completer<PlaybackSource>();
+  @override
+  Future<PlaybackSource> resolve(Track track) => pending.future;
+}
+
 void main() {
+  testWidgets(
+    'interrupted seek gestures cannot pin progress after playback transitions',
+    (tester) async {
+      final services = fixture();
+      await services.library.create('Seek album', DemoCatalog.decoderTracks);
+      await services.player.startAlbum(services.library.albums.first);
+      await tester.pumpWidget(
+        BPlayerApp(
+          services: services,
+          initialDestination: AppDestination.player,
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final changeChapter in [true, false]) {
+        tester.widget<Slider>(find.byType(Slider)).onChanged!(18000);
+        await tester.pump();
+        expect(tester.widget<Slider>(find.byType(Slider)).value, 18000);
+        if (changeChapter) {
+          await services.player.selectChapter(1);
+        } else {
+          await services.player.toggle();
+          await services.player.toggle();
+        }
+        (services.player.engine as FakeEngine).positionController.add(
+          const Duration(seconds: 5),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<Slider>(find.byType(Slider)).value, 5000);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    },
+  );
+  testWidgets(
+    'album and player transport stay disabled while resolving audio',
+    (tester) async {
+      final resolver = _PendingResolver();
+      final services = fixture(playbackResolver: resolver);
+      await services.library.create('Pending album', DemoCatalog.decoderTracks);
+      await tester.pumpWidget(BPlayerApp(services: services));
+      await tester.pumpAndSettle();
+      final opening = services.player.startAlbum(services.library.albums.first);
+      await tester.pump();
+      expect(services.player.loading, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Play album'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widgetList<TrackTile>(find.byType(TrackTile))
+            .every((tile) => tile.onPlay == null),
+        isTrue,
+      );
+      await tester.pumpWidget(
+        BPlayerApp(
+          key: const ValueKey('pending-player'),
+          services: services,
+          initialDestination: AppDestination.player,
+        ),
+      );
+      await tester.pump();
+      expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+      resolver.pending.complete(const PlaybackSource('fixture-only.wav'));
+      await opening;
+      await tester.pumpAndSettle();
+      expect(services.player.loading, isFalse);
+      expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNotNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    },
+  );
   testWidgets(
     'paused authorized transfers expose accessible Resume and Remove controls',
     (tester) async {

@@ -102,7 +102,7 @@ class TrackTile extends StatelessWidget {
     this.selected = false,
   });
   final Track track;
-  final VoidCallback onPlay;
+  final VoidCallback? onPlay;
   final Widget? trailing;
   final bool selected;
   @override

@@ -127,6 +127,99 @@ class LoadingEngine extends FakeEngine {
 
 void main() {
   test(
+    'a terminal native error cannot leave audible playback behind a frozen UI',
+    () async {
+      final engine = FakeEngine();
+      final player = PlayerController(engine, FakeResolver(), MemoryLibrary());
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([a], 0);
+      engine.positionController.add(const Duration(seconds: 22));
+      engine.errorController.add('Decoder failed');
+      await Future<void>.delayed(Duration.zero);
+      expect(player.error, isNotNull);
+      expect(engine.active, isFalse);
+      expect(player.isPlaying, isFalse);
+      await player.toggle();
+      engine.positionController.add(const Duration(seconds: 23));
+      expect(player.error, isNull);
+      expect(player.isPlaying, isTrue);
+      expect(player.position.value, const Duration(seconds: 23));
+    },
+  );
+
+  test(
+    'a failed playing seek stops audio and retry keeps the requested target',
+    () async {
+      final engine = SeekFailureEngine();
+      final player = PlayerController(engine, FakeResolver(), MemoryLibrary());
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([a], 0);
+      engine.seekError = 'Decoder failed';
+      await player.seek(const Duration(seconds: 80));
+      expect(engine.active, isFalse);
+      expect(player.isPlaying, isFalse);
+      expect(player.position.value, const Duration(seconds: 80));
+      await player.toggle();
+      expect(engine.sought, const Duration(seconds: 80));
+      expect(player.isPlaying, isTrue);
+    },
+  );
+
+  test('an expiry retry during a paused seek must remain paused', () async {
+    const track = Track(
+      id: 'live-paused',
+      title: 'Public fixture',
+      kind: SourceKind.bilibili,
+      source: 'BV1xx411c7mD',
+      duration: Duration(hours: 1),
+    );
+    final engine = SeekFailureEngine();
+    final player = PlayerController(engine, FakeResolver(), MemoryLibrary());
+    addTearDown(() async {
+      await player.shutdown();
+      player.dispose();
+    });
+    await player.start([track], 0);
+    await player.toggle();
+    engine.seekError = 'HTTP 403 expired';
+    await player.seek(const Duration(minutes: 48));
+    expect(player.error, isNull);
+    expect(player.position.value, const Duration(minutes: 48));
+    expect(engine.active, isFalse);
+    expect(player.isPlaying, isFalse);
+  });
+
+  test(
+    'seeking a restored chapter preloads at the requested position without autoplay',
+    () async {
+      final engine = FakeEngine();
+      final repository = MemoryLibrary();
+      await repository.saveAlbum(
+        const Album(id: 'album', title: 'Album', tracks: [a]),
+      );
+      await repository.saveLastTrack(a.id);
+      await repository.savePosition(a.id, const Duration(seconds: 12));
+      final player = PlayerController(engine, FakeResolver(), repository);
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.restore(await repository.loadAlbums());
+      await player.seek(const Duration(seconds: 70));
+      expect(engine.sought, const Duration(seconds: 70));
+      expect(player.position.value, const Duration(seconds: 70));
+      expect(engine.active, isFalse);
+      await player.toggle();
+      expect(engine.active, isTrue);
+    },
+  );
+  test(
     'resume is part of load and buffering is independent of readiness',
     () async {
       final engine = LoadingEngine();

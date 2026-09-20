@@ -3,6 +3,7 @@ import '../../core/artwork.dart';
 import '../../core/catalog.dart';
 import '../../core/models.dart';
 import 'bilibili_api.dart';
+import 'bilibili_creator_catalog.dart';
 import 'wbi_signer.dart';
 
 class BilibiliCatalog
@@ -70,70 +71,12 @@ class BilibiliCatalog
     );
   }
 
-  // Community web API collection.md reviewed 2026-09-20; not an official API.
   @override
-  Future<CollectionPage> collections(String creator, {int page = 1}) async {
-    var mid = creator.trim();
-    final uri = Uri.tryParse(mid);
-    if (uri != null &&
-        uri.scheme == 'https' &&
-        uri.host == 'space.bilibili.com' &&
-        uri.userInfo.isEmpty &&
-        !uri.hasPort &&
-        uri.pathSegments.isNotEmpty) {
-      mid = uri.pathSegments.first;
-    }
-    if (!RegExp(r'^[1-9]\d{0,19}$').hasMatch(mid)) {
-      throw const AppFailure.localized(MessageKey.invalidCreator);
-    }
-    if (page < 1 || page > 25) {
-      throw const AppFailure.localized(MessageKey.searchLimit);
-    }
-    final data = await api.get(
-      '/x/polymer/web-space/seasons_series_list',
-      query: {'mid': mid, 'page_num': page, 'page_size': 20},
-    );
-    final lists = data['items_lists'];
-    if (lists is! Map ||
-        lists['page'] is! Map ||
-        lists['seasons_list'] is! List ||
-        lists['series_list'] is! List) {
-      throw const AppFailure.localized(MessageKey.unexpectedResponse);
-    }
-    final result = <CatalogCollection>[];
-    for (final kind in CollectionKind.values) {
-      for (final item
-          in (lists[kind == CollectionKind.season
-                      ? 'seasons_list'
-                      : 'series_list']
-                  as List)
-              .take(20)) {
-        if (item is! Map || item['meta'] is! Map) {
-          throw const AppFailure.localized(MessageKey.unexpectedResponse);
-        }
-        final meta = item['meta'] as Map;
-        final id = '${meta['${kind.name}_id']}';
-        if (!RegExp(r'^[1-9]\d*$').hasMatch(id) || meta['name'] is! String) {
-          throw const AppFailure.localized(MessageKey.invalidCollection);
-        }
-        result.add(
-          CatalogCollection(
-            id: id,
-            creatorId: mid,
-            title: plain(meta['name'] as String),
-            kind: kind,
-            videoCount: (meta['total'] as num? ?? 0).toInt(),
-            cover: CoverUri.parse(meta['cover']),
-          ),
-        );
-      }
-    }
-    final total = (lists['page'] as Map)['total'];
-    if (total is! num || total < 0) {
-      throw const AppFailure.localized(MessageKey.unexpectedResponse);
-    }
-    return CollectionPage(result, hasMore: page < 25 && page * 20 < total);
-  }
+  Future<CollectionPage> collections(String creator, {int page = 1}) =>
+      BilibiliCreatorCatalog(
+        api,
+        signer,
+      ).creatorCollections(creator, page: page);
 
   @override
   Future<SearchPage> search(String query, {int page = 1}) async {
