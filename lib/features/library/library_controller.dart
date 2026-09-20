@@ -1,0 +1,76 @@
+import 'package:flutter/foundation.dart';
+import '../../core/contracts.dart';
+import '../../core/models.dart';
+
+class LibraryController extends ChangeNotifier {
+  LibraryController(this.repository, this.picker, this.demo);
+  final LibraryRepository repository;
+  final LocalAudioPicker picker;
+  final Catalog demo;
+  List<Album> albums = [];
+  Album? selected;
+  Future<void> load() async {
+    albums = await repository.loadAlbums();
+    notifyListeners();
+  }
+
+  void select(Album? album) {
+    selected = album;
+    notifyListeners();
+  }
+
+  Future<Album> create(String title, [List<Track> tracks = const []]) async {
+    if (albums.length >= 200) {
+      throw const AppFailure('The prototype supports up to 200 albums.');
+    }
+    final album = Album(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      title: title.trim().isEmpty ? 'Untitled album' : title.trim(),
+      tracks: List.unmodifiable(tracks),
+    );
+    await repository.saveAlbum(album);
+    albums = [album, ...albums];
+    selected = album;
+    notifyListeners();
+    return album;
+  }
+
+  Future<void> update(Album album) async {
+    await repository.saveAlbum(album);
+    albums = albums.map((a) => a.id == album.id ? album : a).toList();
+    if (selected?.id == album.id) selected = album;
+    notifyListeners();
+  }
+
+  Future<void> merge(Album album, List<Track> incoming) async {
+    final ids = album.tracks.map((t) => t.id).toSet();
+    await update(
+      album.copyWith(
+        tracks: [...album.tracks, ...incoming.where((t) => ids.add(t.id))],
+      ),
+    );
+  }
+
+  Future<void> remove(Album album) async {
+    await repository.deleteAlbum(album.id);
+    albums = albums.where((a) => a.id != album.id).toList();
+    if (selected?.id == album.id) selected = null;
+    notifyListeners();
+  }
+
+  Future<void> importFiles() async {
+    final tracks = await picker.pick();
+    if (tracks.isNotEmpty) await create('My local listening', tracks);
+  }
+
+  Future<void> openDemo() async {
+    final existing = albums
+        .where((a) => a.tracks.any((t) => t.kind == SourceKind.demo))
+        .firstOrNull;
+    if (existing != null) {
+      select(existing);
+    } else {
+      await create('Quiet horizons · DEMO', await demo.importSource('demo'));
+    }
+  }
+}

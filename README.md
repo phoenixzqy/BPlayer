@@ -1,0 +1,154 @@
+# BPlayer
+
+A local-first Flutter audiobook prototype: editable albums, real native audio,
+listening progress, and an explicit Bilibili provider. Windows is the first
+verification host; Android, iOS, and macOS projects are scaffolded, not certified
+for release.
+
+## Listen without an account
+
+1. Launch the complete Windows application bundle, not an EXE copied alone.
+2. **Library → Open demo album → Play album** plays two original 30-second
+   musical chapters through `media_kit` / libmpv. No network or login is needed.
+3. Use **Import audio** for your own WAV, MP3, M4A, FLAC, OGG, AAC, or Opus files.
+   Local imports reference the selected files; moving a file makes it unavailable.
+4. Open a chapter menu → **Save offline** to copy authorized local/demo audio
+   into app-private storage. **Offline** shows state and removes copies.
+5. Close and reopen: albums, track order, bookmarks, and listening position remain.
+   Restoring a session never starts audio automatically.
+
+The demo is opt-in and visibly labeled. Live failures **never** substitute demo
+results. The demo recordings are original synthesized audio, not spoken books;
+their CC0 dedication is in `assets/audio/LICENSE.txt`. Reproduce them with
+`python3 tool/generate_demo.py`.
+
+## Development
+
+Pinned validation SDK: **Flutter 3.47.5 / Dart 3.13.4**, stable framework
+`6a19cca56475dbfba1478ee68d7bd0c2ef891da1`. `pubspec.lock` pins package versions.
+Windows requires Visual Studio's **Desktop development with C++** workload.
+No Android SDK is required for this Windows development cycle.
+
+```sh
+flutter pub get
+dart format --output=none --set-exit-if-changed lib test integration_test
+flutter analyze
+flutter test
+flutter test integration_test/native_playback_test.dart -d windows
+flutter build windows --release
+```
+
+For an opt-in, deterministic large-library profile scenario:
+`flutter run -d windows --profile -t tool/performance_fixture.dart`.
+This creates one clearly labeled 500-chapter demo album in the normal local
+library; delete that album afterward if desired. It does not autoplay.
+
+From WSL, use the checked-in `.github/scripts/flutter-win.sh` bridge; its
+`verify` action is the repository's native Windows verification entry point.
+Keep Windows and Linux Flutter caches separate. A scoped Linux SDK under
+`.tools/flutter` can run analysis and unit/widget tests; those tests do **not**
+prove native Windows playback.
+
+The release directory must retain all DLLs, Flutter `data/`, plugin/native
+assets, and the executable. SQLite uses `sqflite_common_ffi` on Windows and
+Linux, with the `sqlite3` package's native asset; mobile/macOS use `sqflite`.
+The media library comes from `media_kit_libs_audio`.
+
+## Features and boundaries
+
+| Area | Implemented |
+|---|---|
+| Library | Create, rename, delete, import, select chapters, merge without duplicate identities, remove/reorder chapters |
+| Player | Native decode, queue, previous/next, seek, ±15 seconds, 0.75–2× speed, sleep timer, bookmarks, persisted resume; one fresh resolution on expiry-shaped CDN failure |
+| Persistence | SQLite albums, stable references, progress, last track, bookmarks, offline references |
+| Offline | Authorized local/demo copies, one active job, 200-item / 1 GB limits, cancellation, `.part` cleanup, size/SHA-256 verification, atomic final rename |
+| Discovery | Explicit demo/live choice, signed paginated Bilibili search, BV/video/page import, accessible favorites/seasons/series |
+| Account | QR generation, bounded polling, scan/confirm/expiry states, secure cookie+refresh-token storage, explicit session check and local logout |
+| UI | Compact bottom navigation, medium rail, wide player pane; keyboard and 200% text coverage |
+
+**Not implemented:** general network downloads or HTTP range-resume,
+automatic cookie refresh, background mobile playback/interruption handling,
+lock-screen/headset integration, arbitrary short-link redirects, automatic
+upstream album refresh, or remote queue synchronization. Importing a source
+again and merging is an explicit refresh that preserves existing local titles
+and chapter order. Bilibili downloads remain **unsupported** unless content
+rights can actually be established; no download bypass is attempted.
+
+The queue follows local album order; edit that order in the album. Bookmarks
+are available from the now-playing panel. Space toggles playback outside text
+inputs; Ctrl+Left/Right seek 15 seconds. Native device volume remains the
+system's responsibility.
+
+## Bilibili protocol status
+
+This is an **unofficial consumer web adapter**, not an official Open Platform
+integration. Community documentation was reviewed **2026-09-20**:
+
+- [Official Open Platform documentation](https://open.bilibili.com/doc)
+- [Community API collection](https://github.com/bilibili-plugins/bilibili-api-collect)
+- [WBI signing](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/misc/sign/wbi.md)
+- [Web QR flow](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/login/login_action/QR.md)
+
+No official consumer-web sandbox was verified. Deterministic injected HTTP
+fixtures cover signing, search, multipart videos, collection imports, permitted
+audio selection, cookie boundaries, QR transitions, and failures. They are not
+claims of successful real-account authentication. An anonymous metadata probe
+from the implementation host returned **HTTP 412, text/html** on 2026-09-20;
+live availability is therefore not established on that host.
+
+Accepted source examples:
+
+```text
+BV1xx411c7mD
+https://www.bilibili.com/video/BV1xx411c7mD?p=2
+https://space.bilibili.com/123/favlist?fid=456
+https://space.bilibili.com/123/lists?season_id=456
+https://space.bilibili.com/123/lists?series_id=456
+https://space.bilibili.com/123/lists/456?type=season
+```
+
+Collections are bounded to five pages of 20 videos and 500 expanded chapters;
+search is bounded to 25 pages. Oversized collections are rejected explicitly
+rather than silently truncated. API shapes, entitlement, privacy, geographic restrictions, and risk
+controls can change. Failures remain visible; use Bilibili's official client
+for verification or restricted content. No application keys/secrets are shipped.
+
+QR login requires a real person to scan and confirm in the official app.
+Credentials go only into platform secure storage, never SQLite or application
+logs. Requests do not follow API redirects. Cookies are restricted by their
+domain/path and to HTTPS API/passport hosts; media CDN requests carry only
+Referer/User-Agent, never account cookies. Refresh tokens are retained securely
+but automatic refresh is deliberately not invented: expired sessions require
+a fresh QR. Logout clears this application's local session, not every other
+device's Bilibili session.
+
+## Source map and performance constraints
+
+```text
+lib/app/                      composition, lifecycle, adaptive shell, theme
+lib/core/                     typed models and injected contracts
+lib/features/library/         user-owned album snapshots and views
+lib/features/discovery/       explicit provider selection, search/import
+lib/features/player/          transport, queue, resume and isolated progress
+lib/features/session/         typed QR state and account view
+lib/features/downloads/       bounded local offline lifecycle
+lib/infrastructure/bilibili/  HTTP, WBI, catalog/resolver, secure session adapter
+lib/infrastructure/demo/      deterministic original-audio catalog
+lib/infrastructure/playback/  media_kit engine adapter
+lib/infrastructure/persistence/ SQLite adapter
+lib/infrastructure/storage/   local audio picker and local-first resolution
+lib/shared/widgets/           reusable presentation components
+test/                         fixtures, persistence, state, adaptive widgets
+integration_test/             real native decoder and restart smoke
+```
+
+There are no network requests at startup or paused-player polling timers.
+Progress notifications are limited to four per second and persistence to about
+once per five seconds plus pause/seek/lifecycle events. Position changes do not
+rebuild the library. Lists are lazy; queue previews, search results, albums,
+metadata requests, and offline concurrency have explicit bounds.
+
+Widget tests cover 360×800, 390×844, 700×900, and 1280×800 at 100% and 200%
+text. Native Windows capture/profile/package evidence is maintained by the
+delivery workflow and plan; no mobile certification or invented performance
+numbers are implied by these tests.

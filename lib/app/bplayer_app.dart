@@ -1,0 +1,218 @@
+import 'dart:async';
+import 'dart:ui' show AppExitResponse;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../features/discovery/discovery_view.dart';
+import '../features/downloads/download_view.dart';
+import '../features/library/library_view.dart';
+import '../features/player/player_view.dart';
+import '../features/session/session_view.dart';
+import '../shared/widgets/common.dart';
+import 'services.dart';
+
+class BPlayerApp extends StatelessWidget {
+  const BPlayerApp({super.key, required this.services});
+  final AppServices services;
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'BPlayer',
+    debugShowCheckedModeBanner: false,
+    themeMode: ThemeMode.system,
+    theme: _theme(Brightness.light),
+    darkTheme: _theme(Brightness.dark),
+    home: AppShell(services: services),
+  );
+  ThemeData _theme(Brightness brightness) => ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xff386854),
+      brightness: brightness,
+    ),
+    visualDensity: VisualDensity.standard,
+    inputDecorationTheme: const InputDecorationTheme(
+      border: OutlineInputBorder(),
+    ),
+  );
+}
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.services});
+  final AppServices services;
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  int section = 0;
+  bool playerVisible = false;
+  static const labels = ['Library', 'Discover', 'Offline', 'Account'];
+  static const icons = [
+    Icons.library_music_outlined,
+    Icons.explore_outlined,
+    Icons.offline_pin_outlined,
+    Icons.person_outline,
+  ];
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      unawaited(widget.services.player.persist());
+    }
+  }
+
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    await widget.services.close();
+    return AppExitResponse.exit;
+  }
+
+  void navigate(int value) {
+    setState(() {
+      section = value;
+      playerVisible = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final services = widget.services;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): () {
+          if (FocusManager.instance.primaryFocus?.context?.widget
+              is EditableText) {
+            return;
+          }
+          perform(context, services.player.toggle);
+        },
+        const SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
+          control: true,
+        ): () =>
+            perform(context, () => services.player.skip(-15)),
+        const SingleActivator(
+          LogicalKeyboardKey.arrowRight,
+          control: true,
+        ): () =>
+            perform(context, () => services.player.skip(15)),
+      },
+      child: Focus(
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 600;
+            final expanded = constraints.maxWidth >= 1040;
+            final content = switch (section) {
+              0 => LibraryView(
+                library: services.library,
+                player: services.player,
+                downloads: services.downloads,
+                onDiscover: () => navigate(1),
+              ),
+              1 => DiscoveryView(
+                discovery: services.discovery,
+                library: services.library,
+                onImported: () => navigate(0),
+              ),
+              2 => DownloadView(downloads: services.downloads),
+              _ => SessionView(session: services.session),
+            };
+            return Scaffold(
+              appBar: AppBar(
+                title: Text(playerVisible ? 'Now playing' : 'BPlayer'),
+                leading: playerVisible
+                    ? IconButton(
+                        tooltip: 'Close player',
+                        onPressed: () => setState(() => playerVisible = false),
+                        icon: const Icon(Icons.keyboard_arrow_down),
+                      )
+                    : null,
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 20),
+                    child: Center(
+                      child: Text(
+                        'LISTEN, SIMPLY',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              body: SafeArea(
+                child: Row(
+                  children: [
+                    if (!compact)
+                      NavigationRail(
+                        selectedIndex: section,
+                        onDestinationSelected: navigate,
+                        labelType: NavigationRailLabelType.all,
+                        destinations: [
+                          for (var i = 0; i < labels.length; i++)
+                            NavigationRailDestination(
+                              icon: Icon(icons[i]),
+                              label: Text(labels[i]),
+                            ),
+                        ],
+                      ),
+                    if (!compact) const VerticalDivider(width: 1),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: playerVisible && !expanded
+                                ? PlayerView(player: services.player)
+                                : content,
+                          ),
+                          if (!expanded && !playerVisible)
+                            MiniPlayer(
+                              player: services.player,
+                              onExpand: () =>
+                                  setState(() => playerVisible = true),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (expanded) ...[
+                      const VerticalDivider(width: 1),
+                      SizedBox(
+                        width: 350,
+                        child: PlayerView(player: services.player),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              bottomNavigationBar: compact
+                  ? NavigationBar(
+                      selectedIndex: section,
+                      onDestinationSelected: navigate,
+                      destinations: [
+                        for (var i = 0; i < labels.length; i++)
+                          NavigationDestination(
+                            icon: Icon(icons[i]),
+                            label: labels[i],
+                          ),
+                      ],
+                    )
+                  : null,
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

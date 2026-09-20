@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+import '../../shared/widgets/common.dart';
+import 'player_controller.dart';
+
+class SeekControl extends StatefulWidget {
+  const SeekControl({super.key, required this.player});
+  final PlayerController player;
+  @override
+  State<SeekControl> createState() => _SeekControlState();
+}
+
+class _SeekControlState extends State<SeekControl> {
+  double? _dragPosition;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: widget.player.duration,
+    builder: (context, duration, _) => ValueListenableBuilder(
+      valueListenable: widget.player.position,
+      builder: (context, position, _) {
+        final max = duration.inMilliseconds
+            .toDouble()
+            .clamp(1.0, double.infinity)
+            .toDouble();
+        final value = (_dragPosition ?? position.inMilliseconds.toDouble())
+            .clamp(0.0, max)
+            .toDouble();
+        return Column(
+          children: [
+            Slider(
+              label: clock(Duration(milliseconds: value.round())),
+              value: value,
+              max: max,
+              onChanged: duration > Duration.zero
+                  ? (v) => setState(() => _dragPosition = v)
+                  : null,
+              onChangeEnd: (v) {
+                setState(() => _dragPosition = null);
+                perform(
+                  context,
+                  () => widget.player.seek(Duration(milliseconds: v.round())),
+                );
+              },
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(clock(Duration(milliseconds: value.round()))),
+                Text(clock(duration)),
+              ],
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
