@@ -29,6 +29,7 @@ public static class BPlayerWindowCapture {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr deviceContext, uint flags);
 }
 '@
 
@@ -55,9 +56,6 @@ if (-not [BPlayerWindowCapture]::SetWindowPos($window, [IntPtr]::Zero, 30, 30,
 }
 [void][BPlayerWindowCapture]::SetForegroundWindow($window)
 Start-Sleep -Seconds 2
-if ([BPlayerWindowCapture]::GetForegroundWindow() -ne $window) {
-    throw "App is not foreground; refusing to capture another window."
-}
 if (-not [BPlayerWindowCapture]::GetClientRect($window, [ref]$client) -or
     ($client.Right - $client.Left) -ne $pixelWidth -or
     ($client.Bottom - $client.Top) -ne $pixelHeight) {
@@ -78,7 +76,21 @@ New-Item -ItemType Directory -Force -Path (Split-Path $OutputPath -Parent) | Out
 $bitmap = New-Object Drawing.Bitmap($pixelWidth, $pixelHeight)
 $graphics = [Drawing.Graphics]::FromImage($bitmap)
 try {
-    $graphics.CopyFromScreen($origin.X, $origin.Y, 0, 0, $bitmap.Size)
+    if ([BPlayerWindowCapture]::GetForegroundWindow() -eq $window) {
+        $method = "foreground-client-copy"
+        $graphics.CopyFromScreen($origin.X, $origin.Y, 0, 0, $bitmap.Size)
+    } else {
+        $method = "PrintWindow-client-renderfullcontent"
+        $context = $graphics.GetHdc()
+        try {
+            if (-not [BPlayerWindowCapture]::PrintWindow($window, $context, 3)) {
+                throw "Window rendering capture failed."
+            }
+        } finally {
+            $graphics.ReleaseHdc($context)
+        }
+        Write-Warning "Window was not foreground; PrintWindow used. Inspect for blank GPU content before accepting evidence."
+    }
     $bitmap.Save($OutputPath, [Drawing.Imaging.ImageFormat]::Png)
 } finally {
     $graphics.Dispose()
@@ -93,5 +105,6 @@ try {
     pixelWidth = $pixelWidth
     pixelHeight = $pixelHeight
     dpi = $dpi
+    captureMethod = $method
 } | ConvertTo-Json | Set-Content -LiteralPath "$OutputPath.json"
 Write-Output $OutputPath

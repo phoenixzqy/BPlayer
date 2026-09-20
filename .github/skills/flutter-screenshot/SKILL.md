@@ -85,10 +85,13 @@ scratch path outside the checkout:
   -Width 390 -Height 844 -OutputPath C:\scratch\bplayer-compact.png
 ```
 
-It accounts for the window's DPI, checks the resulting client dimensions,
-requires the app to be foreground and fully onscreen, and writes a JSON
-sidecar with actual dimensions. It does not manufacture app state or prove that
-the frame is correct: open and inspect the resulting PNG. Never resize a PNG
+It accounts for the window's DPI, checks the resulting client dimensions and
+screen bounds, and writes a JSON sidecar with actual dimensions and capture
+method. A foreground window uses a screen copy; otherwise it requests that
+window's client rendering with `PrintWindow`, which must be inspected for blank
+GPU content. It never screen-copies another foreground app. It does not
+manufacture app state or prove that the frame is correct: inspect the PNG.
+Never resize a PNG
 after capture and label it as an app rendered at a different logical viewport.
 
 Prefer a focused crop when it contains all relevant context. Capture the whole
