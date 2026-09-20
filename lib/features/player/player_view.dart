@@ -97,7 +97,7 @@ class PlayerView extends StatelessWidget {
               IconButton(
                 tooltip: 'Rewind 15 seconds',
                 onPressed: () => perform(context, () => player.skip(-15)),
-                icon: const Icon(Icons.replay_10_rounded),
+                icon: const Icon(Icons.replay_rounded),
               ),
               FilledButton.tonal(
                 onPressed: player.loading
@@ -115,7 +115,7 @@ class PlayerView extends StatelessWidget {
               IconButton(
                 tooltip: 'Forward 15 seconds',
                 onPressed: () => perform(context, () => player.skip(15)),
-                icon: const Icon(Icons.forward_10_rounded),
+                icon: const Icon(Icons.fast_forward_rounded),
               ),
               IconButton(
                 tooltip: 'Next chapter',
