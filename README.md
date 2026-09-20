@@ -88,6 +88,43 @@ translations together and retain typed placeholders/plural forms.
 
 ## Development
 
+### Local development signing (not public trust)
+
+`.github/scripts/sign-windows-dev.ps1` creates a separate release copy and adds
+an Authenticode SHA-256 signature to **our `bplayer.exe` only**. It leaves
+third-party DLLs and the original release unchanged. From Windows PowerShell:
+
+```powershell
+& .github/scripts/sign-windows-dev.ps1 `
+  -ReleaseDirectory C:\path\to\runner\Release `
+  -OutputDirectory "$env:USERPROFILE\Downloads\BPlayer-dev-signed\Release" `
+  -CreateCertificate
+```
+
+This creates a one-year RSA-3072 code-signing certificate named
+`BPlayer Development` in `Cert:\CurrentUser\My`, with a **non-exportable private
+key**. Keep the thumbprint printed by the script; for later builds, use
+`-CertificateThumbprint THUMBPRINT` instead of `-CreateCertificate`. Each output
+directory must be new. Windows SDK x64 SignTool is required.
+
+The bundle includes the public `BPlayer-Development.cer` and a
+`development-signing.json` report; neither contains the private key. No PFX is
+exported or committed. The signature is not timestamped and this certificate
+is not intended for long-lived public releases.
+
+**Signing is not a trust-store installation.** This script does not import
+certificates into Root/TrustedPublisher, change Defender rules, add exclusions,
+or launch the executable. Windows still reports the self-signed chain as
+untrusted (`Get-AuthenticodeSignature` can report `UnknownError` with an
+untrusted-root explanation); `signtool verify /pa` therefore does not pass.
+The earlier Defender release-launch gate remains unresolved. Public distribution
+needs an approved trusted signing service or Store distribution.
+
+The current development-signed copy is in
+`%USERPROFILE%\Downloads\BPlayer-0.2.0-windows-x64-selfsigned\Release`, also
+packaged as `BPlayer-0.2.0-windows-x64-selfsigned.zip` with a SHA-256 sidecar.
+It has not been approved by Defender or claimed to pass release launch.
+
 Pinned validation SDK: **Flutter 3.47.5 / Dart 3.13.4**, stable framework
 `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`. `pubspec.lock` pins package versions.
 Windows requires Visual Studio's **Desktop development with C++** workload.

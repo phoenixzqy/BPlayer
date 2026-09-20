@@ -9,6 +9,8 @@ build/
 coverage/
 lib/l10n/generated/
 *.log
+*.pfx
+*.p12
 *.iml
 .idea/
 .vscode/
