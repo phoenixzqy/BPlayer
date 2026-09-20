@@ -19,6 +19,10 @@ void main() {
       if (await directory.exists()) await directory.delete(recursive: true);
       await directory.create(recursive: true);
       var services = await AppServices.create(dataDirectory: directory);
+      final nativeErrors = <String>[];
+      final errorSubscription = services.player.engine.errors.listen(
+        nativeErrors.add,
+      );
       await services.library.create('Native demo', DemoCatalog.tracks);
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
@@ -31,7 +35,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
-      expect(services.player.error, isNull);
+      expect(services.player.error, isNull, reason: nativeErrors.join('\n'));
       expect(services.player.isPlaying, isTrue);
       expect(services.player.position.value.inMilliseconds, greaterThan(500));
       expect(
@@ -53,6 +57,7 @@ void main() {
       await services.player.toggle();
       await services.player.persist();
       await tester.pumpWidget(const SizedBox.shrink());
+      await errorSubscription.cancel();
       await services.close();
       await Directory('${directory.path}/demo').delete(recursive: true);
       services = await AppServices.create(dataDirectory: directory);

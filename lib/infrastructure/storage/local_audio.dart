@@ -40,7 +40,7 @@ class LocalFirstResolver implements PlaybackResolver {
   Future<PlaybackSource> resolve(Track track) async {
     final offline = await repository.offlinePath(track.id);
     if (offline != null && await File(offline).exists()) {
-      return PlaybackSource(offline);
+      return PlaybackSource(p.normalize(p.absolute(offline)));
     }
     switch (track.kind) {
       case SourceKind.bilibili:
@@ -51,7 +51,7 @@ class LocalFirstResolver implements PlaybackResolver {
             'This local file has moved or is unavailable. Import it again.',
           );
         }
-        return PlaybackSource(track.source);
+        return PlaybackSource(p.normalize(p.absolute(track.source)));
       case SourceKind.demo:
         final asset = DemoCatalog.assetFiles[track.source];
         if (asset == null) {
@@ -66,7 +66,7 @@ class LocalFirstResolver implements PlaybackResolver {
             flush: true,
           );
         }
-        return PlaybackSource(file.path);
+        return PlaybackSource(p.normalize(p.absolute(file.path)));
     }
   }
 }

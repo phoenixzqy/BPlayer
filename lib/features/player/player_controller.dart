@@ -58,8 +58,10 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     _loaded = false;
-    error =
-        'Audio could not be decoded or the stream is unavailable. Try this chapter again.';
+    error = message.toLowerCase().contains('audio device')
+        ? 'No audio output device is available. Connect speakers or enable '
+              'audio in your remote desktop session, then try again.'
+        : 'Audio could not be decoded or the stream is unavailable. Try this chapter again.';
     notifyListeners();
   }
 

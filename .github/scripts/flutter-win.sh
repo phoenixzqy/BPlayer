@@ -3,9 +3,9 @@ set -euo pipefail
 
 action="${1:-verify}"
 case "$action" in
-  doctor|bootstrap|format|analyze|test|integration|build|profile|verify|path) ;;
+  doctor|bootstrap|format|analyze|test|integration|decode|build|profile|verify|path) ;;
   *)
-    printf 'usage: %s {doctor|bootstrap|format|analyze|test|integration|build|profile|verify|path}\n' "$0" >&2
+    printf 'usage: %s {doctor|bootstrap|format|analyze|test|integration|decode|build|profile|verify|path}\n' "$0" >&2
     exit 2
     ;;
 esac

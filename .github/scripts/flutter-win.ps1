@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "build", "profile", "verify", "path")]
+    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "build", "profile", "verify", "path")]
     [string]$Action = "verify",
     [string]$SourceRoot = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
 )
@@ -63,7 +63,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $SourceRoot "pubspec.yaml"))) {
 
 # Native CMake and Dart caches must never share the Linux checkout's caches.
 $manifest = Join-Path $workspace "source-files.json"
-$excluded = @(".git", ".dart_tool", "build", ".idea", ".vscode", ".symlinks", "ephemeral", "Pods", ".plugin_symlinks")
+$excluded = @(".git", ".dart_tool", ".tools", ".fvm", "build", ".idea", ".vscode", ".symlinks", "ephemeral", "Pods", ".plugin_symlinks")
 $pending = [Collections.Generic.Queue[string]]::new()
 $pending.Enqueue($SourceRoot)
 $files = [Collections.Generic.List[string]]::new()
@@ -92,7 +92,7 @@ while ($pending.Count -gt 0) {
     }
 }
 if (Test-Path -LiteralPath $manifest) {
-    $previous = @(Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json)
+    $previous = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
     foreach ($relative in $previous) {
         $target = [IO.Path]::GetFullPath((Join-Path $stage $relative))
         if (-not $target.StartsWith("$stage\", [StringComparison]::OrdinalIgnoreCase)) {
@@ -123,6 +123,7 @@ switch ($Action) {
     "analyze" { Invoke-Checked $flutter @("analyze") }
     "test" { Invoke-Checked $flutter @("test") }
     "integration" { Invoke-Integration }
+    "decode" { Invoke-Checked $flutter @("test", "integration_test/native_decode_test.dart", "-d", "windows") }
     "build" { Invoke-Checked $flutter @("build", "windows", "--release") }
     "profile" { Invoke-Checked $flutter @("build", "windows", "--profile") }
     "verify" {
