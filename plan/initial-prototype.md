@@ -256,3 +256,54 @@ rather than adding an ORM or code generation to this prototype.
 
 To listen without login: launch the extracted application, choose
 **Library -> Open demo album -> Play album**, or import a local audio file.
+
+## Follow-up 0.2.0: history, localization, QR correction
+
+Implemented in source commit `aa203d5`:
+
+- Album-owned last chapter and resume position, independent even when multiple
+  albums contain the same source. Sequential, album-repeat, and shuffle modes
+  persist per album; queue selection retains album identity and mode.
+- Chronological session snapshots, paginated and bounded, with separate
+  remove/clear semantics. Failed opens and application restoration do not
+  fabricate listening events. The v1 -> v2 SQLite migration preserves existing
+  library/progress data without inventing old listening timestamps.
+- English-default and explicit persisted Simplified Chinese selection, official
+  Flutter localization resources, typed errors, localized semantics, and
+  parameterized dates/counts/numbers. Imported metadata remains unchanged.
+- The QR failure was a client validation bug: live QR generation returned
+  `account.bilibili.com`, but the old client allowed only `passport.bilibili.com`.
+  Both exact HTTPS QR origins now work, without expanding API cookie scope.
+  Actual Windows Flutter generation and polling reached the unscanned waiting
+  state. Human-confirmed account login remains unverified.
+- Focused review found and reproduced two further issues. Decoder duration is
+  now retained in history snapshots so completed local files with unknown
+  imported duration restart correctly on repeat/shuffle. Compact mini-player
+  presentation now exposes localized playback failures without extra navigation.
+
+### Validation and artifacts
+
+- Native Windows formatting, analyzer, all **142 tests**, non-silent native PCM
+  decode, and normal release build passed.
+- Real English and Chinese Windows history screens were inspected at 390x844
+  and 1280x800. Foreground client-area screenshots worked during this capture.
+  Later timeline OS captures were black after the desktop disconnected again
+  and were rejected. Both history tabs also have bilingual widget interaction
+  and layout coverage at all four target sizes, including 200% text.
+- The integration snapshot before final review fixes (`b4ae5f1` tree) measured
+  226 native 500-chapter scrolling frames: UI p95 2.083 ms, raster p95 4.408 ms,
+  no UI/raster frames over 16.67 ms. This is not a comparative speedup claim.
+- Archive: `%USERPROFILE%\Downloads\BPlayer-0.2.0-windows-x64.zip`;
+  28,599,862 bytes, 26 extracted files matching the release originals by hash.
+- SHA-256:
+  `b0692d96ac18bc84c586c6303081c0d3fa6e2b970fba72abbd489557fae00a92`.
+- **Release launch gate blocked:** Windows returned Access Denied when launching
+  the extracted release. Defender event 1121 identifies ASR rule
+  `C1DB55AB-C21A-4637-BB3F-A12568109D35` for that executable. Its official name
+  is [Use advanced protection against ransomware](https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference#use-advanced-protection-against-ransomware).
+  No security settings, exclusions, signing trust, or alternate launch paths
+  were changed to evade it. The archive is delivered, but launch approval
+  requires the owner/administrator; release startup is not reported as passed.
+- The earlier audible-device and real-account/live-service limitations still
+  apply. Native profile UI operation and decoder evidence do not override the
+  separate Defender release-launch gate.

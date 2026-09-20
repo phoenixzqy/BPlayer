@@ -32,6 +32,16 @@ is in `%USERPROFILE%\Downloads\BPlayer-prototype-20260920\Release\`.
 See [the prototype plan](plan/initial-prototype.md#delivery-2026-09-20) for
 the build identity, evidence, and remaining hardware/live-service gates.
 
+The history/localization update is packaged as
+`%USERPROFILE%\Downloads\BPlayer-0.2.0-windows-x64.zip`, with an extracted
+`BPlayer-0.2.0-windows-x64\Release\bplayer.exe` and a SHA-256 sidecar.
+Its contents were verified, but the extracted release launch was blocked by
+Microsoft Defender ASR rule `C1DB55AB-C21A-4637-BB3F-A12568109D35`
+("Use advanced protection against ransomware"). No exclusions or security
+policy changes were made. This launch gate needs owner/administrator review;
+the packaged release is not claimed to have passed its launch smoke test.
+Close the old application before using an approved newer version.
+
 ## Listening history and playback order
 
 **History** offers two views:
@@ -294,3 +304,9 @@ Widget tests cover 360×800, 390×844, 700×900, and 1280×800 at 100% and 200%
 text. Native Windows capture/profile/package evidence is maintained by the
 delivery workflow and plan; no mobile certification or invented performance
 numbers are implied by these tests.
+
+The opt-in history screenshot fixture is `tool/history_fixture.dart`, with
+`--dart-define=BPLAYER_FIXTURE_LOCALE=en` or `zh`. It seeds fictional history in
+a separate `history-capture-fixture` data directory, not the user's library,
+and never autoplays. Its screenshots demonstrate presentation, not actual
+listening events.
