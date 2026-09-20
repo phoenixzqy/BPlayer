@@ -1,9 +1,17 @@
 import '../../core/contracts.dart';
+import '../../core/artwork.dart';
+import '../../core/catalog.dart';
 import '../../core/models.dart';
 import 'bilibili_api.dart';
 import 'wbi_signer.dart';
 
-class BilibiliCatalog implements Catalog, PlaybackResolver {
+class BilibiliCatalog
+    implements
+        Catalog,
+        PlaybackResolver,
+        CollectionCatalog,
+        RelatedCollectionCatalog,
+        SourcePreviewCatalog {
   BilibiliCatalog(this.api, this.signer);
   final BilibiliApi api;
   final WbiSigner signer;
@@ -13,6 +21,39 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
       .replaceAll('&amp;', '&')
       .replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'");
+
+  // Community video/info.md ugc_season shape reviewed 2026-09-20.
+  @override
+  Future<CatalogCollection?> relatedCollection(Track video) async {
+    if (video.kind != SourceKind.bilibili || !_bv.hasMatch(video.source)) {
+      throw const AppFailure.localized(MessageKey.invalidVideo);
+    }
+    final data = await api.get(
+      '/x/web-interface/view',
+      query: {'bvid': video.source},
+    );
+    final season = data['ugc_season'];
+    if (season == null) return null;
+    if (season is! Map) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    final id = '${season['id']}';
+    final mid = '${season['mid']}';
+    if (!RegExp(r'^[1-9]\d*$').hasMatch(id) ||
+        !RegExp(r'^[1-9]\d*$').hasMatch(mid) ||
+        season['title'] is! String) {
+      throw const AppFailure.localized(MessageKey.invalidCollection);
+    }
+    return CatalogCollection(
+      id: id,
+      creatorId: mid,
+      title: plain(season['title'] as String),
+      kind: CollectionKind.season,
+      videoCount: (season['ep_count'] as num? ?? 0).toInt(),
+      cover: CoverUri.parse(season['cover']),
+    );
+  }
+
   Track _summary(Map item) {
     final bv = item['bvid'] as String?;
     if (bv == null || !_bv.hasMatch(bv)) {
@@ -23,9 +64,75 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
       title: plain('${item['title'] ?? ''}'),
       kind: SourceKind.bilibili,
       source: bv,
+      cover: CoverUri.parse(item['pic'] ?? item['cover']),
       author:
           '${item['author'] ?? (item['owner'] as Map?)?['name'] ?? 'Bilibili'}',
     );
+  }
+
+  // Community web API collection.md reviewed 2026-09-20; not an official API.
+  @override
+  Future<CollectionPage> collections(String creator, {int page = 1}) async {
+    var mid = creator.trim();
+    final uri = Uri.tryParse(mid);
+    if (uri != null &&
+        uri.scheme == 'https' &&
+        uri.host == 'space.bilibili.com' &&
+        uri.userInfo.isEmpty &&
+        !uri.hasPort &&
+        uri.pathSegments.isNotEmpty) {
+      mid = uri.pathSegments.first;
+    }
+    if (!RegExp(r'^[1-9]\d{0,19}$').hasMatch(mid)) {
+      throw const AppFailure.localized(MessageKey.invalidCreator);
+    }
+    if (page < 1 || page > 25) {
+      throw const AppFailure.localized(MessageKey.searchLimit);
+    }
+    final data = await api.get(
+      '/x/polymer/web-space/seasons_series_list',
+      query: {'mid': mid, 'page_num': page, 'page_size': 20},
+    );
+    final lists = data['items_lists'];
+    if (lists is! Map ||
+        lists['page'] is! Map ||
+        lists['seasons_list'] is! List ||
+        lists['series_list'] is! List) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    final result = <CatalogCollection>[];
+    for (final kind in CollectionKind.values) {
+      for (final item
+          in (lists[kind == CollectionKind.season
+                      ? 'seasons_list'
+                      : 'series_list']
+                  as List)
+              .take(20)) {
+        if (item is! Map || item['meta'] is! Map) {
+          throw const AppFailure.localized(MessageKey.unexpectedResponse);
+        }
+        final meta = item['meta'] as Map;
+        final id = '${meta['${kind.name}_id']}';
+        if (!RegExp(r'^[1-9]\d*$').hasMatch(id) || meta['name'] is! String) {
+          throw const AppFailure.localized(MessageKey.invalidCollection);
+        }
+        result.add(
+          CatalogCollection(
+            id: id,
+            creatorId: mid,
+            title: plain(meta['name'] as String),
+            kind: kind,
+            videoCount: (meta['total'] as num? ?? 0).toInt(),
+            cover: CoverUri.parse(meta['cover']),
+          ),
+        );
+      }
+    }
+    final total = (lists['page'] as Map)['total'];
+    if (total is! num || total < 0) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    return CollectionPage(result, hasMore: page < 25 && page * 20 < total);
   }
 
   @override
@@ -45,7 +152,13 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
     );
     final items = result['result'] as List? ?? [];
     return SearchPage(
-      items.whereType<Map>().take(20).map(_summary).toList(),
+      items
+          .whereType<Map>()
+          // Live video searches can include non-video classroom promotions.
+          .where((item) => item['type'] == null || item['type'] == 'video')
+          .take(20)
+          .map(_summary)
+          .toList(),
       hasMore: page < (result['numPages'] as num? ?? 1) && page < 25,
     );
   }
@@ -72,6 +185,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
             page: p['page'] as int,
             duration: Duration(seconds: (p['duration'] as num? ?? 0).toInt()),
             author: '${(data['owner'] as Map?)?['name'] ?? 'Bilibili'}',
+            cover: CoverUri.parse(data['pic']),
           ),
         )
         .toList();
@@ -82,9 +196,13 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
   }
 
   @override
-  Future<List<Track>> importSource(String input) async {
+  Future<List<Track>> importSource(String input) async =>
+      (await previewSource(input)).tracks;
+
+  @override
+  Future<SourcePreview> previewSource(String input) async {
     input = input.trim();
-    if (_bv.hasMatch(input)) return video(input);
+    if (_bv.hasMatch(input)) return SourcePreview(await video(input));
     final uri = Uri.tryParse(input);
     if (uri == null ||
         uri.scheme != 'https' ||
@@ -102,9 +220,11 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
     if (segments.length >= 2 &&
         segments.first == 'video' &&
         _bv.hasMatch(segments[1])) {
-      return video(
-        segments[1],
-        page: int.tryParse(uri.queryParameters['p'] ?? ''),
+      return SourcePreview(
+        await video(
+          segments[1],
+          page: int.tryParse(uri.queryParameters['p'] ?? ''),
+        ),
       );
     }
     final favorite =
@@ -140,12 +260,23 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
     throw const AppFailure.localized(MessageKey.unsupportedSource);
   }
 
-  Future<List<Track>> _collection(String kind, String id, String? mid) async {
+  Future<SourcePreview> _collection(String kind, String id, String? mid) async {
     if (!RegExp(r'^\d+$').hasMatch(id) ||
         (mid != null && !RegExp(r'^\d+$').hasMatch(mid))) {
       throw const AppFailure.localized(MessageKey.invalidCollection);
     }
     final videos = <Track>[];
+    CoverUri? cover;
+    String? title;
+    if (kind == 'series') {
+      final data = await api.get('/x/series/series', query: {'series_id': id});
+      final meta = data['meta'];
+      if (meta is! Map) {
+        throw const AppFailure.localized(MessageKey.unexpectedResponse);
+      }
+      cover = CoverUri.parse(meta['cover']);
+      if (meta['name'] is String) title = plain(meta['name'] as String);
+    }
     for (var page = 1; page <= 5; page++) {
       final path = switch (kind) {
         'favorites' => '/x/v3/fav/resource/list',
@@ -170,12 +301,23 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
         },
       };
       final data = await api.get(path, query: query);
+      final meta = data[kind == 'favorites' ? 'info' : 'meta'];
+      if (page == 1 && meta is Map) {
+        cover = CoverUri.parse(meta['cover']);
+        final name = meta['name'] ?? meta['title'];
+        if (name is String) title = plain(name);
+      }
       final items =
           (data[kind == 'favorites' ? 'medias' : 'archives'] as List? ?? [])
               .whereType<Map>()
               .toList();
       videos.addAll(items.map(_summary));
-      if (items.length < 20 || data['has_more'] == false) break;
+      final total = (data['page'] as Map?)?['total'];
+      if (items.length < 20 ||
+          data['has_more'] == false ||
+          (total is num && page * 20 >= total)) {
+        break;
+      }
       if (page == 5) {
         throw const AppFailure.localized(MessageKey.collectionLimit);
       }
@@ -193,7 +335,7 @@ class BilibiliCatalog implements Catalog, PlaybackResolver {
         throw const AppFailure.localized(MessageKey.importLimit);
       }
     }
-    return tracks;
+    return SourcePreview(tracks, title: title, cover: cover);
   }
 
   @override

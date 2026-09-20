@@ -17,7 +17,7 @@ import '../infrastructure/bilibili/bilibili_api.dart';
 import '../infrastructure/bilibili/bilibili_catalog.dart';
 import '../infrastructure/bilibili/bilibili_session.dart';
 import '../infrastructure/bilibili/wbi_signer.dart';
-import '../infrastructure/demo/demo_catalog.dart';
+import '../infrastructure/artwork/bilibili_artwork.dart';
 import '../infrastructure/persistence/sqlite_library.dart';
 import '../infrastructure/playback/media_kit_engine.dart';
 import '../infrastructure/storage/local_audio.dart';
@@ -34,6 +34,7 @@ class AppServices {
     this.http,
     SettingsController? settings,
     this.history,
+    this.artwork,
   }) : settings = settings ?? SettingsController();
   final SettingsController settings;
   final HistoryController? history;
@@ -44,6 +45,7 @@ class AppServices {
   final SessionController session;
   final LibraryRepository repository;
   final Dio? http;
+  final BilibiliArtwork? artwork;
   static Future<SettingsController> loadSettings({
     Directory? dataDirectory,
   }) async {
@@ -60,6 +62,9 @@ class AppServices {
   static Future<AppServices> create({
     Directory? dataDirectory,
     SettingsController? settings,
+    Catalog? demoCatalog,
+    PlaybackResolver? demoResolver,
+    SessionVault? sessionVault,
   }) async {
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
     await directory.create(recursive: true);
@@ -77,12 +82,12 @@ class AppServices {
     final resolver = LocalFirstResolver(
       repository,
       catalog,
-      Directory(p.join(directory.path, 'demo')),
+      demo: demoResolver,
     );
     final library = LibraryController(
       repository,
       FileAudioPicker(),
-      DemoCatalog(),
+      demoCatalog,
     );
     final downloads = DownloadController(
       repository,
@@ -99,13 +104,16 @@ class AppServices {
     return AppServices(
       library: library,
       player: player,
-      discovery: DiscoveryController(live: catalog, demo: DemoCatalog()),
+      discovery: DiscoveryController(live: catalog, demo: demoCatalog),
       downloads: downloads,
-      session: SessionController(BilibiliSession(api, SecureSessionVault())),
+      session: SessionController(
+        BilibiliSession(api, sessionVault ?? SecureSessionVault()),
+      ),
       repository: repository,
       http: dio,
       settings: settings,
       history: HistoryController(repository, player),
+      artwork: BilibiliArtwork(),
     );
   }
 
@@ -116,6 +124,7 @@ class AppServices {
     session.dispose();
     settings.dispose();
     discovery.dispose();
+    artwork?.dispose();
     library.dispose();
     await downloads.shutdown();
     downloads.dispose();

@@ -307,3 +307,80 @@ Implemented in source commit `aa203d5`:
 - The earlier audible-device and real-account/live-service limitations still
   apply. Native profile UI operation and decoder evidence do not override the
   separate Defender release-launch gate.
+
+## Follow-up 0.3.0: streaming, discovery, artwork, production separation
+
+Changes:
+
+- Individual-video keyword search remains available. Added creator-scoped
+  collection/series browsing and bounded discovery of collections linked to
+  keyword-matched videos. No verified global playlist keyword endpoint was
+  found; the UI states these scopes rather than pretending to provide one.
+- A signed-in live search exposed classroom promotional cards with empty BV
+  identities inside video results. A failing regression reproduced the issue;
+  only non-video cards are excluded, while malformed actual videos still fail.
+- Resume positions are passed atomically to the native load operation.
+  `media_kit` command acknowledgement is not media readiness: open and seek
+  now await native playback-time/seeking state, with bounded timeout and
+  disposal cancellation. Pending seek targets survive retry/failure paths.
+  Buffering has its own presentation state rather than becoming a decode error.
+- Video/collection artwork is typed, persisted with local snapshots, and reused
+  throughout discovery, library, chapter lists, history, and the player.
+  SQLite v3 preserves existing albums/history. Artwork fetching is
+  credential-free and bounded to four concurrent transfers, 2 MiB responses,
+  512px decoding, and 48 cached images/12 MiB.
+- Default production composition has no demo implementation imports or bundled
+  original recordings. A separate demo entry/flavor has independent data and
+  a separate secure-session key. Legitimate source preview/import remains a
+  production feature. Build/packaging checks inspect actual assets, not just
+  whether a demo button is hidden.
+- Saved sessions are restored after the first frame. Temporary validation
+  failures do not discard cookies, and late startup validation cannot clear a
+  replacement QR session. The existing user installation was not modified.
+
+Evidence collected on 2026-09-20:
+
+- Windows formatting/analyzer, 193 unit/widget tests, both flavor asset
+  manifests, speaker-backed playback, native PCM decoding, and native
+  WAV/fragmented-AAC range-seek/restart tests passed. The latter use generated
+  original hour-long audio, confirm new range requests near 30 minutes, require
+  non-silent decoded samples, and enforce less than 8 MiB transferred per phase.
+- With explicit owner permission, a read-only vault wrapper restored the actual
+  signed-in Windows session. Public video search, five creator collections,
+  hour-long audio metadata, bounded artwork decoding, CDN HTTP 206 responses,
+  and native 30-minute seek/resume passed with shipping cache settings. No
+  private metadata, tokens, or signed media URLs were logged or exported.
+  One earlier uninstrumented native attempt failed; its exact cause was not
+  established, and subsequent repeated probes passed. This is bounded live
+  evidence, not a guarantee against external API/network failures.
+- Inspected real Windows OS client-area captures of creator collections,
+  related collections, album/chapter artwork, and now playing at 390x844 and
+  1280x800, including English and Chinese. These explicitly labeled visual
+  fixtures use original locally drawn artwork and fake playback; separate
+  live checks establish real image/audio fetching. Screenshots remain session
+  artifacts, not application assets.
+- Profile-mode 500-chapter scrolling: 124 frames, UI p95 3.542 ms, raster p95
+  6.686 ms, one frame over 16.67 ms (UI max 47.951 ms). The bounded lazy-list
+  assertion passed. This is not a matched-baseline speedup claim.
+
+Upgrade by closing the older application before launching the new version;
+do not run old/new library writers concurrently during migration. The
+development certificate remains self-signed and is not public Windows trust.
+Android/iOS background playback and macOS runtime validation remain separate.
+
+Production artifact:
+
+- `%USERPROFILE%\Downloads\BPlayer-0.3.0-windows-x64-selfsigned.zip`, with the
+  extracted `BPlayer-0.3.0-windows-x64-selfsigned\Release\bplayer.exe`.
+- 21,131,944 bytes; all 18 ZIP files match the signed directory by hash.
+  No demo recordings, fixtures, test sources, or preview-test assets are present.
+- SHA-256:
+  `34638b21313caadb1fa2ac3b79ec4a2f0027f2e066eb2fe2931c04b112a0f056`.
+- The complete corrected Windows `verify` command passed, including every
+  native test and the production bundle audit. The separate demo release also
+  built successfully. Tests used isolated local data; the delivered executable
+  was not automatically launched against the user's production library.
+- Only our copied executable was signed with the existing development
+  certificate. No private key export, trusted-root import, Defender exclusion,
+  or other security-policy change was made. Windows still reports the chain
+  as untrusted (`UnknownError`).

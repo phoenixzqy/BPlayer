@@ -20,19 +20,20 @@ class BilibiliSession implements SessionGateway {
     try {
       final saved = jsonDecode(value) as Map;
       api.restoreCookies((saved['cookies'] as List).cast<String>());
-      final nav = await api.get('/x/web-interface/nav', allowAnonymous: true);
-      if (generation != _generation) return LoginState.signedOut;
-      if (nav['isLogin'] == true) return LoginState.signedIn;
-      api.clearCookies();
-      return LoginState.expired;
     } catch (_) {
       api.clearCookies();
       rethrow;
     }
+    final nav = await api.get('/x/web-interface/nav', allowAnonymous: true);
+    if (generation != _generation) return LoginState.signedOut;
+    if (nav['isLogin'] == true) return LoginState.signedIn;
+    api.clearCookies();
+    return LoginState.expired;
   }
 
   @override
   Future<QrChallenge> generate() async {
+    _generation++;
     final data = await api.get(
       '/x/passport-login/web/qrcode/generate',
       passport: true,

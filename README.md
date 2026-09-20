@@ -5,23 +5,30 @@ listening progress, and an explicit Bilibili provider. Windows is the first
 verification host; Android, iOS, and macOS projects are scaffolded, not certified
 for release.
 
+The current production Windows package is
+`%USERPROFILE%\Downloads\BPlayer-0.3.0-windows-x64-selfsigned.zip`.
+Its extracted executable is
+`%USERPROFILE%\Downloads\BPlayer-0.3.0-windows-x64-selfsigned\Release\bplayer.exe`.
+Close older versions before starting it. This package excludes demonstration
+assets and controls; the signature is development-only, not public Windows trust.
+
 ## Listen without an account
 
 1. Extract the Windows ZIP and launch `Release\bplayer.exe`. Keep the complete
    bundle together, not an EXE copied alone. Windows machines without the
    Microsoft Visual C++ x64 runtime need the supported Microsoft redistributable.
-2. **Library → Open demo album → Play album** plays three original narrated
-   chapters (about one minute each) through `media_kit` / libmpv. No network or
-   login is needed.
-3. Use **Import audio** for your own WAV, MP3, M4A, FLAC, OGG, AAC, or Opus files.
+2. Use **Import audio** for your own WAV, MP3, M4A, FLAC, OGG, AAC, or Opus files.
    Local imports reference the selected files; moving a file makes it unavailable.
-4. Open a chapter menu → **Save offline** to copy authorized local/demo audio
+3. Open a chapter menu → **Save offline** to copy authorized local audio
    into app-private storage. **Offline** shows state and removes copies.
-5. Close and reopen: albums, track order, bookmarks, and listening position remain.
+4. Close and reopen: albums, track order, bookmarks, and listening position remain.
    Restoring a session never starts audio automatically.
 
-The demo is opt-in and visibly labeled. Live failures **never** substitute demo
-results. The demo is an original three-part spoken story, **The quiet station**.
+The production app starts with live Bilibili discovery. It includes no bundled
+demo recordings, demo provider, fixture entry points, or demo picker.
+The separate developer demo build offers **Library → Open demo album → Play album**.
+Live failures **never** substitute demo results. The demo is an original
+three-part spoken story, **The quiet station**.
 Its text, generated Windows speech recordings, and attribution are in
 `assets/demo/`. The separate 30-second musical decoder-test assets remain in
 `assets/audio/`; reproduce those with `python3 tool/generate_demo.py`.
@@ -79,6 +86,11 @@ the explicit choice is saved locally and restored before the main screen.
 User-created titles, imported source metadata, and the original demo story are
 not machine-translated.
 
+Saved Bilibili sessions are restored automatically after the first library
+frame, without delaying startup on a network request. An unavailable validation
+endpoint reports an account error without deleting the saved credentials;
+an explicitly expired session still requires a new QR login.
+
 UI, accessibility labels, statuses, errors, counts, numbers, and dates use
 Flutter `gen-l10n` resources in `lib/l10n/app_en.arb` and `app_zh.arb`.
 Domain failures carry stable message identities; their safe English diagnostic
@@ -117,13 +129,14 @@ certificates into Root/TrustedPublisher, change Defender rules, add exclusions,
 or launch the executable. Windows still reports the self-signed chain as
 untrusted (`Get-AuthenticodeSignature` can report `UnknownError` with an
 untrusted-root explanation); `signtool verify /pa` therefore does not pass.
-The earlier Defender release-launch gate remains unresolved. Public distribution
-needs an approved trusted signing service or Store distribution.
+The owner has since launched the self-signed build successfully, but this does
+not establish public trust or guarantee another machine's Defender decision.
+Public distribution needs an approved trusted signing service or Store distribution.
 
 The current development-signed copy is in
 `%USERPROFILE%\Downloads\BPlayer-0.2.0-windows-x64-selfsigned\Release`, also
 packaged as `BPlayer-0.2.0-windows-x64-selfsigned.zip` with a SHA-256 sidecar.
-It has not been approved by Defender or claimed to pass release launch.
+The owner's running installation was observed without stopping or modifying it.
 
 Pinned validation SDK: **Flutter 3.47.5 / Dart 3.13.4**, stable framework
 `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`. `pubspec.lock` pins package versions.
@@ -134,13 +147,39 @@ No Android SDK is required for this Windows development cycle.
 flutter pub get
 dart format --output=none --set-exit-if-changed lib test integration_test
 flutter analyze
-flutter test
-flutter test integration_test/native_playback_test.dart -d windows
+flutter test --flavor demo
+flutter test test/production_boundary_test.dart
+flutter test integration_test/native_playback_test.dart -d windows --flavor demo
 flutter build windows --release
 ```
 
+### Production and demo builds
+
+The default entry point is `lib/main.dart`; a normal release excludes the
+`demo`-flavored `assets/audio/` and `assets/demo/` directories. Demo providers
+are injected only by tooling outside the production import graph.
+The separate demo build uses `tool/demo_main.dart` and `--flavor demo`:
+
+```sh
+.github/scripts/flutter-win.sh build  # production
+.github/scripts/flutter-win.sh demo  # explicitly separate developer build
+```
+
+With the pinned SDK, Windows outputs are respectively
+`build/windows/x64/runner/Release/` and
+`build/windows/x64/demo/runner/Release/`. The demo has its own library,
+preferences, downloads, and secure-storage session key; it never uses the
+production account session. Import preview is a real feature and remains in
+production; screenshot/performance fixtures are not.
+
+The bridge checks production assets after building. Packaging defaults to
+production and refuses demo assets; pass `-BundleKind demo` only when intentionally
+packaging the separate demo release. The boundary test inspects the actual
+asset manifest both with and without the demo flavor and checks the production
+source import graph.
+
 For an opt-in, deterministic large-library profile scenario:
-`flutter run -d windows --profile -t tool/performance_fixture.dart`.
+`flutter run -d windows --profile --flavor demo -t tool/performance_fixture.dart`.
 This creates one clearly labeled 500-chapter demo album in a separate
 `performance-fixture` data directory, not the normal local library. It does not
 autoplay.
@@ -149,7 +188,7 @@ For deterministic native screenshots or optional audible smoke, use the isolated
 demo entry point (its SQLite data is separate from the normal library):
 
 ```sh
-flutter run -d windows -t tool/demo_fixture.dart \
+flutter run -d windows --flavor demo -t tool/demo_fixture.dart \
   --dart-define=BPLAYER_FIXTURE_SURFACE=player \
   --dart-define=BPLAYER_FIXTURE_PLAY=true
 ```
@@ -174,6 +213,7 @@ Additional native evidence commands:
 
 ```sh
 .github/scripts/flutter-win.sh decode
+.github/scripts/flutter-win.sh streaming
 .github/scripts/flutter-win.sh frames
 ```
 
@@ -210,9 +250,9 @@ The media library comes from `media_kit_libs_audio`.
 | Persistence | SQLite albums, stable references, progress, last track, bookmarks, offline references |
 | History | Album-owned resume and playback modes; chronological session snapshots; paged local history, remove/clear controls |
 | Offline | Authorized local/demo copies and explicitly granted HTTPS downloads; one active job, 200-item / 1 GB limits, recoverable partials, validator-aware range resume, SHA-256/container checks, atomic publication |
-| Discovery | Explicit demo/live choice, signed paginated Bilibili search, BV/video/page import, accessible favorites/seasons/series |
-| Account | QR generation, bounded polling, scan/confirm/expiry states, secure cookie+refresh-token storage, explicit session check and local logout |
-| UI | Compact bottom navigation, medium rail, wide player pane; keyboard and 200% text coverage |
+| Discovery | Video keyword search, linked collections, creator collection browsing, BV/video/page import, accessible favorites/seasons/series |
+| Account | QR generation, bounded polling, scan/confirm/expiry states, secure session storage, automatic startup restore, explicit check and local logout |
+| UI | Responsive navigation/player panes, bounded cover artwork, keyboard and 200% text coverage |
 | Language | English default, persisted English/Simplified Chinese selection, localized UI and typed failures |
 
 **Not implemented:** arbitrary download-URL import, automatic cookie refresh,
@@ -238,12 +278,38 @@ integration. Community documentation was reviewed **2026-09-20**:
 - [WBI signing](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/misc/sign/wbi.md)
 - [Web QR flow](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/login/login_action/QR.md)
 
+**Search supports videos and collections, with different scopes.** Videos use
+global keyword search. **Find collections linked to videos** checks up to five
+additional video metadata records per click and lists their real UGC collections,
+deduplicated. **Creator collections** browses a creator UID/space URL, with a
+title filter over loaded pages. It is not advertised as a global playlist search:
+no verified global creator-playlist keyword endpoint was found. Pasting
+favorites/season/series/video links still works independently of search.
+
+Video search can include classroom promotional cards (`type=ketang`) even when
+`search_type=video`; these non-video cards are excluded rather than breaking
+all search results. Malformed actual video identities still fail explicitly.
+This mixed shape was reproduced with the authorized signed-in Windows probe.
+
+Video and collection covers are cached display metadata, separate from media
+URLs. Existing records without covers keep placeholders until reimported or
+explicitly updated. Artwork uses a credential-free, redirect-disabled HTTPS
+client: four concurrent transfers, 2 MiB response limit, maximum 512px decode,
+and a separate 48-image/12 MiB cache. Collection covers are stored with the
+album snapshot; a chapter cover is the fallback.
+
 No official consumer-web sandbox was verified. Deterministic injected HTTP
 fixtures cover signing, search, multipart videos, collection imports, permitted
 audio selection, cookie boundaries, QR transitions, and failures. They are not
-claims of successful real-account authentication. An anonymous metadata probe
+claims of successful real-account authentication. An earlier anonymous metadata probe
 from the implementation host returned **HTTP 412, text/html** on 2026-09-20;
-live availability is therefore not established on that host.
+anonymous availability was not established on that host. With the owner's
+explicit permission, the separate Windows `flutter-win.sh live` probe has since
+restored the existing secure session and verified video search, creator
+collection browsing, hour-long audio metadata, and an actual 206 byte-range
+response. It also exercises native half-hour seeking and atomic resume with
+temporary non-silent PCM evidence; it never opens the user's library, writes
+the vault, logs account details/media URLs, or retains decoded samples.
 
 Accepted source examples:
 
@@ -283,7 +349,7 @@ Remote offline storage is a separate capability, never inferred from a playable
 URL. A provider must attach a `RemoteDownloadGrant` to its ephemeral
 `PlaybackSource`, supplying established permission, expected byte count,
 SHA-256 digest, and an allowed audio extension. Bilibili is rejected even if
-an adapter accidentally supplies a grant. The bundled demo continues to work
+an adapter accidentally supplies a grant. The separately built demo works
 entirely offline; this prototype does not invite arbitrary URL downloads.
 
 `ResumableHttpDownloads` uses credential-free HTTPS with redirects disabled.

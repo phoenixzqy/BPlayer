@@ -1,4 +1,34 @@
 {
+  "invalidCreator": "请输入数字 UID 或 HTTPS space.bilibili.com UP 主主页链接。",
+  "videoSearch": "视频",
+  "findRelatedCollections": "查找视频所属合集",
+  "relatedCollectionsHelp": "每次最多检查另外 5 个视频结果，查找其所属合集。这不是全站合集搜索。",
+  "relatedCollectionsChecked": "已检查 {count} 个视频的所属合集",
+  "@relatedCollectionsChecked": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "noRelatedCollections": "这些视频没有关联的合集。请继续检查其他结果，或浏览 UP 主的合集。",
+  "creatorCollections": "UP 主合集",
+  "creatorCollectionsHelp": "通过 UID 或主页链接浏览一位 UP 主的合集和系列。这不是全站合集搜索。标题筛选仅适用于已加载的列表；加载更多可查看其他匹配结果。",
+  "creatorInput": "UP 主 UID 或主页链接",
+  "filterLoadedCollections": "按标题筛选已加载的合集",
+  "browseCollections": "浏览 UP 主合集",
+  "collectionSourceInput": "预览视频或合集链接",
+  "collectionKindSeason": "合集",
+  "collectionKindSeries": "系列",
+  "collectionVideoCount": "{kind} · {count} 个视频",
+  "@collectionVideoCount": {
+    "placeholders": {
+      "kind": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "noLoadedCollections": "已加载的列表中没有匹配的合集。请尝试其他 UP 主或筛选条件，或加载下一页。",
+  "noSearchResults": "未找到视频，请尝试其他关键词。",
+  "artworkLoading": "正在加载封面",
+  "bufferingAudio": "正在缓冲音频…",
+  "artworkUnavailable": "封面暂不可用",
+  "coverImage": "封面",
   "@@locale": "zh",
   "albumMissing": "此专辑已不存在。",
   "albumEmpty": "此专辑没有章节。",

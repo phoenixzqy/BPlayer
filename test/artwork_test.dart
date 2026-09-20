@@ -1,0 +1,384 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:bplayer/core/artwork.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
+import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
+import 'package:bplayer/l10n/l10n.dart';
+import 'package:bplayer/shared/widgets/artwork.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'bilibili_contract_test.dart' show FixtureAdapter;
+
+final cover = CoverUri.parse('https://i0.hdslb.com/bfs/archive/a.jpg')!;
+final albumCover = CoverUri.parse(
+  'https://archive.biliimg.com/bfs/archive/b.jpg',
+)!;
+
+Future<ui.Image> decoded(ImageProvider provider) {
+  final result = Completer<ui.Image>();
+  final stream = provider.resolve(ImageConfiguration.empty);
+  late ImageStreamListener listener;
+  listener = ImageStreamListener(
+    (info, _) {
+      result.complete(info.image.clone());
+      info.dispose();
+      stream.removeListener(listener);
+    },
+    onError: (Object error, StackTrace? stack) {
+      result.completeError(error, stack);
+      stream.removeListener(listener);
+    },
+  );
+  stream.addListener(listener);
+  return result.future;
+}
+
+class RecordingArtwork implements ArtworkProvider {
+  RecordingArtwork(this.bytes);
+  final Uint8List bytes;
+  final requestedPixels = <int>[];
+  @override
+  ImageProvider image(CoverUri cover, {required int pixels}) {
+    requestedPixels.add(pixels);
+    return MemoryImage(bytes);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  sqfliteFfiInit();
+
+  test(
+    'cover boundary upgrades documented hosts and rejects tracking URLs',
+    () {
+      for (final input in [
+        '//i0.hdslb.com/bfs/archive/a.jpg',
+        'http://i1.hdslb.com/bfs/archive/a.jpg',
+        'https://i2.hdslb.com/bfs/archive/a.jpg',
+        'https://archive.biliimg.com/bfs/archive/a.jpg',
+      ]) {
+        expect(CoverUri.parse(input)!.uri.scheme, 'https');
+      }
+      for (final input in [
+        'https://evil.invalid/a.jpg',
+        'https://i0.hdslb.com.evil.invalid/bfs/a.jpg',
+        'https://user@i0.hdslb.com/bfs/a.jpg',
+        'https://i0.hdslb.com:8443/bfs/a.jpg',
+        'https://i0.hdslb.com/bfs/a.jpg?token=private',
+        'https://i0.hdslb.com/bfs/a.jpg#fragment',
+        'https://i0.hdslb.com/track/me',
+        'file:///private/a.jpg',
+        'data:image/png;base64,bytes',
+      ]) {
+        expect(CoverUri.parse(input), isNull, reason: input);
+      }
+    },
+  );
+
+  test(
+    'track roundtrip and edits retain cover; legacy and unsafe JSON are safe',
+    () {
+      final track = Track(
+        id: 'a',
+        title: 'A',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+        cid: 1,
+        cover: cover,
+      );
+      final restored = Track.fromJson(jsonDecode(jsonEncode(track.toJson())));
+      expect(restored.cover, cover);
+      expect(restored.withDuration(const Duration(seconds: 8)).cover, cover);
+      expect(Track.fromJson({...track.toJson(), 'cover': null}).cover, isNull);
+      expect(
+        Track.fromJson({
+          ...track.toJson(),
+          'cover': 'https://evil.invalid/a',
+        }).cover,
+        isNull,
+      );
+      final album = Album(
+        id: 'album',
+        title: 'Album',
+        tracks: [track],
+        cover: albumCover,
+      );
+      expect(album.copyWith(title: 'Renamed', tracks: []).cover, albumCover);
+      expect(album.artwork, albumCover);
+      expect(
+        Album(id: 'other', title: 'Other', tracks: [track]).artwork,
+        cover,
+      );
+    },
+  );
+
+  test(
+    'album snapshots, timeline and v2 upgrade preserve distinct covers and history',
+    () async {
+      final path =
+          '${Directory.current.path}/.dart_tool/artwork-migration-$pid.sqlite';
+      final factory = databaseFactoryFfiNoIsolate;
+      addTearDown(() => factory.deleteDatabase(path));
+      var repository = await SqliteLibrary.open(factory, path);
+      final track = Track(
+        id: 'a',
+        title: 'A',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+        cid: 1,
+        cover: cover,
+      );
+      final album = Album(
+        id: 'album',
+        title: 'Album',
+        tracks: [track],
+        cover: albumCover,
+      );
+      await repository.saveAlbum(album);
+      await repository.recordPlayback(
+        track: track,
+        position: const Duration(seconds: 12),
+        playedAt: DateTime.utc(2026),
+        albumId: album.id,
+        albumTitle: album.title,
+      );
+      await repository.close();
+      repository = await SqliteLibrary.open(factory, path);
+      expect((await repository.loadAlbums()).single.cover, albumCover);
+      expect((await repository.historyAlbum('album'))!.cover, albumCover);
+      expect((await repository.loadTimeline()).single.track.cover, cover);
+      // Reconstruct the actual v2 schema while retaining existing history rows.
+      await repository.database.execute('ALTER TABLE albums DROP COLUMN cover');
+      await repository.database.setVersion(2);
+      await repository.close();
+      repository = await SqliteLibrary.open(factory, path);
+      expect(await repository.database.getVersion(), 3);
+      expect((await repository.loadAlbums()).single.cover, isNull);
+      expect((await repository.loadAlbums()).single.artwork, cover);
+      expect((await repository.loadTimeline()).single.position.inSeconds, 12);
+      expect((await repository.albumHistory('album'))!.track.cover, cover);
+      await repository.saveAlbum(album.copyWith(title: 'Renamed'));
+      expect((await repository.albumHistory('album'))!.canResume, isTrue);
+      await repository.close();
+    },
+  );
+
+  testWidgets(
+    'network decoding is size-limited, deduplicated and credential-free',
+    (tester) async {
+      await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawRect(
+          const Rect.fromLTWH(0, 0, 1000, 800),
+          Paint()..color = Colors.blue,
+        );
+        final picture = recorder.endRecording();
+        final original = await picture.toImage(1000, 800);
+        final bytes = (await original.toByteData(
+          format: ui.ImageByteFormat.png,
+        ))!.buffer.asUint8List();
+        original.dispose();
+        picture.dispose();
+        final adapter = FixtureAdapter(
+          (_) => ResponseBody.fromBytes(bytes, 200),
+        );
+        final provider = BilibiliArtwork(adapter: adapter);
+        try {
+          final images = await Future.wait([
+            decoded(provider.image(cover, pixels: 80)),
+            decoded(provider.image(cover, pixels: 80)),
+          ]);
+          expect(adapter.requests, hasLength(1));
+          expect(images.first.width, 80);
+          expect(images.first.height, 64);
+          for (final image in images) {
+            image.dispose();
+          }
+          expect(adapter.requests.single.followRedirects, isFalse);
+          expect(
+            adapter.requests.single.headers.keys.map(
+              (key) => key.toLowerCase(),
+            ),
+            isNot(contains(anyOf('cookie', 'authorization', 'referer'))),
+          );
+          expect(provider.cache.maximumSize, 48);
+          expect(provider.cache.maximumSizeBytes, 12 * 1024 * 1024);
+          final capped = await decoded(provider.image(cover, pixels: 5000));
+          expect(capped.width, 512);
+          capped.dispose();
+        } finally {
+          provider.dispose();
+        }
+      });
+    },
+  );
+
+  testWidgets(
+    'redirects, corrupt images and oversized responses fail without fallback fetches',
+    (tester) async {
+      await tester.runAsync(() async {
+        for (final response in [
+          ResponseBody.fromBytes(
+            [],
+            302,
+            headers: {
+              'location': ['https://evil.invalid/track'],
+            },
+          ),
+          ResponseBody.fromBytes([1, 2, 3], 200),
+          ResponseBody.fromBytes(
+            [],
+            200,
+            headers: {
+              'content-length': ['${BilibiliArtwork.maxBytes + 1}'],
+            },
+          ),
+          ResponseBody.fromBytes(Uint8List(BilibiliArtwork.maxBytes + 1), 200),
+        ]) {
+          final adapter = FixtureAdapter((_) => response);
+          final provider = BilibiliArtwork(adapter: adapter);
+          await expectLater(
+            decoded(provider.image(cover, pixels: 64)),
+            throwsA(anything),
+          );
+          expect(adapter.requests, hasLength(1));
+          provider.dispose();
+        }
+      });
+    },
+  );
+
+  testWidgets('artwork network work is limited to four concurrent streams', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final gates = <Completer<Uint8List>>[];
+      final adapter = FixtureAdapter((_) {
+        final gate = Completer<Uint8List>();
+        gates.add(gate);
+        return ResponseBody(Stream.fromFuture(gate.future), 200);
+      });
+      final provider = BilibiliArtwork(adapter: adapter);
+      final requests = [
+        for (var i = 0; i < 10; i++)
+          expectLater(
+            decoded(
+              provider.image(
+                CoverUri.parse('https://i0.hdslb.com/bfs/archive/$i.jpg')!,
+                pixels: 40,
+              ),
+            ),
+            throwsA(anything),
+          ),
+      ];
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(gates, hasLength(4));
+      for (var i = 0; i < 10; i++) {
+        for (var wait = 0; gates.length <= i && wait < 100; wait++) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        expect(gates.length, greaterThan(i));
+        expect(gates.length - i, lessThanOrEqualTo(4));
+        gates[i].complete(Uint8List.fromList([1, 2, 3]));
+      }
+      await Future.wait(requests);
+      provider.dispose();
+    });
+  });
+
+  testWidgets('loading and failed image states are explicitly localized', (
+    tester,
+  ) async {
+    final provider = RecordingArtwork(Uint8List.fromList([1, 2, 3]));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ArtworkScope(
+          provider: provider,
+          child: Scaffold(body: AlbumArtwork(cover: cover)),
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('正在加载封面'), findsOneWidget);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('封面暂不可用'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    testWidgets(
+      'artwork fallback and success keep layout at $size and 200% text',
+      (tester) async {
+        tester.view.physicalSize = size * 2;
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final bytes = await tester.runAsync(() async {
+          final recorder = ui.PictureRecorder();
+          Canvas(recorder).drawRect(
+            const Rect.fromLTWH(0, 0, 8, 8),
+            Paint()..color = Colors.blue,
+          );
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(8, 8);
+          final bytes = (await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          ))!.buffer.asUint8List();
+          image.dispose();
+          picture.dispose();
+          return bytes;
+        });
+        final provider = RecordingArtwork(bytes!);
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ArtworkScope(
+              provider: provider,
+              child: Scaffold(
+                body: MediaQuery(
+                  data: MediaQueryData(
+                    textScaler: const TextScaler.linear(2),
+                    devicePixelRatio: 2,
+                  ),
+                  child: Column(
+                    children: [
+                      AlbumArtwork(cover: cover, size: 80),
+                      const AlbumArtwork(size: 80),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+        expect(provider.requestedPixels, everyElement(160));
+        expect(
+          tester.getSize(find.byType(AlbumArtwork).first),
+          const Size(80, 80),
+        );
+        expect(
+          find.bySemanticsLabel('Cover image unavailable'),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Cover image'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

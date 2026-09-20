@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import '../../core/contracts.dart';
 import '../../core/models.dart';
+import '../../core/artwork.dart';
 
 class LibraryController extends ChangeNotifier {
-  LibraryController(this.repository, this.picker, this.demo);
+  LibraryController(this.repository, this.picker, [this.demo]);
   final LibraryRepository repository;
   final LocalAudioPicker picker;
-  final Catalog demo;
+  final Catalog? demo;
+  bool get canUseDemo => demo != null;
   List<Album> albums = [];
   Album? selected;
   Future<void> load() async {
@@ -19,7 +21,11 @@ class LibraryController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Album> create(String title, [List<Track> tracks = const []]) async {
+  Future<Album> create(
+    String title, [
+    List<Track> tracks = const [],
+    CoverUri? cover,
+  ]) async {
     if (albums.length >= 200) {
       throw const AppFailure.localized(MessageKey.albumLimit);
     }
@@ -29,6 +35,7 @@ class LibraryController extends ChangeNotifier {
           ? MessageKey.untitledAlbum.diagnostic
           : title.trim(),
       tracks: List.unmodifiable(tracks),
+      cover: cover,
     );
     await repository.saveAlbum(album);
     albums = [album, ...albums];
@@ -68,7 +75,11 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> openDemo({String? title}) async {
-    final tracks = await demo.importSource('demo');
+    final catalog = demo;
+    if (catalog == null) {
+      throw const AppFailure.localized(MessageKey.unknownDemo);
+    }
+    final tracks = await catalog.importSource('demo');
     final ids = tracks.map((track) => track.id).toSet();
     final existing = albums
         .where((a) => a.tracks.any((t) => ids.contains(t.id)))

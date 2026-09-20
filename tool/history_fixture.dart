@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:bplayer/app/bplayer_app.dart';
-import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/history.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
@@ -9,6 +8,7 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'native_capture.dart';
+import 'demo_services.dart';
 
 /// Seeded presentation evidence, not a claim that these fixture plays occurred.
 Future<void> main() async {
@@ -19,7 +19,7 @@ Future<void> main() async {
     defaultValue: 'en',
   );
   final support = await getApplicationSupportDirectory();
-  final services = await AppServices.create(
+  final services = await createDemoServices(
     dataDirectory: Directory(p.join(support.path, 'history-capture-fixture')),
   );
   await services.settings.setLanguage(locale);

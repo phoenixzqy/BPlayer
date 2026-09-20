@@ -12,6 +12,7 @@ import 'package:bplayer/features/session/session_controller.dart';
 import 'package:bplayer/features/settings/settings_controller.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_session.dart';
+import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:bplayer/shared/widgets/common.dart';
 import 'package:dio/dio.dart';
@@ -19,7 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 
-AppServices fixture({SettingsController? settings}) {
+AppServices fixture({SettingsController? settings, BilibiliArtwork? artwork}) {
   final repo = MemoryLibrary();
   final resolver = FakeResolver();
   return AppServices(
@@ -36,6 +37,7 @@ AppServices fixture({SettingsController? settings}) {
     ),
     repository: repo,
     settings: settings,
+    artwork: artwork,
   );
 }
 

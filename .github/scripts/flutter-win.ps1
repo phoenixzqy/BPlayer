@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "frames", "build", "profile", "verify", "path")]
+    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "streaming", "live", "frames", "build", "demo", "profile", "verify", "path")]
     [string]$Action = "verify",
     [string]$SourceRoot = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
 )
@@ -113,7 +113,29 @@ function Invoke-Format {
 function Invoke-Integration {
     $tests = @(Get-ChildItem "integration_test" -Filter "*_test.dart" -File -Recurse -ErrorAction SilentlyContinue)
     if ($tests.Count -eq 0) { throw "No Windows integration tests exist." }
-    Invoke-Checked $flutter @("test", "integration_test", "-d", "windows")
+    # Each native binary needs a fresh log reader/VM-service connection.
+    foreach ($test in ($tests | Sort-Object FullName)) {
+        Invoke-Checked $flutter @("test", $test.FullName, "-d", "windows", "--flavor", "demo")
+    }
+}
+
+function Invoke-Tests {
+    Invoke-Checked $flutter @("test", "--flavor", "demo")
+    Invoke-Checked $flutter @("test", "test/production_boundary_test.dart")
+}
+
+function Assert-ProductionAssets {
+    $assets = "build\windows\x64\runner\Release\data\flutter_assets"
+    foreach ($forbidden in @("assets\audio", "assets\demo", "tool", "integration_test", "test")) {
+        $path = Join-Path $assets $forbidden
+        if (Test-Path -LiteralPath $path) {
+            if (@(Get-ChildItem -LiteralPath $path -File -Recurse).Count -gt 0) {
+                throw "Non-production assets found in release: $forbidden"
+            }
+            # Flutter can leave empty directories after excluding flavored assets.
+            Remove-Item -LiteralPath $path -Recurse
+        }
+    }
 }
 
 Invoke-Checked $flutter @("pub", "get", "--enforce-lockfile")
@@ -121,17 +143,24 @@ switch ($Action) {
     "bootstrap" { }
     "format" { Invoke-Format }
     "analyze" { Invoke-Checked $flutter @("analyze") }
-    "test" { Invoke-Checked $flutter @("test") }
+    "test" { Invoke-Tests }
     "integration" { Invoke-Integration }
-    "decode" { Invoke-Checked $flutter @("test", "integration_test/native_decode_test.dart", "-d", "windows") }
-    "frames" { Invoke-Checked $flutter @("drive", "--profile", "-d", "windows", "--driver=test_driver/integration_driver.dart", "--target=integration_test/native_rendering_test.dart") }
-    "build" { Invoke-Checked $flutter @("build", "windows", "--release") }
+    "decode" { Invoke-Checked $flutter @("test", "integration_test/native_decode_test.dart", "-d", "windows", "--flavor", "demo") }
+    "streaming" { Invoke-Checked $flutter @("test", "integration_test/native_streaming_test.dart", "-d", "windows") }
+    "live" { Invoke-Checked $flutter @("test", "integration_test/live/authenticated_probe.dart", "-d", "windows") }
+    "frames" { Invoke-Checked $flutter @("drive", "--profile", "-d", "windows", "--flavor", "demo", "--driver=test_driver/integration_driver.dart", "--target=integration_test/native_rendering_test.dart") }
+    "build" {
+        Invoke-Checked $flutter @("build", "windows", "--release")
+        Assert-ProductionAssets
+    }
+    "demo" { Invoke-Checked $flutter @("build", "windows", "--release", "--flavor", "demo", "--target=tool/demo_main.dart") }
     "profile" { Invoke-Checked $flutter @("build", "windows", "--profile") }
     "verify" {
         Invoke-Format
         Invoke-Checked $flutter @("analyze")
-        Invoke-Checked $flutter @("test")
+        Invoke-Tests
         Invoke-Integration
         Invoke-Checked $flutter @("build", "windows", "--release")
+        Assert-ProductionAssets
     }
 }

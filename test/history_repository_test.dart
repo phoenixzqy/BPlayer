@@ -205,7 +205,7 @@ void main() {
   });
 
   test(
-    'v1 migration preserves all legacy data without inventing history and v2 survives reopen',
+    'v1 migration preserves all legacy data without inventing history and v3 survives reopen',
     () async {
       final directory = Directory(
         '.scratch/history-migration-$pid-${DateTime.now().microsecondsSinceEpoch}',
@@ -247,7 +247,7 @@ void main() {
       });
       await legacy.close();
       var migrated = await SqliteLibrary.open(factory, path);
-      expect(await migrated.database.getVersion(), 2);
+      expect(await migrated.database.getVersion(), 3);
       expect((await migrated.loadAlbums()).single.title, 'Legacy');
       expect((await migrated.loadPosition('a')).inSeconds, 45);
       expect(await migrated.loadLastTrack(), 'a');

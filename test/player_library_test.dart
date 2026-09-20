@@ -17,8 +17,11 @@ class CountingResolver implements PlaybackResolver {
 
 class DurationEngine extends FakeEngine {
   @override
-  Future<void> open(PlaybackSource source) async {
-    await super.open(source);
+  Future<void> open(
+    PlaybackSource source, {
+    Duration initialPosition = Duration.zero,
+  }) async {
+    await super.open(source, initialPosition: initialPosition);
     durationController.add(const Duration(seconds: 90));
   }
 }

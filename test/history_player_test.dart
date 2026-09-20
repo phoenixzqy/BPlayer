@@ -23,10 +23,13 @@ class HistoryEngine extends FakeEngine {
   String? failure;
   int opens = 0;
   @override
-  Future<void> open(PlaybackSource source) async {
+  Future<void> open(
+    PlaybackSource source, {
+    Duration initialPosition = Duration.zero,
+  }) async {
     opens++;
     if (failure == 'open') throw StateError('Open failed');
-    await super.open(source);
+    await super.open(source, initialPosition: initialPosition);
     if (failure == 'stream') errorController.add('audio device unavailable');
   }
 

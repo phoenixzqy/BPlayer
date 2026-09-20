@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:bplayer/app/bplayer_app.dart';
-import 'package:bplayer/app/services.dart';
+import '../tool/demo_services.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:bplayer/infrastructure/playback/media_kit_engine.dart';
@@ -18,7 +18,7 @@ void main() {
       final directory = Directory('build/native-playback-evidence');
       if (await directory.exists()) await directory.delete(recursive: true);
       await directory.create(recursive: true);
-      var services = await AppServices.create(dataDirectory: directory);
+      var services = await createDemoServices(dataDirectory: directory);
       final nativeErrors = <String>[];
       final errorSubscription = services.player.engine.errors.listen(
         nativeErrors.add,
@@ -60,7 +60,7 @@ void main() {
       await errorSubscription.cancel();
       await services.close();
       await Directory('${directory.path}/demo').delete(recursive: true);
-      services = await AppServices.create(dataDirectory: directory);
+      services = await createDemoServices(dataDirectory: directory);
       expect(services.library.albums, isNotEmpty);
       expect(services.player.current!.id, DemoCatalog.tracks[1].id);
       expect(

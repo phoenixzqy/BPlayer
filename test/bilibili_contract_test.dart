@@ -60,6 +60,36 @@ final navData = {
   },
 };
 void main() {
+  test(
+    'video search excludes classroom cards but rejects malformed videos',
+    () async {
+      var malformedVideo = false;
+      final api = BilibiliApi(
+        Dio()
+          ..httpClientAdapter = FixtureAdapter(
+            (options) => options.uri.path.endsWith('/nav')
+                ? response(navData, code: -101)
+                : response({
+                    'numPages': 2,
+                    'result': [
+                      {'type': 'video', 'bvid': bv, 'title': 'A public video'},
+                      {
+                        'type': malformedVideo ? 'video' : 'ketang',
+                        'bvid': '',
+                        'aid': 0,
+                      },
+                    ],
+                  }),
+          ),
+      );
+      final catalog = BilibiliCatalog(api, WbiSigner(api));
+      final page = await catalog.search('audio');
+      expect(page.tracks.single.source, bv);
+      expect(page.hasMore, isTrue);
+      malformedVideo = true;
+      await expectLater(catalog.search('audio'), throwsA(isA<AppFailure>()));
+    },
+  );
   for (final host in ['passport.bilibili.com', 'account.bilibili.com']) {
     test('QR generation accepts the verified $host login origin', () async {
       final api = BilibiliApi(
@@ -199,6 +229,11 @@ void main() {
       () async {
         final adapter = FixtureAdapter((o) {
           if (o.uri.path == '/x/web-interface/view') return response(videoData);
+          if (o.uri.path == '/x/series/series') {
+            return response({
+              'meta': {'series_id': 1, 'name': 'Book series'},
+            });
+          }
           return response({
             kind == 'favorites' ? 'medias' : 'archives': [
               {'bvid': bv, 'title': 'Book'},

@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$ReleaseDirectory,
-    [Parameter(Mandatory = $true)][string]$OutputPath
+    [Parameter(Mandatory = $true)][string]$OutputPath,
+    [ValidateSet("production", "demo")][string]$BundleKind = "production"
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +26,18 @@ if ($executables.Count -ne 1) { throw "Expected exactly one application executab
 foreach ($required in @("flutter_windows.dll", "data\icudtl.dat", "data\flutter_assets")) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $required))) {
         throw "Incomplete Flutter release: $required is missing."
+    }
+    $assets = Join-Path $source "data\flutter_assets"
+    if ($BundleKind -eq "production") {
+        foreach ($forbidden in @("assets\audio", "assets\demo", "tool", "integration_test", "test")) {
+            $path = Join-Path $assets $forbidden
+            if ((Test-Path -LiteralPath $path) -and
+                @(Get-ChildItem -LiteralPath $path -File -Recurse).Count -gt 0) {
+                    throw "Refusing to package non-production assets: $forbidden"
+            }
+        }
+    } elseif (-not (Test-Path -LiteralPath (Join-Path $assets "assets\demo"))) {
+        throw "The demo bundle is missing its narrated assets."
     }
 }
 New-Item -ItemType Directory -Force -Path (Split-Path $output -Parent) | Out-Null

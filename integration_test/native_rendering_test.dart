@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:bplayer/app/bplayer_app.dart';
-import 'package:bplayer/app/services.dart';
+import '../tool/demo_services.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/shared/widgets/common.dart';
 import 'package:flutter/material.dart';
@@ -19,7 +19,7 @@ void main() {
   ) async {
     MediaKit.ensureInitialized();
     final directory = await Directory.systemTemp.createTemp('bplayer-render-');
-    final services = await AppServices.create(dataDirectory: directory);
+    final services = await createDemoServices(dataDirectory: directory);
     final timings = <FrameTiming>[];
     void record(List<FrameTiming> batch) {
       if (timings.length < 2000) {

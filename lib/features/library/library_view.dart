@@ -86,40 +86,42 @@ class LibraryView extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
-                  Card(
-                    color: Theme.of(context).colorScheme.secondaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.l10n.meetBplayer,
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            context.l10n.demoHeading,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(context.l10n.demoDescription),
-                          const SizedBox(height: 12),
-                          FilledButton.tonalIcon(
-                            onPressed: () => perform(
-                              context,
-                              () => library.openDemo(
-                                title: context.l10n.demoAlbum,
-                              ),
+                  if (library.canUseDemo) ...[
+                    const SizedBox(height: 24),
+                    Card(
+                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              context.l10n.meetBplayer,
+                              style: Theme.of(context).textTheme.labelLarge,
                             ),
-                            icon: const Icon(Icons.headphones_rounded),
-                            label: Text(context.l10n.openDemo),
-                          ),
-                        ],
+                            const SizedBox(height: 8),
+                            Text(
+                              context.l10n.demoHeading,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(context.l10n.demoDescription),
+                            const SizedBox(height: 12),
+                            FilledButton.tonalIcon(
+                              onPressed: () => perform(
+                                context,
+                                () => library.openDemo(
+                                  title: context.l10n.demoAlbum,
+                                ),
+                              ),
+                              icon: const Icon(Icons.headphones_rounded),
+                              label: Text(context.l10n.openDemo),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: 28),
                   Text(
                     context.l10n.yourAlbums(library.albums.length),
@@ -148,7 +150,7 @@ class LibraryView extends StatelessWidget {
                 child: Card(
                   child: ListTile(
                     contentPadding: const EdgeInsets.all(14),
-                    leading: AlbumArtwork(index: index),
+                    leading: AlbumArtwork(cover: album.artwork),
                     title: Text(
                       album.title.isEmpty
                           ? context.l10n.untitledAlbum
@@ -270,6 +272,7 @@ class AlbumView extends StatelessWidget {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            AlbumArtwork(cover: album.artwork, size: 56),
             FilledButton.icon(
               onPressed: album.tracks.isEmpty
                   ? null

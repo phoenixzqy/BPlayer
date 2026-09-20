@@ -75,6 +75,9 @@ enum MessageKey {
     'Unsupported source. Paste a video, favorites fid, season_id, or series_id URL.',
   ),
   invalidCollection('Invalid collection identity.'),
+  invalidCreator(
+    'Enter a numeric creator UID or an HTTPS space.bilibili.com creator URL.',
+  ),
   collectionLimit(
     'This collection exceeds the 100-video preview limit. Import a smaller collection or individual videos.',
   ),

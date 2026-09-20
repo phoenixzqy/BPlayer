@@ -30,8 +30,15 @@ abstract interface class AudioEngine {
   Stream<Duration> get durations;
   Stream<bool> get playing;
   Stream<bool> get completed;
+  Stream<bool> get buffering;
   Stream<String> get errors;
-  Future<void> open(PlaybackSource source);
+
+  /// Completes once the initial position is loaded, not when the load command
+  /// is queued. This does not require downloading the remaining media.
+  Future<void> open(
+    PlaybackSource source, {
+    Duration initialPosition = Duration.zero,
+  });
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);

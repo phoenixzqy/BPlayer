@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/artwork.dart';
 import 'package:intl/intl.dart';
 import '../../core/history.dart';
 import '../../l10n/l10n.dart';
@@ -163,6 +164,7 @@ class _HistoryViewState extends State<HistoryView> {
 
   Widget _card({
     required String title,
+    required CoverUri? cover,
     required List<Widget> details,
     required List<Widget> actions,
   }) => Padding(
@@ -173,11 +175,19 @@ class _HistoryViewState extends State<HistoryView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              children: [
+                AlbumArtwork(cover: cover, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             ...details,
@@ -196,6 +206,7 @@ class _HistoryViewState extends State<HistoryView> {
 
   Widget _albumCard(HistoryController history, AlbumHistoryEntry entry) =>
       _card(
+        cover: entry.track.cover,
         title: entry.albumTitle.isEmpty
             ? context.l10n.untitledAlbum
             : entry.albumTitle,
@@ -230,6 +241,7 @@ class _HistoryViewState extends State<HistoryView> {
 
   Widget _timelineCard(HistoryController history, PlaybackHistoryEntry entry) =>
       _card(
+        cover: entry.track.cover,
         title: context.trackTitle(entry.track),
         details: [
           Text(context.l10n.resumeAt(clock(entry.position))),

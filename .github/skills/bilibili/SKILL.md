@@ -119,3 +119,11 @@ flutter test integration_test/live/bilibili_probe.dart -d windows
 It generates an ephemeral QR and checks the unscanned state without displaying
 or logging its URL/key, accepting credentials, or asking anyone to scan. It is
 intentionally not named `*_test.dart`, so ordinary test discovery stays offline.
+
+With the account owner's explicit permission, the separate `flutter-win.sh live`
+action reads the production app's existing secure session to check authenticated
+public search, metadata, resolution, and bounded CDN range responses. The probe
+wraps the vault as read-only, never opens the user's library, and emits only
+counts, booleans, HTTP status, and safe failure categories. Never print response
+bodies, signed media URLs, cookies, tokens, QR keys, or private account metadata.
+The demo flavor uses a different vault key and cannot reuse the production login.

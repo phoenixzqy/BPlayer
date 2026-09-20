@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
+import 'package:bplayer/infrastructure/demo/demo_resolver.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:bplayer/infrastructure/storage/local_audio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,7 +52,7 @@ void main() {
       final resolver = LocalFirstResolver(
         repo,
         FakeResolver(),
-        Directory('${root.path}/demo'),
+        demo: DemoResolver(Directory('${root.path}/demo')),
       );
       final downloader = DownloadController(
         repo,
@@ -100,7 +101,7 @@ void main() {
       final resolver = LocalFirstResolver(
         repo,
         FakeResolver(),
-        Directory('${root.path}/demo'),
+        demo: DemoResolver(Directory('${root.path}/demo')),
       );
       final offline = Directory('${root.path}/offline');
       await offline.create(recursive: true);

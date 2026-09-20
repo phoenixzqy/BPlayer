@@ -1,4 +1,34 @@
 {
+  "invalidCreator": "Enter a numeric creator UID or an HTTPS space.bilibili.com creator URL.",
+  "videoSearch": "Videos",
+  "findRelatedCollections": "Find collections linked to videos",
+  "relatedCollectionsHelp": "Checks up to five more video results per click for linked collections. This is not a global playlist search.",
+  "relatedCollectionsChecked": "Collections linked to {count} checked videos",
+  "@relatedCollectionsChecked": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "noRelatedCollections": "No linked collections found in these videos. Check more results or browse a creator’s playlists.",
+  "creatorCollections": "Creator playlists",
+  "creatorCollectionsHelp": "Browse one creator’s collections and series by UID or profile URL. This is not a global playlist search. Filter applies only to loaded playlists; load more to see additional matches.",
+  "creatorInput": "Creator UID or profile URL",
+  "filterLoadedCollections": "Filter loaded playlists by title",
+  "browseCollections": "Browse creator playlists",
+  "collectionSourceInput": "Video or playlist URL to preview",
+  "collectionKindSeason": "Collection",
+  "collectionKindSeries": "Series",
+  "collectionVideoCount": "{kind} · {count} videos",
+  "@collectionVideoCount": {
+    "placeholders": {
+      "kind": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "noLoadedCollections": "No matching playlists loaded. Try another creator or filter, or load the next page.",
+  "noSearchResults": "No videos found. Try another search.",
+  "artworkLoading": "Cover image loading",
+  "bufferingAudio": "Buffering audio…",
+  "artworkUnavailable": "Cover image unavailable",
+  "coverImage": "Cover image",
   "@@locale": "en",
   "albumMissing": "This album no longer exists.",
   "albumEmpty": "This album has no chapters.",

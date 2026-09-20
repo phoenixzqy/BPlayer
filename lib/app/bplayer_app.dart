@@ -36,6 +36,13 @@ class BPlayerApp extends StatelessWidget {
       themeMode: themeMode,
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
+      builder: (context, child) {
+        final artwork = services.artwork;
+        if (artwork == null || ArtworkScope.maybeOf(context) != null) {
+          return child!;
+        }
+        return ArtworkScope(provider: artwork, child: child!);
+      },
       home: AppShell(
         services: services,
         initialDestination: initialDestination,
@@ -84,6 +91,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     playerVisible = widget.initialDestination == AppDestination.player;
     section = playerVisible ? 0 : widget.initialDestination.index;
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.services.session.restore());
+    });
   }
 
   @override

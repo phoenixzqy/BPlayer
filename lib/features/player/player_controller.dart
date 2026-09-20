@@ -29,6 +29,11 @@ class PlayerController extends ChangeNotifier {
         isPlaying = v;
         notifyListeners();
       }),
+      engine.buffering.listen((value) {
+        if (buffering == value || _closed) return;
+        buffering = value;
+        notifyListeners();
+      }),
       engine.completed.listen((v) {
         if (!v || !_loaded || _closed) return;
         if (_opening) {
@@ -58,6 +63,7 @@ class PlayerController extends ChangeNotifier {
   final List<String> _shuffleBag = [];
   final Set<String> _shuffleVisited = {};
   Duration? _resumeOverride;
+  ({String? albumId, Track track, Duration position})? _pendingSeek;
   bool _openSequencePlayed = false;
   ({String? albumId, Track track, int? sessionId})? _historyOwner;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
@@ -67,6 +73,7 @@ class PlayerController extends ChangeNotifier {
   int index = 0;
   Track? get current => queue.isEmpty ? null : queue[index];
   bool isPlaying = false;
+  bool buffering = false;
   bool _opening = false;
   bool get loading => _opening;
   double rate = 1;
@@ -217,6 +224,10 @@ class PlayerController extends ChangeNotifier {
           at,
           album: savedAlbum,
           mode: recentAlbum.mode,
+          resume: resumablePosition(
+            recentAlbum.position,
+            recentAlbum.track.duration,
+          ),
         );
         _positionTrackId = recentAlbum.track.id;
         _historyOwner = (
@@ -288,6 +299,7 @@ class PlayerController extends ChangeNotifier {
     _album = album;
     _mode = mode;
     _resumeOverride = resume;
+    _pendingSeek = null;
     _historyOwner = null;
     _positionTrackId = null;
     _heard.clear();
@@ -377,6 +389,7 @@ class PlayerController extends ChangeNotifier {
       }
       _heardTarget = null;
       _resumeOverride = null;
+      _pendingSeek = null;
       _resetShuffle();
       await _open();
     });
@@ -398,7 +411,15 @@ class PlayerController extends ChangeNotifier {
     final savedMode =
         await history?.loadAlbumMode(existing.id) ?? PlaybackMode.sequential;
     if (_closed) return;
-    _selectQueue(existing.tracks, at, album: existing, mode: savedMode);
+    _selectQueue(
+      existing.tracks,
+      at,
+      album: existing,
+      mode: savedMode,
+      resume: resume == null
+          ? null
+          : resumablePosition(resume.position, resume.track.duration),
+    );
     await _open();
   });
 
@@ -517,6 +538,7 @@ class PlayerController extends ChangeNotifier {
       _openSequencePlayed = false;
     }
     final previousOwner = _historyOwner;
+    final pendingSeek = _pendingSeek;
     _retryAfterOpen = false;
     _openFailed = false;
     _completedTrackId = null;
@@ -533,6 +555,11 @@ class PlayerController extends ChangeNotifier {
       await engine.pause();
       _checkOpen(generation);
       final saved =
+          (pendingSeek?.albumId == albumId &&
+                  pendingSeek != null &&
+                  sameTrackIdentity(pendingSeek.track, track)
+              ? pendingSeek.position
+              : null) ??
           _resumeOverride ??
           (albumId == null
               ? await repository.loadPosition(track.id)
@@ -554,9 +581,7 @@ class PlayerController extends ChangeNotifier {
       position.value = resume;
       final source = await resolver.resolve(track);
       _checkOpen(generation);
-      await engine.open(source);
-      _checkOpen(generation);
-      await engine.seek(resume);
+      await engine.open(source, initialPosition: resume);
       _checkOpen(generation);
       await engine.setRate(rate);
       _checkOpen(generation);
@@ -566,6 +591,7 @@ class PlayerController extends ChangeNotifier {
       if (history == null) await repository.saveLastTrack(track.id);
       _checkOpen(generation);
       _resumeOverride = null;
+      _pendingSeek = null;
       if (!_openSequencePlayed) {
         _markHeard();
         _openSequencePlayed = true;
@@ -577,13 +603,15 @@ class PlayerController extends ChangeNotifier {
       // The stream error already owns the actionable message and retry decision.
     } catch (e) {
       _loaded = false;
-      if (current?.kind == SourceKind.bilibili &&
-          _expiryShaped('$e') &&
-          !_expiryRetryUsed) {
-        _expiryRetryUsed = true;
-        _retryAfterOpen = true;
+      if (!_openFailed) {
+        if (current?.kind == SourceKind.bilibili &&
+            _expiryShaped('$e') &&
+            !_expiryRetryUsed) {
+          _expiryRetryUsed = true;
+          _retryAfterOpen = true;
+        }
+        _setException(e, MessageKey.playbackFailed);
       }
-      _setException(e, MessageKey.playbackFailed);
     }
     if (_retryAfterOpen && !_closed) await _open(retry: true);
     if (!_retryAfterOpen) _heardTarget = null;
@@ -617,10 +645,28 @@ class PlayerController extends ChangeNotifier {
             : value.inMilliseconds.clamp(0, 1 << 31),
       ),
     );
-    await engine.seek(bounded);
-    if (_closed) return;
     position.value = bounded;
+    _pendingSeek = (albumId: albumId, track: current!, position: bounded);
+    _retryAfterOpen = false;
+    try {
+      await engine.seek(bounded);
+      if (_closed) return;
+      if (!_openFailed) _pendingSeek = null;
+    } catch (value) {
+      _loaded = false;
+      if (!_openFailed) {
+        if (current?.kind == SourceKind.bilibili &&
+            _expiryShaped('$value') &&
+            !_expiryRetryUsed) {
+          _expiryRetryUsed = true;
+          _retryAfterOpen = true;
+        }
+        _setException(value, MessageKey.playbackFailed);
+      }
+    }
+    if (_closed) return;
     await persist();
+    if (_retryAfterOpen) await _open(retry: true);
   }
 
   Future<void> skip(int seconds) =>
@@ -652,6 +698,8 @@ class PlayerController extends ChangeNotifier {
       nextId = queue.first.id;
     }
     if (nextId != null) {
+      _pendingSeek = null;
+      _resumeOverride = null;
       index = queue.indexWhere((track) => track.id == nextId);
       await _open();
     } else {
@@ -681,6 +729,8 @@ class PlayerController extends ChangeNotifier {
       index = _heardTarget != null
           ? queue.indexWhere((track) => track.id == _heard[_heardTarget!])
           : (index - 1 + queue.length) % queue.length;
+      _pendingSeek = null;
+      _resumeOverride = null;
       await _open();
     }
   });

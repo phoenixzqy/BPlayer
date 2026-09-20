@@ -17,11 +17,7 @@ void main() {
         final file = File(p.join(directory.path, 'a file.wav'));
         await file.writeAsBytes([1, 2, 3]);
         final relative = p.relative(file.path, from: Directory.current.path);
-        final resolver = LocalFirstResolver(
-          MemoryLibrary(),
-          FakeResolver(),
-          directory,
-        );
+        final resolver = LocalFirstResolver(MemoryLibrary(), FakeResolver());
         final source = await resolver.resolve(
           Track(
             id: 'relative',

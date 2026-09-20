@@ -78,6 +78,7 @@ class FakeEngine implements AudioEngine {
   final durationController = StreamController<Duration>.broadcast(sync: true);
   final playingController = StreamController<bool>.broadcast(sync: true);
   final completedController = StreamController<bool>.broadcast(sync: true);
+  final bufferingController = StreamController<bool>.broadcast(sync: true);
   final errorController = StreamController<String>.broadcast(sync: true);
   PlaybackSource? opened;
   Duration sought = Duration.zero;
@@ -92,10 +93,17 @@ class FakeEngine implements AudioEngine {
   @override
   Stream<bool> get completed => completedController.stream;
   @override
+  Stream<bool> get buffering => bufferingController.stream;
+  @override
   Stream<String> get errors => errorController.stream;
   @override
-  Future<void> open(PlaybackSource source) async {
+  Future<void> open(
+    PlaybackSource source, {
+    Duration initialPosition = Duration.zero,
+  }) async {
     opened = source;
+    sought = initialPosition;
+    positionController.add(initialPosition);
   }
 
   @override
@@ -127,6 +135,7 @@ class FakeEngine implements AudioEngine {
     await durationController.close();
     await playingController.close();
     await completedController.close();
+    await bufferingController.close();
     await errorController.close();
   }
 }

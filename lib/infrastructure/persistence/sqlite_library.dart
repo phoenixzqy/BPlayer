@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../core/contracts.dart';
+import '../../core/artwork.dart';
 import '../../core/history.dart';
 import '../../core/models.dart';
 
@@ -14,10 +15,10 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, version) async {
           await db.execute(
-            'CREATE TABLE albums(id TEXT PRIMARY KEY, title TEXT NOT NULL, tracks TEXT NOT NULL)',
+            'CREATE TABLE albums(id TEXT PRIMARY KEY, title TEXT NOT NULL, tracks TEXT NOT NULL, cover TEXT)',
           );
           await db.execute(
             'CREATE TABLE progress(track_id TEXT PRIMARY KEY, milliseconds INTEGER NOT NULL)',
@@ -35,6 +36,9 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createHistoryTables(db);
+          if (oldVersion < 3) {
+            await db.execute('ALTER TABLE albums ADD COLUMN cover TEXT');
+          }
         },
       ),
     );
@@ -65,6 +69,7 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
   static Album _album(Map<String, Object?> row) => Album(
     id: row['id'] as String,
     title: row['title'] as String,
+    cover: CoverUri.parse(row['cover']),
     tracks: (jsonDecode(row['tracks'] as String) as List)
         .map((value) => Track.fromJson(Map<String, dynamic>.from(value as Map)))
         .toList(),
@@ -75,20 +80,11 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
   );
 
   @override
-  Future<List<Album>> loadAlbums() async =>
-      (await database.query('albums', orderBy: 'rowid DESC', limit: 200))
-          .map(
-            (row) => Album(
-              id: row['id'] as String,
-              title: row['title'] as String,
-              tracks: (jsonDecode(row['tracks'] as String) as List)
-                  .map(
-                    (e) => Track.fromJson(Map<String, dynamic>.from(e as Map)),
-                  )
-                  .toList(),
-            ),
-          )
-          .toList();
+  Future<List<Album>> loadAlbums() async => (await database.query(
+    'albums',
+    orderBy: 'rowid DESC',
+    limit: 200,
+  )).map(_album).toList();
   @override
   Future<void> saveAlbum(Album album) async {
     if (album.tracks.length > 500) {
@@ -98,6 +94,7 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
       await txn.insert('albums', {
         'id': album.id,
         'title': album.title,
+        'cover': album.cover?.toString(),
         'tracks': jsonEncode(album.tracks.map((t) => t.toJson()).toList()),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       final tracks = {for (final track in album.tracks) track.id: track};

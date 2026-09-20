@@ -2,11 +2,9 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../core/contracts.dart';
 import '../../core/models.dart';
-import '../demo/demo_catalog.dart';
 
 class FileAudioPicker implements LocalAudioPicker {
   @override
@@ -31,10 +29,10 @@ class FileAudioPicker implements LocalAudioPicker {
 }
 
 class LocalFirstResolver implements PlaybackResolver {
-  LocalFirstResolver(this.repository, this.remote, this.directory);
+  LocalFirstResolver(this.repository, this.remote, {this.demo});
   final LibraryRepository repository;
   final PlaybackResolver remote;
-  final Directory directory;
+  final PlaybackResolver? demo;
   @override
   Future<PlaybackSource> resolve(Track track) async {
     final offline = await repository.offlinePath(track.id);
@@ -50,20 +48,11 @@ class LocalFirstResolver implements PlaybackResolver {
         }
         return PlaybackSource(p.normalize(p.absolute(track.source)));
       case SourceKind.demo:
-        final asset = DemoCatalog.assetFiles[track.source];
-        if (asset == null) {
+        final resolver = demo;
+        if (resolver == null) {
           throw const AppFailure.localized(MessageKey.unknownDemo);
         }
-        final file = File(p.join(directory.path, track.source));
-        if (!await file.exists()) {
-          await directory.create(recursive: true);
-          final bytes = await rootBundle.load(asset);
-          await file.writeAsBytes(
-            bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-            flush: true,
-          );
-        }
-        return PlaybackSource(p.normalize(p.absolute(file.path)));
+        return resolver.resolve(track);
     }
   }
 }

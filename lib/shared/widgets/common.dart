@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
+import 'artwork.dart';
+export 'artwork.dart';
 
 String clock(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
@@ -56,33 +58,6 @@ Future<String?> askName(
   return result;
 }
 
-class AlbumArtwork extends StatelessWidget {
-  const AlbumArtwork({super.key, this.size = 64, this.index = 0});
-  final double size;
-  final int index;
-  @override
-  Widget build(BuildContext context) {
-    final colors = [
-      const Color(0xffa9c6b7),
-      const Color(0xffc1b7d9),
-      const Color(0xffe2c8a6),
-    ];
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: colors[index % colors.length],
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Icon(
-        Icons.graphic_eq_rounded,
-        size: size * .5,
-        color: const Color(0xff233a33),
-      ),
-    );
-  }
-}
-
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -136,7 +111,22 @@ class TrackTile extends StatelessWidget {
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
     leading: IconButton(
       tooltip: context.l10n.playTrack(context.trackTitle(track)),
-      icon: const Icon(Icons.play_arrow_rounded),
+      icon: Stack(
+        children: [
+          AlbumArtwork(cover: track.cover, size: 40),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.play_arrow_rounded, size: 20),
+            ),
+          ),
+        ],
+      ),
       onPressed: onPlay,
     ),
     title: Text(

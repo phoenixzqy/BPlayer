@@ -11,14 +11,15 @@ abstract interface class SessionVault {
 }
 
 class SecureSessionVault implements SessionVault {
+  SecureSessionVault({this.key = 'bplayer.bilibili.session'});
+  final String key;
   final FlutterSecureStorage storage = const FlutterSecureStorage();
   @override
-  Future<String?> read() => storage.read(key: 'bplayer.bilibili.session');
+  Future<String?> read() => storage.read(key: key);
   @override
-  Future<void> write(String value) =>
-      storage.write(key: 'bplayer.bilibili.session', value: value);
+  Future<void> write(String value) => storage.write(key: key, value: value);
   @override
-  Future<void> clear() => storage.delete(key: 'bplayer.bilibili.session');
+  Future<void> clear() => storage.delete(key: key);
 }
 
 class BilibiliApi {

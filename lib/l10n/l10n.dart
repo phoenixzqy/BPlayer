@@ -63,6 +63,7 @@ extension LocalizedContext on BuildContext {
     MessageKey.invalidSource => l10n.invalidSource,
     MessageKey.unsupportedSource => l10n.unsupportedSource,
     MessageKey.invalidCollection => l10n.invalidCollection,
+    MessageKey.invalidCreator => l10n.invalidCreator,
     MessageKey.collectionLimit => l10n.collectionLimit,
     MessageKey.collectionUnavailable => l10n.collectionUnavailable,
     MessageKey.importLimit => l10n.importLimit,

@@ -19,7 +19,7 @@ class MiniPlayer extends StatelessWidget {
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
         child: ListTile(
           isThreeLine: player.errorMessage != null,
-          leading: const AlbumArtwork(size: 42),
+          leading: AlbumArtwork(size: 42, cover: track.cover),
           title: Text(
             context.trackTitle(track),
             maxLines: 1,
@@ -30,6 +30,8 @@ class MiniPlayer extends StatelessWidget {
                 ? context.message(player.errorMessage!)
                 : player.loading
                 ? context.l10n.preparingAudio
+                : player.buffering
+                ? context.l10n.bufferingAudio
                 : context.l10n.playingRate(player.rate),
             maxLines: player.errorMessage == null ? 1 : 2,
             overflow: TextOverflow.ellipsis,
@@ -76,7 +78,7 @@ class PlayerView extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           if (showArtwork) ...[
-            const Center(child: AlbumArtwork(size: 160)),
+            Center(child: AlbumArtwork(size: 160, cover: track.cover)),
             const SizedBox(height: 24),
           ],
           Text(
@@ -89,7 +91,12 @@ class PlayerView extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 20),
-          if (player.loading) const LinearProgressIndicator(),
+          if (player.loading || player.buffering)
+            LinearProgressIndicator(
+              semanticsLabel: player.loading
+                  ? context.l10n.preparingAudio
+                  : context.l10n.bufferingAudio,
+            ),
           if (player.errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),

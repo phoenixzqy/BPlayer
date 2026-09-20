@@ -1,7 +1,7 @@
 name: bplayer
-description: A local-first audiobook player with explicit demo and Bilibili sources.
+description: A local-first audiobook player with Bilibili sources.
 publish_to: none
-version: 0.2.0+2
+version: 0.3.0+3
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
@@ -31,5 +31,9 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
-    - assets/audio/
-    - assets/demo/
+    - path: assets/audio/
+      flavors:
+        - demo
+    - path: assets/demo/
+      flavors:
+        - demo

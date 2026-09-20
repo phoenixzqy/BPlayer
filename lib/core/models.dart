@@ -1,4 +1,5 @@
 import 'messages.dart';
+import 'artwork.dart';
 export 'messages.dart';
 
 enum SourceKind { demo, local, bilibili }
@@ -20,6 +21,7 @@ class Track {
     this.page = 1,
     this.duration = Duration.zero,
     this.author = '',
+    this.cover,
   });
   final String id;
   final String title;
@@ -31,6 +33,7 @@ class Track {
   final int page;
   final Duration duration;
   final String author;
+  final CoverUri? cover;
   Track withDuration(Duration value) => Track(
     id: id,
     title: title,
@@ -40,6 +43,7 @@ class Track {
     page: page,
     duration: value,
     author: author,
+    cover: cover,
   );
   DownloadPermission get downloadPermission => kind == SourceKind.bilibili
       ? DownloadPermission.unsupported
@@ -53,6 +57,7 @@ class Track {
     'page': page,
     'duration': duration.inMilliseconds,
     'author': author,
+    'cover': cover?.toString(),
   };
   factory Track.fromJson(Map<String, dynamic> data) => Track(
     id: data['id'] as String,
@@ -63,16 +68,30 @@ class Track {
     page: data['page'] as int? ?? 1,
     duration: Duration(milliseconds: data['duration'] as int? ?? 0),
     author: data['author'] as String? ?? '',
+    cover: CoverUri.parse(data['cover']),
   );
 }
 
 class Album {
-  const Album({required this.id, required this.title, this.tracks = const []});
+  const Album({
+    required this.id,
+    required this.title,
+    this.tracks = const [],
+    this.cover,
+  });
   final String id;
   final String title;
   final List<Track> tracks;
-  Album copyWith({String? title, List<Track>? tracks}) =>
-      Album(id: id, title: title ?? this.title, tracks: tracks ?? this.tracks);
+  final CoverUri? cover;
+  CoverUri? get artwork =>
+      cover ?? (tracks.isEmpty ? null : tracks.first.cover);
+  Album copyWith({String? title, List<Track>? tracks, CoverUri? cover}) =>
+      Album(
+        id: id,
+        title: title ?? this.title,
+        tracks: tracks ?? this.tracks,
+        cover: cover ?? this.cover,
+      );
 }
 
 /// Issued only when the provider has established offline rights for this media.

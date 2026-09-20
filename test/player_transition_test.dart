@@ -67,10 +67,16 @@ class OpenErrorEngine extends FakeEngine {
   bool fail = true;
   int opens = 0;
   @override
-  Future<void> open(PlaybackSource source) async {
+  Future<void> open(
+    PlaybackSource source, {
+    Duration initialPosition = Duration.zero,
+  }) async {
     opens++;
-    await super.open(source);
-    if (fail) errorController.add('audio device unavailable');
+    await super.open(source, initialPosition: initialPosition);
+    if (fail) {
+      errorController.add('audio device unavailable');
+      throw const AppFailure.localized(MessageKey.playbackFailed);
+    }
   }
 }
 
@@ -83,7 +89,103 @@ class CompletionEngine extends FakeEngine {
   }
 }
 
+class SeekFailureEngine extends FakeEngine {
+  String? seekError;
+  @override
+  Future<void> seek(Duration position) async {
+    if (seekError != null) {
+      final message = seekError!;
+      seekError = null;
+      errorController.add(message);
+      throw StateError(message);
+    }
+    await super.seek(position);
+  }
+}
+
+class LoadingEngine extends FakeEngine {
+  final entered = Completer<void>();
+  final ready = Completer<void>();
+  int seekCalls = 0;
+
+  @override
+  Future<void> open(
+    PlaybackSource source, {
+    Duration initialPosition = Duration.zero,
+  }) async {
+    await super.open(source, initialPosition: initialPosition);
+    entered.complete();
+    await ready.future;
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    seekCalls++;
+    await super.seek(position);
+  }
+}
+
 void main() {
+  test(
+    'resume is part of load and buffering is independent of readiness',
+    () async {
+      final engine = LoadingEngine();
+      final repository = MemoryLibrary()
+        ..progress[a.id] = const Duration(seconds: 40);
+      final player = PlayerController(engine, FakeResolver(), repository);
+      addTearDown(() async {
+        if (!engine.ready.isCompleted) engine.ready.complete();
+        await player.shutdown();
+        player.dispose();
+      });
+      final opening = player.start([a], 0);
+      await engine.entered.future;
+      expect(engine.sought, const Duration(seconds: 40));
+      expect(player.loading, isTrue);
+      expect(engine.active, isFalse);
+      engine.bufferingController.add(true);
+      expect(player.buffering, isTrue);
+      engine.ready.complete();
+      await opening;
+      expect(player.loading, isFalse);
+      expect(player.buffering, isTrue);
+      expect(engine.active, isTrue);
+      expect(engine.seekCalls, 0);
+      engine.bufferingController.add(false);
+      expect(player.buffering, isFalse);
+    },
+  );
+
+  for (final failure in ['HTTP 403 expired', 'Decoder failed']) {
+    test('failed streaming seek retains target through $failure', () async {
+      const track = Track(
+        id: 'long',
+        title: 'Long audio',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+        duration: Duration(hours: 1),
+      );
+      final repository = MemoryLibrary();
+      final engine = SeekFailureEngine();
+      final player = PlayerController(engine, FakeResolver(), repository);
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([track], 0);
+      engine.seekError = failure;
+      await player.seek(const Duration(minutes: 30));
+      if (failure == 'Decoder failed') {
+        expect(player.error, isNotNull);
+        await player.toggle();
+      }
+      expect(engine.sought, const Duration(minutes: 30));
+      expect(player.position.value, const Duration(minutes: 30));
+      expect(repository.progress[track.id], const Duration(minutes: 30));
+      expect(player.error, isNull);
+    });
+  }
+
   test(
     'a failed B resolution cannot overwrite B resume with A position',
     () async {

@@ -33,6 +33,9 @@ URL immediately before streaming unless a permitted local download is present.
   imports, speculative frameworks, and duplicate business logic.
 - Test modules through injected contracts. Demo providers must be visibly
   labeled and explicitly selected, never silent fallbacks for live API errors.
+- Production builds must exclude demo providers, recordings, and test/capture
+  entry points. Keep demo composition in `tool/`, with explicitly flavored
+  assets and separate application data and secure-session storage.
 - Keep provider-specific behavior behind typed interfaces. Domain, playback,
   persistence, and UI code must not depend directly on Bilibili response JSON.
 - Model imported albums as user-owned snapshots that can be renamed, reordered,
