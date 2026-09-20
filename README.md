@@ -7,7 +7,9 @@ for release.
 
 ## Listen without an account
 
-1. Launch the complete Windows application bundle, not an EXE copied alone.
+1. Extract the Windows ZIP and launch `Release\bplayer.exe`. Keep the complete
+   bundle together, not an EXE copied alone. Windows machines without the
+   Microsoft Visual C++ x64 runtime need the supported Microsoft redistributable.
 2. **Library → Open demo album → Play album** plays three original narrated
    chapters (about one minute each) through `media_kit` / libmpv. No network or
    login is needed.
@@ -23,6 +25,12 @@ results. The demo is an original three-part spoken story, **The quiet station**.
 Its text, generated Windows speech recordings, and attribution are in
 `assets/demo/`. The separate 30-second musical decoder-test assets remain in
 `assets/audio/`; reproduce those with `python3 tool/generate_demo.py`.
+
+The initial Windows bundle and its SHA-256 sidecar were delivered locally as
+`%USERPROFILE%\Downloads\BPlayer-prototype-20260920.zip`. The extracted application
+is in `%USERPROFILE%\Downloads\BPlayer-prototype-20260920\Release\`.
+See [the prototype plan](plan/initial-prototype.md#delivery-2026-09-20) for
+the build identity, evidence, and remaining hardware/live-service gates.
 
 ## Development
 

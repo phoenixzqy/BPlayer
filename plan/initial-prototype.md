@@ -156,3 +156,103 @@ Ready with the following clarifications incorporated: obtain native tooling
 first; make a real no-login playback slice early; test HTTP protocol separately
 from decoder behavior; never claim fixtures prove live authentication; and
 deliver the full Windows runtime bundle. No user input is needed to start.
+
+## Execution evidence
+
+- Native toolchain: Flutter 3.47.5 / Dart 3.13.4, official stable revision
+  `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`. Existing Visual Studio 2022
+  Enterprise C++/CMake and Windows SDK passed Flutter's Windows checks.
+- The isolated Windows bridge built a real Flutter executable from a source
+  path containing spaces. Its rendered client area was captured at 390x844
+  logical pixels (780x1688 pixels at this host's 200% DPI).
+- Bilibili anonymous probes on 2026-09-20: navigation returned the expected
+  unauthenticated `-101` with WBI keys; QR generation returned code `0` and its
+  initial poll returned `86101` (not scanned). Public metadata and unsigned
+  search probes were rejected with HTTP 412 on this host. This is evidence of
+  access/risk-control limits, not a reason to evade them.
+- No consumer-web sandbox or test account could be substantiated in accessible
+  official documentation. Search summaries conflated Open Platform and
+  unofficial web APIs; they are not evidence that a sandbox exists.
+- Three original spoken sample chapters were generated with Windows speech,
+  independently of Bilibili. They can demonstrate real playback without a scan
+  or third-party content access.
+
+### Native verification and measurement
+
+- A real Windows decoder initially exposed mixed-separator relative paths.
+  Local sources now resolve to normalized absolute paths, with regression
+  coverage.
+- After the RDP session disconnected, Windows exposed no audio endpoint.
+  The original speaker-backed smoke correctly fails at device initialization.
+  It remains enabled: a separate native libmpv test writes and checks more than
+  1 MB of non-silent PCM in a valid WAV. This demonstrates actual decoding,
+  **not audible speaker output**.
+- Native profile-mode 500-chapter scrolling (`1bebce4`, six flings):
+  226 frames, UI p95 2.100 ms, raster p95 4.572 ms, UI max 5.676 ms,
+  raster max 5.643 ms, zero measured frames above a 16.67 ms UI/raster budget.
+  Measured logical viewport was 1267x684.5 on this Windows host. This is a
+  scenario measurement, not an all-devices performance guarantee.
+- Paused 500-chapter compact profile (`1bebce4`): 121.87 seconds,
+  mean root CPU 0.231% of one logical core; working set 241.43 -> 240.88 MiB
+  (peak 241.44 MiB), handles 383 -> 372. No claim of mobile battery behavior or
+  long-term leak freedom is made from this bounded sample.
+- Compact 390x844 and expanded 1280x800 native Flutter framebuffers were
+  inspected at 200% Windows DPI, including Chinese text and a 500-track list.
+  OS `PrintWindow` screenshots became black after RDP disconnected and were
+  rejected, not presented as visual proof. Native framebuffers are explicitly
+  labeled and do not prove window chrome or platform-overlay rendering.
+
+## Delivery 2026-09-20
+
+The Windows prototype is implemented and packaged; the external gates below
+remain open. The release uses the normal `lib/main.dart` entry point at source
+commit `07fa212`, not a demo fixture or a test audio-output configuration.
+
+- Archive: `%USERPROFILE%\Downloads\BPlayer-prototype-20260920.zip`
+  (28,191,790 bytes / 26.9 MiB), with a `.zip.sha256` sidecar.
+- Extracted executable:
+  `%USERPROFILE%\Downloads\BPlayer-prototype-20260920\Release\bplayer.exe`.
+- SHA-256:
+  `466f983ee5cce88c20808f6a8085ca3e8b563741488c7e3566ce597df12d4c4a`.
+- All 26 extracted bundle files matched their release originals by hash.
+  The extracted executable launched with a responsive native window.
+- Windows formatting and analyzer passed, as did all 59 unit/widget/HTTP
+  tests and the separate native non-silent PCM decode test.
+- Final native profile run: 226 frames, UI p95 1.924 ms, raster p95 4.089 ms,
+  UI max 5.995 ms, raster max 4.621 ms, zero measured frames above 16.67 ms.
+  This is the same 500-chapter/six-fling scenario at 1267x684.5 logical pixels,
+  not a claim of improvement from a statistically controlled comparison.
+- Compact and expanded native full-player framebuffers were also inspected.
+  Captures, raw measurements, and package evidence remain outside Git.
+- Review regressions cover cross-track progress ownership, overlapping player
+  transitions, native open-time errors, and replacement QR polling generations.
+
+The source follows the planned feature/infrastructure boundaries. Focused
+ChangeNotifiers and injected contracts provide state ownership without an
+additional state-management framework; SQLite uses sqflite/sqflite_common_ffi
+rather than adding an ORM or code generation to this prototype.
+
+### Remaining external gates and deliberate boundaries
+
+- **Audible output/native control-and-restart integration:** blocked by the
+  disconnected Windows session's missing audio endpoint. The ordinary
+  speaker-backed integration remains enabled and is not reported as passing.
+  Reconnect with audio enabled or attach a device, then run the full Windows
+  `verify` cycle. Real PCM decoding is separate evidence, not a substitute.
+- **Live Bilibili:** real-account QR confirmation needs a human scan, and this
+  host's public metadata/search probes encountered HTTP 412. Protocol fixtures
+  do not establish live streaming or authentication success.
+- **Offline:** local/demo copies are usable in the UI. Authorized remote range
+  downloading has loopback-server coverage but requires a provider permission
+  grant; arbitrary URL import and Bilibili downloading are not enabled.
+- **Other platforms:** Android/iOS/macOS are scaffolded only. Native permissions,
+  secure storage, file access, background audio, interruption handling, and
+  lock-screen/headset integration still require platform-specific work and
+  real-device validation.
+- **Visual/performance scope:** disconnected-desktop OS screenshots were
+  rejected; native Flutter framebuffer evidence does not cover system overlays.
+  Startup latency, mobile battery, sustained playback/download contention, and
+  long-duration leak behavior are not certified by the bounded measurements.
+
+To listen without login: launch the extracted application, choose
+**Library -> Open demo album -> Play album**, or import a local audio file.
