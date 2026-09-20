@@ -1,0 +1,278 @@
+import 'dart:async';
+import 'package:bplayer/core/contracts.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/features/player/player_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'support/fakes.dart';
+
+const a = Track(
+  id: 'a',
+  title: 'A',
+  kind: SourceKind.local,
+  source: 'a.wav',
+  duration: Duration(minutes: 2),
+);
+const b = Track(
+  id: 'b',
+  title: 'B',
+  kind: SourceKind.local,
+  source: 'b.wav',
+  duration: Duration(minutes: 2),
+);
+const c = Track(
+  id: 'c',
+  title: 'C',
+  kind: SourceKind.local,
+  source: 'c.wav',
+  duration: Duration(minutes: 2),
+);
+
+class HeldRepository extends MemoryLibrary {
+  Completer<void>? gate;
+  final entered = Completer<void>();
+  @override
+  Future<void> savePosition(String trackId, Duration position) async {
+    if (gate != null) {
+      if (!entered.isCompleted) entered.complete();
+      await gate!.future;
+    }
+    await super.savePosition(trackId, position);
+  }
+
+  void release() {
+    final pending = gate;
+    gate = null;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+}
+
+class ControlledResolver implements PlaybackResolver {
+  final calls = <String>[];
+  Completer<PlaybackSource>? pendingB;
+  final enteredB = Completer<void>();
+  bool failB = false;
+  @override
+  Future<PlaybackSource> resolve(Track track) async {
+    calls.add(track.id);
+    if (track.id == b.id) {
+      if (!enteredB.isCompleted) enteredB.complete();
+      if (pendingB != null) return pendingB!.future;
+      if (failB) throw const AppFailure('B is unavailable');
+    }
+    return PlaybackSource(track.source);
+  }
+}
+
+class OpenErrorEngine extends FakeEngine {
+  bool fail = true;
+  int opens = 0;
+  @override
+  Future<void> open(PlaybackSource source) async {
+    opens++;
+    await super.open(source);
+    if (fail) errorController.add('audio device unavailable');
+  }
+}
+
+class CompletionEngine extends FakeEngine {
+  bool finishDuringRateChange = false;
+  @override
+  Future<void> setRate(double rate) async {
+    await super.setRate(rate);
+    if (finishDuringRateChange) completedController.add(true);
+  }
+}
+
+void main() {
+  test(
+    'a failed B resolution cannot overwrite B resume with A position',
+    () async {
+      final repository = MemoryLibrary()
+        ..progress[b.id] = const Duration(seconds: 7);
+      final resolver = ControlledResolver();
+      final engine = FakeEngine();
+      final player = PlayerController(engine, resolver, repository);
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([a, b], 0);
+      await player.seek(const Duration(seconds: 40));
+      resolver.failB = true;
+      await player.start([a, b], 1);
+      engine.positionController.add(const Duration(seconds: 45));
+      await player.persist();
+      expect(repository.progress[a.id], const Duration(seconds: 40));
+      expect(repository.progress[b.id], const Duration(seconds: 7));
+      expect(player.position.value, const Duration(seconds: 7));
+      expect(player.error, contains('unavailable'));
+    },
+  );
+
+  test('B owns its saved position while resolution is in flight', () async {
+    final repository = MemoryLibrary()
+      ..progress[b.id] = const Duration(seconds: 7);
+    final resolver = ControlledResolver()
+      ..pendingB = Completer<PlaybackSource>();
+    final player = PlayerController(FakeEngine(), resolver, repository);
+    Future<void>? opening;
+    addTearDown(() async {
+      if (!resolver.pendingB!.isCompleted) {
+        resolver.pendingB!.completeError(const AppFailure('Unavailable'));
+      }
+      await opening;
+      await player.shutdown();
+      player.dispose();
+    });
+    await player.start([a, b], 0);
+    await player.seek(const Duration(seconds: 40));
+    opening = player.start([a, b], 1);
+    await resolver.enteredB.future;
+    await player.persist();
+    expect(player.current!.id, b.id);
+    expect(player.position.value, const Duration(seconds: 7));
+    expect(repository.progress[b.id], const Duration(seconds: 7));
+  });
+
+  test(
+    'shutdown during B resolution persists B ownership and cannot reopen disposed audio',
+    () async {
+      final repository = MemoryLibrary()
+        ..progress[b.id] = const Duration(seconds: 7);
+      final resolver = ControlledResolver()
+        ..pendingB = Completer<PlaybackSource>();
+      final engine = FakeEngine();
+      final player = PlayerController(engine, resolver, repository);
+      await player.start([a, b], 0);
+      await player.seek(const Duration(seconds: 40));
+      final opening = player.start([a, b], 1);
+      await resolver.enteredB.future;
+      await player.shutdown();
+      expect(repository.progress[b.id], const Duration(seconds: 7));
+      resolver.pendingB!.complete(const PlaybackSource('b.wav'));
+      await opening;
+      expect(engine.opened!.uri, 'a.wav');
+      player.dispose();
+    },
+  );
+
+  test(
+    'completion during a guarded rate change still advances the queue once',
+    () async {
+      final engine = CompletionEngine();
+      final player = PlayerController(engine, FakeResolver(), MemoryLibrary());
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([a, b], 0);
+      engine.finishDuringRateChange = true;
+      await player.setRate(1.5);
+      await Future<void>.delayed(Duration.zero);
+      expect(player.current!.id, b.id);
+    },
+  );
+
+  test(
+    'two Next calls with deferred persistence cannot step past the queue end',
+    () async {
+      final repository = HeldRepository();
+      final player = PlayerController(FakeEngine(), FakeResolver(), repository);
+      addTearDown(() async {
+        repository.release();
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([a, b], 0);
+      repository.gate = Completer<void>();
+      final first = player.next();
+      await repository.entered.future;
+      final second = player.next();
+      repository.release();
+      await Future.wait([first, second]);
+      expect(player.index, 1);
+      expect(player.current!.id, b.id);
+    },
+  );
+
+  test(
+    'start and Previous share the transition lock before persistence awaits',
+    () async {
+      final repository = HeldRepository();
+      final player = PlayerController(FakeEngine(), FakeResolver(), repository);
+      addTearDown(() async {
+        repository.release();
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([a, b], 1);
+      repository.gate = Completer<void>();
+      final replacement = player.start([c], 0);
+      await repository.entered.future;
+      final previous = player.previous();
+      repository.release();
+      await Future.wait([replacement, previous]);
+      expect(player.index, 0);
+      expect(player.queue.single.id, c.id);
+      expect(player.current!.id, c.id);
+    },
+  );
+
+  test(
+    'an expiry event cannot launch a competing retry during a Next transition',
+    () async {
+      const liveA = Track(
+        id: 'a',
+        title: 'A',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+      );
+      const liveB = Track(
+        id: 'b',
+        title: 'B',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+        cid: 2,
+      );
+      final repository = HeldRepository();
+      final resolver = ControlledResolver();
+      final engine = FakeEngine();
+      final player = PlayerController(engine, resolver, repository);
+      addTearDown(() async {
+        repository.release();
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([liveA, liveB], 0);
+      repository.gate = Completer<void>();
+      final moving = player.next();
+      await repository.entered.future;
+      engine.errorController.add('HTTP 403 expired');
+      repository.release();
+      await moving;
+      await Future<void>.delayed(Duration.zero);
+      expect(player.current!.id, liveB.id);
+      expect(resolver.calls, ['a', 'b']);
+    },
+  );
+
+  test(
+    'an error emitted during open prevents play and the next toggle reopens',
+    () async {
+      final engine = OpenErrorEngine();
+      final player = PlayerController(engine, FakeResolver(), MemoryLibrary());
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([a], 0);
+      expect(player.error, contains('audio output device'));
+      expect(engine.active, isFalse);
+      engine.fail = false;
+      await player.toggle();
+      expect(engine.opens, 2);
+      expect(engine.active, isTrue);
+      expect(player.error, isNull);
+    },
+  );
+}

@@ -13,7 +13,7 @@ class SessionController extends ChangeNotifier {
   Timer? _poll;
   DateTime? _deadline;
   int _generation = 0;
-  bool _polling = false;
+  int? _pollingGeneration;
   Future<void> restore() async {
     final generation = _generation;
     try {
@@ -59,7 +59,11 @@ class SessionController extends ChangeNotifier {
 
   Future<void> pollOnce([int? expectedGeneration]) async {
     final generation = expectedGeneration ?? _generation;
-    if (_key == null || generation != _generation || _polling) return;
+    if (_key == null ||
+        generation != _generation ||
+        _pollingGeneration == generation) {
+      return;
+    }
     if (_deadline != null && DateTime.now().isAfter(_deadline!)) {
       state = LoginState.expired;
       qrUrl = null;
@@ -67,7 +71,7 @@ class SessionController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    _polling = true;
+    _pollingGeneration = generation;
     try {
       final next = await gateway.poll(_key!);
       if (generation != _generation) return;
@@ -99,7 +103,7 @@ class SessionController extends ChangeNotifier {
       message = 'Login failed. No session was accepted. Try a new QR.';
       notifyListeners();
     } finally {
-      _polling = false;
+      if (_pollingGeneration == generation) _pollingGeneration = null;
     }
   }
 

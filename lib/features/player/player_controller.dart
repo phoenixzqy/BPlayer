@@ -15,7 +15,12 @@ class PlayerController extends ChangeNotifier {
         notifyListeners();
       }),
       engine.completed.listen((v) {
-        if (v && !_opening) unawaited(next());
+        if (!v || !_loaded || _closed) return;
+        if (_opening) {
+          _completedTrackId = _positionTrackId;
+        } else {
+          unawaited(next());
+        }
       }),
       engine.errors.listen(_engineError),
     ]);
@@ -41,11 +46,17 @@ class PlayerController extends ChangeNotifier {
   bool _closed = false;
   bool _expiryRetryUsed = false;
   bool _retryAfterOpen = false;
+  bool _openFailed = false;
+  // Queue selection can change before an asynchronous open acquires a position.
+  String? _positionTrackId;
+  String? _completedTrackId;
   bool _expiryShaped(String message) =>
       RegExp(r'\b(403|410)\b|expired', caseSensitive: false).hasMatch(message);
 
   void _engineError(String message) {
     if (_closed) return;
+    _loaded = false;
+    _openFailed = true;
     if (current?.kind == SourceKind.bilibili &&
         _expiryShaped(message) &&
         !_expiryRetryUsed) {
@@ -53,11 +64,15 @@ class PlayerController extends ChangeNotifier {
       if (_opening) {
         _retryAfterOpen = true;
       } else {
-        unawaited(_open(retry: true));
+        unawaited(
+          _transition(() async {
+            await persist();
+            await _open(retry: true);
+          }).catchError(_persistenceError),
+        );
       }
       return;
     }
-    _loaded = false;
     error = message.toLowerCase().contains('audio device')
         ? 'No audio output device is available. Connect speakers or enable '
               'audio in your remote desktop session, then try again.'
@@ -66,48 +81,82 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _position(Duration value) {
-    if (_opening) return;
+    if (_opening || _closed || !_loaded || _positionTrackId == null) return;
     if ((value.inMilliseconds - position.value.inMilliseconds).abs() >= 250) {
       position.value = value;
     }
     if (current != null && value.inSeconds ~/ 5 != _lastSavedSecond) {
       _lastSavedSecond = value.inSeconds ~/ 5;
-      unawaited(
-        persist().catchError((Object _) {
-          error = 'Listening progress could not be saved.';
-          notifyListeners();
-        }),
-      );
+      unawaited(persist().catchError(_persistenceError));
     }
   }
 
   Future<void> persist() async {
-    final track = current;
-    if (track != null) await repository.savePosition(track.id, position.value);
+    final owner = _positionTrackId;
+    final saved = position.value;
+    if (owner != null) await repository.savePosition(owner, saved);
   }
 
-  Future<void> restore(List<Album> albums) async {
-    final id = await repository.loadLastTrack();
-    for (final album in albums) {
-      final found = album.tracks.indexWhere((t) => t.id == id);
-      if (found >= 0) {
-        queue = album.tracks;
-        index = found;
-        position.value = await repository.loadPosition(id!);
-        duration.value = current!.duration;
+  void _persistenceError(Object _) {
+    if (_closed) return;
+    error = 'Listening progress could not be saved.';
+    notifyListeners();
+  }
+
+  Future<void> _transition(Future<void> Function() action) async {
+    if (_opening || _closed) return;
+    _opening = true;
+    notifyListeners();
+    try {
+      await action();
+    } finally {
+      _opening = false;
+      _lastSavedSecond = -1;
+      final completed = _completedTrackId;
+      _completedTrackId = null;
+      if (!_closed) {
         notifyListeners();
-        return;
+        if (completed != null && completed == _positionTrackId && _loaded) {
+          unawaited(next());
+        }
       }
     }
   }
 
+  Future<void> restore(List<Album> albums) => _transition(() async {
+    final id = await repository.loadLastTrack();
+    if (_closed) return;
+    for (final album in albums) {
+      final found = album.tracks.indexWhere((t) => t.id == id);
+      if (found >= 0) {
+        final saved = await repository.loadPosition(id!);
+        if (_closed) return;
+        queue = album.tracks;
+        index = found;
+        _positionTrackId = id;
+        position.value = saved;
+        duration.value = current!.duration;
+        return;
+      }
+    }
+  });
+
   bool _loaded = false;
   Future<void> start(List<Track> tracks, int at) async {
-    if (_opening || tracks.isEmpty) return;
-    await persist();
-    queue = List.unmodifiable(tracks);
-    index = at;
-    await _open();
+    if (tracks.isEmpty) return;
+    RangeError.checkValidIndex(at, tracks, 'at');
+    await _transition(() async {
+      await persist();
+      if (_closed) return;
+      queue = List.unmodifiable(tracks);
+      index = at;
+      await _open();
+    });
+  }
+
+  void _checkOpen(int generation) {
+    if (_closed || generation != _generation) throw const _OpenCancelled();
+    if (_openFailed) throw const _EngineOpenFailed();
   }
 
   Future<void> _open({bool retry = false}) async {
@@ -115,31 +164,46 @@ class PlayerController extends ChangeNotifier {
     if (track == null || _closed) return;
     if (!retry) _expiryRetryUsed = false;
     _retryAfterOpen = false;
+    _openFailed = false;
+    _completedTrackId = null;
     final generation = ++_generation;
-    _opening = true;
     _loaded = false;
     error = null;
+    _positionTrackId = null;
+    position.value = Duration.zero;
     duration.value = track.duration;
     notifyListeners();
     try {
       await engine.pause();
-      final source = await resolver.resolve(track);
-      if (generation != _generation) return;
-      await engine.open(source);
-      if (generation != _generation) return;
+      _checkOpen(generation);
       final saved = await repository.loadPosition(track.id);
+      _checkOpen(generation);
       final resume =
           track.duration > Duration.zero &&
               saved >= track.duration - const Duration(seconds: 1)
           ? Duration.zero
           : saved;
-      await engine.seek(resume);
+      _positionTrackId = track.id;
       position.value = resume;
+      final source = await resolver.resolve(track);
+      _checkOpen(generation);
+      await engine.open(source);
+      _checkOpen(generation);
+      await engine.seek(resume);
+      _checkOpen(generation);
       await engine.setRate(rate);
+      _checkOpen(generation);
       await repository.saveLastTrack(track.id);
+      _checkOpen(generation);
       _loaded = true;
       await engine.play();
+      _checkOpen(generation);
+    } on _OpenCancelled {
+      return;
+    } on _EngineOpenFailed {
+      // The stream error already owns the actionable message and retry decision.
     } catch (e) {
+      _loaded = false;
       if (current?.kind == SourceKind.bilibili &&
           _expiryShaped('$e') &&
           !_expiryRetryUsed) {
@@ -149,16 +213,12 @@ class PlayerController extends ChangeNotifier {
       error = e is AppFailure
           ? e.message
           : 'Unable to play this chapter. Check the source or your connection.';
-    } finally {
-      _opening = false;
-      _lastSavedSecond = -1;
-      if (!_closed) notifyListeners();
     }
     if (_retryAfterOpen && !_closed) await _open(retry: true);
   }
 
-  Future<void> toggle() async {
-    if (_opening || current == null) return;
+  Future<void> toggle() => _transition(() async {
+    if (current == null) return;
     if (!_loaded) {
       await _open();
       return;
@@ -169,9 +229,11 @@ class PlayerController extends ChangeNotifier {
     } else {
       await engine.play();
     }
-  }
+  });
 
-  Future<void> seek(Duration value) async {
+  Future<void> seek(Duration value) => _transition(() => _seek(value));
+
+  Future<void> _seek(Duration value) async {
     if (!_loaded) return;
     final bounded = Duration(
       milliseconds: value.inMilliseconds.clamp(
@@ -182,40 +244,42 @@ class PlayerController extends ChangeNotifier {
       ),
     );
     await engine.seek(bounded);
+    if (_closed) return;
     position.value = bounded;
     await persist();
   }
 
   Future<void> skip(int seconds) =>
       seek(position.value + Duration(seconds: seconds));
-  Future<void> next() async {
-    if (_opening) return;
+  Future<void> next() => _transition(() async {
     if (index + 1 < queue.length) {
       await persist();
+      if (_closed) return;
       index++;
       await _open();
     } else {
       await engine.pause();
       await persist();
     }
-  }
+  });
 
-  Future<void> previous() async {
-    if (_opening) return;
+  Future<void> previous() => _transition(() async {
     if (position.value.inSeconds > 3 || index == 0) {
-      await seek(Duration.zero);
+      await _seek(Duration.zero);
     } else {
       await persist();
+      if (_closed) return;
       index--;
       await _open();
     }
-  }
+  });
 
-  Future<void> setRate(double value) async {
+  Future<void> setRate(double value) => _transition(() async {
     await engine.setRate(value);
+    if (_closed) return;
     rate = value;
     notifyListeners();
-  }
+  });
 
   void sleep(Duration? after) {
     _sleep?.cancel();
@@ -232,10 +296,11 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> bookmark() async {
-    if (current != null) {
+    final owner = _positionTrackId;
+    if (!_opening && owner != null && owner == current?.id) {
       await repository.addBookmark(
         Bookmark(
-          current!.id,
+          owner,
           position.value,
           'Bookmark at ${position.value.inSeconds}s',
         ),
@@ -261,4 +326,12 @@ class PlayerController extends ChangeNotifier {
     duration.dispose();
     super.dispose();
   }
+}
+
+class _OpenCancelled implements Exception {
+  const _OpenCancelled();
+}
+
+class _EngineOpenFailed implements Exception {
+  const _EngineOpenFailed();
 }
