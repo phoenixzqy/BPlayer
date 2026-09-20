@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'native_capture.dart';
 
 /// An explicitly selected, isolated native demo for screenshot and smoke runs.
 Future<void> main() async {
@@ -48,10 +49,12 @@ Future<void> main() async {
     _ => AppDestination.library,
   };
   runApp(
-    BPlayerApp(
-      services: services,
-      initialDestination: destination,
-      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    NativeCapture(
+      child: BPlayerApp(
+        services: services,
+        initialDestination: destination,
+        themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      ),
     ),
   );
 }
