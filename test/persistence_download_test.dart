@@ -21,7 +21,7 @@ void main() {
         const Album(
           id: 'album',
           title: '我的章节 · My chapter',
-          tracks: DemoCatalog.tracks,
+          tracks: DemoCatalog.decoderTracks,
         ),
       );
       await repo.savePosition('demo:1', const Duration(seconds: 9));
@@ -58,13 +58,16 @@ void main() {
         Directory('${root.path}/offline'),
       );
       await downloader.restore([]);
-      await downloader.save(DemoCatalog.tracks.first);
+      await downloader.save(DemoCatalog.decoderTracks.first);
       expect(downloader.items['demo:1']!.state, DownloadState.ready);
       final path = await repo.offlinePath('demo:1');
       expect(path, isNotNull);
       expect(await File(path!).length(), greaterThan(100000));
       await Directory('${root.path}/demo').delete(recursive: true);
-      expect((await resolver.resolve(DemoCatalog.tracks.first)).uri, path);
+      expect(
+        (await resolver.resolve(DemoCatalog.decoderTracks.first)).uri,
+        path,
+      );
       await downloader.remove('demo:1');
       expect(await File(path).exists(), isFalse);
       expect(await repo.offlinePath('demo:1'), isNull);
@@ -105,9 +108,9 @@ void main() {
       final downloader = DownloadController(repo, resolver, offline);
       await downloader.restore([]);
       expect(await stale.exists(), isFalse);
-      final active = downloader.save(DemoCatalog.tracks.first);
+      final active = downloader.save(DemoCatalog.decoderTracks.first);
       await expectLater(
-        downloader.save(DemoCatalog.tracks.last),
+        downloader.save(DemoCatalog.decoderTracks.last),
         throwsA(isA<AppFailure>()),
       );
       downloader.cancel();

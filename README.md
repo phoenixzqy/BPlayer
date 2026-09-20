@@ -8,8 +8,9 @@ for release.
 ## Listen without an account
 
 1. Launch the complete Windows application bundle, not an EXE copied alone.
-2. **Library → Open demo album → Play album** plays two original 30-second
-   musical chapters through `media_kit` / libmpv. No network or login is needed.
+2. **Library → Open demo album → Play album** plays three original narrated
+   chapters (about one minute each) through `media_kit` / libmpv. No network or
+   login is needed.
 3. Use **Import audio** for your own WAV, MP3, M4A, FLAC, OGG, AAC, or Opus files.
    Local imports reference the selected files; moving a file makes it unavailable.
 4. Open a chapter menu → **Save offline** to copy authorized local/demo audio
@@ -18,9 +19,10 @@ for release.
    Restoring a session never starts audio automatically.
 
 The demo is opt-in and visibly labeled. Live failures **never** substitute demo
-results. The demo recordings are original synthesized audio, not spoken books;
-their CC0 dedication is in `assets/audio/LICENSE.txt`. Reproduce them with
-`python3 tool/generate_demo.py`.
+results. The demo is an original three-part spoken story, **The quiet station**.
+Its text, generated Windows speech recordings, and attribution are in
+`assets/demo/`. The separate 30-second musical decoder-test assets remain in
+`assets/audio/`; reproduce those with `python3 tool/generate_demo.py`.
 
 ## Development
 

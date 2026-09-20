@@ -34,15 +34,21 @@ void main() {
       expect(services.player.error, isNull);
       expect(services.player.isPlaying, isTrue);
       expect(services.player.position.value.inMilliseconds, greaterThan(500));
-      expect(services.player.duration.value.inSeconds, 30);
+      expect(
+        services.player.duration.value.inMilliseconds,
+        closeTo(DemoCatalog.tracks.first.duration.inMilliseconds, 100),
+      );
       await services.player.seek(const Duration(seconds: 8));
       await services.player.setRate(1.5);
       await tester.pump(const Duration(milliseconds: 500));
       expect(services.player.position.value.inSeconds, greaterThanOrEqualTo(8));
       await services.player.next();
-      expect(services.player.current!.id, 'demo:2');
+      expect(services.player.current!.id, DemoCatalog.tracks[1].id);
       await services.downloads.save(DemoCatalog.tracks[1]);
-      expect(services.downloads.items['demo:2']!.state, DownloadState.ready);
+      expect(
+        services.downloads.items[DemoCatalog.tracks[1].id]!.state,
+        DownloadState.ready,
+      );
       await services.player.seek(const Duration(seconds: 12));
       await services.player.toggle();
       await services.player.persist();
@@ -51,7 +57,7 @@ void main() {
       await Directory('${directory.path}/demo').delete(recursive: true);
       services = await AppServices.create(dataDirectory: directory);
       expect(services.library.albums, isNotEmpty);
-      expect(services.player.current!.id, 'demo:2');
+      expect(services.player.current!.id, DemoCatalog.tracks[1].id);
       expect(
         services.player.position.value.inSeconds,
         greaterThanOrEqualTo(12),

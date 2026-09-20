@@ -24,7 +24,7 @@ Future<void> main() async {
   );
   const album = Album(
     id: 'capture-demo',
-    title: 'Quiet horizons · DEMO',
+    title: 'The quiet station · DEMO',
     tracks: DemoCatalog.tracks,
   );
   await services.repository.saveAlbum(album);

@@ -1,0 +1,14 @@
+The quiet station — original BPlayer demonstration story.
+
+The three .txt chapters are original text written for this project. Their
+matching .wav recordings were synthesized from that text with the installed
+Windows System.Speech.Synthesis engine, using mono 22,050 Hz, 16-bit PCM.
+No third-party story, music, or recording was used.
+
+To the extent possible under law, the project contributors dedicate these
+original texts and generated recordings to the public domain under CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The speech engine and voice software are not distributed with BPlayer. Only
+generated recordings are included. Actual recording durations are 60.855,
+57.830, and 57.885 seconds; catalog metadata reflects the PCM frame counts.

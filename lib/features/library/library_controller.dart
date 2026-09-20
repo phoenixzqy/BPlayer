@@ -64,13 +64,15 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> openDemo() async {
+    final tracks = await demo.importSource('demo');
+    final ids = tracks.map((track) => track.id).toSet();
     final existing = albums
-        .where((a) => a.tracks.any((t) => t.kind == SourceKind.demo))
+        .where((a) => a.tracks.any((t) => ids.contains(t.id)))
         .firstOrNull;
     if (existing != null) {
       select(existing);
     } else {
-      await create('Quiet horizons · DEMO', await demo.importSource('demo'));
+      await create('The quiet station · DEMO', tracks);
     }
   }
 }

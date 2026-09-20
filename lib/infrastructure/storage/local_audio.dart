@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../core/contracts.dart';
 import '../../core/models.dart';
+import '../demo/demo_catalog.dart';
 
 class FileAudioPicker implements LocalAudioPicker {
   @override
@@ -52,13 +53,14 @@ class LocalFirstResolver implements PlaybackResolver {
         }
         return PlaybackSource(track.source);
       case SourceKind.demo:
-        if (!RegExp(r'^chapter-[12]\.wav$').hasMatch(track.source)) {
+        final asset = DemoCatalog.assetFiles[track.source];
+        if (asset == null) {
           throw const AppFailure('Unknown demo chapter.');
         }
         final file = File(p.join(directory.path, track.source));
         if (!await file.exists()) {
           await directory.create(recursive: true);
-          final bytes = await rootBundle.load('assets/audio/${track.source}');
+          final bytes = await rootBundle.load(asset);
           await file.writeAsBytes(
             bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
             flush: true,

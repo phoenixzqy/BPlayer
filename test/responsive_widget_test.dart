@@ -112,12 +112,12 @@ void main() {
           expect(tester.takeException(), isNull);
           await services.library.create(
             '我的有声书 · A very long English audiobook title',
-            DemoCatalog.tracks,
+            DemoCatalog.decoderTracks,
           );
           await tester.pumpAndSettle();
           expect(find.text('Play album'), findsOneWidget);
           expect(tester.takeException(), isNull);
-          await services.player.start(DemoCatalog.tracks, 0);
+          await services.player.start(DemoCatalog.decoderTracks, 0);
           await tester.pumpAndSettle();
           if (size.width < 1040) {
             await tester.tap(find.text('Now playing · 1.0×'));

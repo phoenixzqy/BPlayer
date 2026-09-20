@@ -92,7 +92,7 @@ class LibraryView extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Two short musical chapters. Real audio, no account, no network. Demo is always explicit.',
+                            'Three original narrated chapters. Real audio, no account, no network. Demo is always explicit.',
                           ),
                           const SizedBox(height: 12),
                           FilledButton.tonalIcon(

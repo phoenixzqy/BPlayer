@@ -74,8 +74,10 @@ void main() {
     () async {
       final repo = MemoryLibrary();
       final library = LibraryController(repo, FakePicker(), DemoCatalog());
-      final album = await library.create('Mine', [DemoCatalog.tracks.first]);
-      await library.merge(album, DemoCatalog.tracks);
+      final album = await library.create('Mine', [
+        DemoCatalog.decoderTracks.first,
+      ]);
+      await library.merge(album, DemoCatalog.decoderTracks);
       expect(library.selected!.tracks.length, 2);
       await library.update(
         library.selected!.copyWith(
@@ -86,7 +88,7 @@ void main() {
       await library.load();
       expect(library.albums.single.title, 'Edited');
       expect(library.albums.single.tracks.first.id, 'demo:2');
-      expect(DemoCatalog.tracks.first.id, 'demo:1');
+      expect(DemoCatalog.decoderTracks.first.id, 'demo:1');
       library.dispose();
     },
   );
@@ -97,7 +99,7 @@ void main() {
       final engine = FakeEngine();
       final player = PlayerController(engine, FakeResolver(), repo);
       await repo.savePosition('demo:1', const Duration(seconds: 7));
-      await player.start(DemoCatalog.tracks, 0);
+      await player.start(DemoCatalog.decoderTracks, 0);
       expect(engine.opened!.uri, 'chapter-1.wav');
       expect(engine.sought, const Duration(seconds: 7));
       expect(engine.active, isTrue);
@@ -120,7 +122,7 @@ void main() {
     () async {
       final repo = MemoryLibrary();
       final library = LibraryController(repo, FakePicker(), DemoCatalog());
-      await library.create('Demo', DemoCatalog.tracks);
+      await library.create('Demo', DemoCatalog.decoderTracks);
       await repo.saveLastTrack('demo:2');
       await repo.savePosition('demo:2', const Duration(seconds: 12));
       final engine = FakeEngine();
