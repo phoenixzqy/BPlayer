@@ -23,6 +23,16 @@ URL immediately before streaming unless a permitted local download is present.
 
 ## Architecture
 
+- Keep source modular and feature-oriented: `app/` owns composition,
+  `core/` owns small shared contracts and primitives, `features/` owns cohesive
+  user capabilities, and `infrastructure/` owns provider/platform adapters.
+- Dependencies point inward toward typed domain contracts. UI components do
+  not call HTTP, database, filesystem, or native player APIs directly.
+- Design repeated UI and feature behavior as reusable, focused components.
+  Keep state ownership explicit; avoid monolithic screens/controllers, circular
+  imports, speculative frameworks, and duplicate business logic.
+- Test modules through injected contracts. Demo providers must be visibly
+  labeled and explicitly selected, never silent fallbacks for live API errors.
 - Keep provider-specific behavior behind typed interfaces. Domain, playback,
   persistence, and UI code must not depend directly on Bilibili response JSON.
 - Model imported albums as user-owned snapshots that can be renamed, reordered,
