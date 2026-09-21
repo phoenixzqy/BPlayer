@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
@@ -190,7 +191,7 @@ class AlbumView extends StatelessWidget {
   final Album album;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: player,
+    listenable: Listenable.merge([player, downloads]),
     builder: (context, _) => Column(
       children: [
         if (library.syncingSource)
@@ -313,6 +314,13 @@ class AlbumView extends StatelessWidget {
                     : () => perform(context, () => player.startAlbum(album)),
                 icon: const Icon(Icons.play_arrow),
                 label: Text(context.l10n.playAlbum),
+              ),
+              OutlinedButton.icon(
+                onPressed: downloads.canSaveAlbum(album)
+                    ? () => perform(context, () => downloads.saveAlbum(album))
+                    : null,
+                icon: const Icon(Icons.download_outlined),
+                label: Text(context.l10n.downloadAlbum),
               ),
               Text(context.l10n.reorderChapterCount(album.tracks.length)),
             ],

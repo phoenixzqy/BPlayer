@@ -1,0 +1,260 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:bplayer/core/downloads.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/features/downloads/download_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fakes.dart';
+
+const _tracks = [
+  Track(
+    id: 'bili:1',
+    title: 'One',
+    kind: SourceKind.bilibili,
+    source: 'BV1xx411c7mD',
+    cid: 1,
+  ),
+  Track(
+    id: 'bili:2',
+    title: 'Two',
+    kind: SourceKind.bilibili,
+    source: 'BV1xx411c7mD',
+    cid: 2,
+  ),
+  Track(
+    id: 'bili:3',
+    title: 'Three',
+    kind: SourceKind.bilibili,
+    source: 'BV1xx411c7mD',
+    cid: 3,
+  ),
+];
+
+class _AuthorizedResolver implements AuthorizedAudioDownloadResolver {
+  final List<String> resolved = [];
+  final Set<String> denied = {};
+
+  @override
+  bool supportsAudioDownload(Track track) => true;
+
+  @override
+  Future<PlaybackSource> resolveAudioDownload(
+    Track track, {
+    DownloadCancellation? cancellation,
+  }) async {
+    resolved.add(track.id);
+    if (denied.contains(track.id)) {
+      throw const AppFailure.localized(MessageKey.bilibiliDownloadNotPermitted);
+    }
+    return PlaybackSource(
+      'https://media.example/${track.id}',
+      downloadGrant: RemoteDownloadGrant(
+        extension: '.m4a',
+        permission: 'test permission',
+        representation: track.id,
+        bytes: 1,
+      ),
+    );
+  }
+}
+
+class _SerialStore implements RemoteDownloadStore {
+  final List<String> started = [];
+  final List<Completer<bool>> gates = [];
+  int active = 0;
+  int maxActive = 0;
+
+  @override
+  Future<RecoveredDownload> download(
+    Track track,
+    PlaybackSource source,
+    DownloadCancellation cancellation,
+    void Function(int bytes, int total) onProgress, {
+    Future<PlaybackSource> Function()? refreshSource,
+  }) async {
+    final gate = Completer<bool>();
+    gates.add(gate);
+    started.add(track.id);
+    active++;
+    maxActive = active > maxActive ? active : maxActive;
+    cancellation.attach(() {
+      if (!gate.isCompleted) gate.complete(false);
+    });
+    final completed = await gate.future;
+    cancellation.detach();
+    active--;
+    return RecoveredDownload(
+      track,
+      completed ? 1 : 0,
+      1,
+      completedPath: completed ? '/managed/${track.id}.m4a' : null,
+    );
+  }
+
+  void completeNext() =>
+      gates.firstWhere((gate) => !gate.isCompleted).complete(true);
+
+  @override
+  Future<List<RecoveredDownload>> recover() async => [];
+
+  @override
+  Future<void> acknowledge(String trackId) async {}
+
+  @override
+  Future<void> remove(String trackId) async {}
+}
+
+Future<void> _waitFor(bool Function() condition) async {
+  for (var attempt = 0; attempt < 100 && !condition(); attempt++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+  expect(condition(), isTrue);
+}
+
+void main() {
+  late Directory directory;
+
+  setUp(() {
+    directory = Directory(
+      '.scratch/download-queue-${DateTime.now().microsecondsSinceEpoch}',
+    );
+  });
+
+  test(
+    'album downloads resolve permission and transfer serially in order',
+    () async {
+      final resolver = _AuthorizedResolver();
+      final store = _SerialStore();
+      final controller = DownloadController(
+        MemoryLibrary(),
+        FakeResolver(),
+        directory,
+        remoteStore: store,
+        downloadResolver: resolver,
+      );
+      addTearDown(controller.dispose);
+
+      final saving = controller.saveAlbum(
+        const Album(id: 'album', title: 'Album', tracks: _tracks),
+      );
+      await _waitFor(() => store.started.length == 1);
+      expect(store.started, ['bili:1']);
+      expect(controller.items['bili:1']!.state, DownloadState.copying);
+      expect(controller.items['bili:2']!.state, DownloadState.queued);
+      expect(controller.items['bili:3']!.state, DownloadState.queued);
+
+      store.completeNext();
+      await _waitFor(() => store.started.length == 2);
+      store.completeNext();
+      await _waitFor(() => store.started.length == 3);
+      store.completeNext();
+      await saving;
+
+      expect(store.started, ['bili:1', 'bili:2', 'bili:3']);
+      expect(resolver.resolved, ['bili:1', 'bili:2', 'bili:3']);
+      expect(store.maxActive, 1);
+      expect(
+        controller.items.values.map((item) => item.state),
+        everyElement(DownloadState.ready),
+      );
+    },
+  );
+
+  test(
+    'a denied chapter fails closed without stopping later queued work',
+    () async {
+      final resolver = _AuthorizedResolver()..denied.add('bili:2');
+      final store = _SerialStore();
+      final controller = DownloadController(
+        MemoryLibrary(),
+        FakeResolver(),
+        directory,
+        remoteStore: store,
+        downloadResolver: resolver,
+      );
+      addTearDown(controller.dispose);
+
+      final saving = controller.saveAlbum(
+        const Album(id: 'album', title: 'Album', tracks: _tracks),
+      );
+      await _waitFor(() => store.started.length == 1);
+      store.completeNext();
+      await _waitFor(() => store.started.length == 2);
+      expect(store.started, ['bili:1', 'bili:3']);
+      store.completeNext();
+      await saving;
+
+      expect(resolver.resolved, ['bili:1', 'bili:2', 'bili:3']);
+      expect(controller.items['bili:2']!.state, DownloadState.failed);
+      expect(
+        controller.items['bili:2']!.errorMessage!.key,
+        MessageKey.bilibiliDownloadNotPermitted,
+      );
+      expect(controller.items['bili:3']!.state, DownloadState.ready);
+    },
+  );
+
+  test(
+    'cancelling an album stops the active transfer and pending queue',
+    () async {
+      final store = _SerialStore();
+      final controller = DownloadController(
+        MemoryLibrary(),
+        FakeResolver(),
+        directory,
+        remoteStore: store,
+        downloadResolver: _AuthorizedResolver(),
+      );
+      addTearDown(controller.dispose);
+
+      final saving = controller.saveAlbum(
+        const Album(id: 'album', title: 'Album', tracks: _tracks),
+      );
+      await _waitFor(() => store.started.length == 1);
+      controller.cancel();
+      await saving;
+
+      expect(store.started, ['bili:1']);
+      expect(
+        controller.items.values.map((item) => item.state),
+        everyElement(DownloadState.cancelled),
+      );
+      expect(controller.busy, isFalse);
+    },
+  );
+
+  test(
+    'album enqueue is atomic when the offline item limit is exceeded',
+    () async {
+      final store = _SerialStore();
+      final controller = DownloadController(
+        MemoryLibrary(),
+        FakeResolver(),
+        directory,
+        remoteStore: store,
+        downloadResolver: _AuthorizedResolver(),
+      );
+      addTearDown(controller.dispose);
+      for (var index = 0; index < 199; index++) {
+        final track = Track(
+          id: 'existing:$index',
+          title: 'Existing',
+          kind: SourceKind.demo,
+          source: 'fixture.wav',
+        );
+        controller.items[track.id] = DownloadItem(track, DownloadState.failed);
+      }
+
+      await expectLater(
+        controller.saveAlbum(
+          const Album(id: 'album', title: 'Album', tracks: _tracks),
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(controller.items, hasLength(199));
+      expect(store.started, isEmpty);
+    },
+  );
+}

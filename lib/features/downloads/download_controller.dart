@@ -1,15 +1,19 @@
 import 'dart:io';
 import 'dart:async';
+
 import 'package:crypto/crypto.dart';
+
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+
 import '../../core/contracts.dart';
 import '../../core/cache.dart';
 import '../../core/downloads.dart';
 import '../../core/models.dart';
 
-enum DownloadState { copying, ready, cancelled, failed, paused }
+enum DownloadState { queued, copying, ready, cancelled, failed, paused }
 
 class DownloadItem {
   const DownloadItem(
@@ -29,6 +33,12 @@ class DownloadItem {
   String? get error => errorMessage?.message;
   final bool orphan;
   final bool resumable;
+}
+
+class _QueuedDownload {
+  _QueuedDownload(this.track);
+  final Track track;
+  final done = Completer<void>();
 }
 
 class DownloadController extends ChangeNotifier {
@@ -74,14 +84,25 @@ class DownloadController extends ChangeNotifier {
       : resolver.resolve(track);
   static const quota = 1024 * 1024 * 1024;
   final Map<String, DownloadItem> items = {};
+  final List<_QueuedDownload> _queue = [];
+  final Map<String, _QueuedDownload> _jobs = {};
   bool _busy = false;
+  bool _draining = false;
   bool _maintaining = false;
   bool _cancelled = false;
   bool _closing = false;
   Completer<void>? _activeDone;
+  Completer<void>? _drainDone;
   DownloadCancellation? _remoteCancellation;
-  bool get busy => _busy || _maintaining;
+  bool get busy => _busy || _queue.isNotEmpty || _maintaining;
   bool get transferring => _busy;
+  int get queuedCount => _queue.length;
+  bool canSaveAlbum(Album album) => album.tracks.any(
+    (track) =>
+        canSaveAudio(track) &&
+        items[track.id]?.state != DownloadState.ready &&
+        !_jobs.containsKey(track.id),
+  );
   Future<void> restore(List<Album> albums) async {
     await directory.create(recursive: true);
     final recovered = await remoteStore?.recover() ?? <RecoveredDownload>[];
@@ -134,19 +155,113 @@ class DownloadController extends ChangeNotifier {
   }
 
   Future<void> save(Track track) async {
-    if (!items.containsKey(track.id) && items.length >= 200) {
-      throw const AppFailure.localized(MessageKey.offlineListLimit);
+    final jobs = _enqueue([track]);
+    if (jobs.isEmpty) return;
+    _startDrain();
+    await jobs.single.done.future;
+  }
+
+  Future<void> saveAlbum(Album album) async {
+    final tracks = album.tracks
+        .where(canSaveAudio)
+        .where((track) => items[track.id]?.state != DownloadState.ready)
+        .toList();
+    if (tracks.isEmpty) {
+      if (album.tracks.any(canSaveAudio)) return;
+      throw const AppFailure.localized(MessageKey.offlineUnsupported);
     }
-    if (!canSaveAudio(track)) {
-      throw AppFailure.localized(
-        track.kind == SourceKind.local
-            ? MessageKey.unsupportedContainer
-            : MessageKey.offlineUnsupported,
-      );
-    }
-    if (busy || _closing) {
+    final jobs = _enqueue(tracks);
+    if (jobs.isEmpty) return;
+    _startDrain();
+    await Future.wait(jobs.map((job) => job.done.future));
+  }
+
+  List<_QueuedDownload> _enqueue(List<Track> tracks) {
+    if (_closing) {
       throw const AppFailure.localized(MessageKey.downloadBusy);
     }
+    for (final track in tracks) {
+      if (!canSaveAudio(track)) {
+        throw AppFailure.localized(
+          track.kind == SourceKind.local
+              ? MessageKey.unsupportedContainer
+              : MessageKey.offlineUnsupported,
+        );
+      }
+    }
+    final unique = <String, Track>{for (final track in tracks) track.id: track};
+    final additions = unique.values
+        .where((track) => !_jobs.containsKey(track.id))
+        .where((track) => items[track.id]?.state != DownloadState.ready)
+        .toList();
+    final newItems = additions
+        .where((track) => !items.containsKey(track.id))
+        .length;
+    if (items.length + newItems > 200) {
+      throw const AppFailure.localized(MessageKey.offlineListLimit);
+    }
+    final jobs = <_QueuedDownload>[];
+    for (final track in unique.values) {
+      final existing = _jobs[track.id];
+      if (existing != null) {
+        jobs.add(existing);
+        continue;
+      }
+      if (items[track.id]?.state == DownloadState.ready) continue;
+      final job = _QueuedDownload(track);
+      _jobs[track.id] = job;
+      _queue.add(job);
+      items[track.id] = DownloadItem(track, DownloadState.queued);
+      jobs.add(job);
+    }
+    if (jobs.isNotEmpty) notifyListeners();
+    return jobs;
+  }
+
+  void _startDrain() {
+    if (_draining || _closing) return;
+    _draining = true;
+    _drainDone = Completer<void>();
+    unawaited(_drain());
+  }
+
+  Future<void> _drain() async {
+    try {
+      while (_queue.isNotEmpty && !_closing) {
+        final job = _queue.removeAt(0);
+        Object? unexpected;
+        StackTrace? unexpectedStack;
+        try {
+          await _saveNow(job.track);
+        } catch (error, stackTrace) {
+          unexpected = error;
+          unexpectedStack = stackTrace;
+          items[job.track.id] = DownloadItem(
+            job.track,
+            DownloadState.failed,
+            errorMessage: const AppMessage(MessageKey.saveAudioFailed),
+          );
+          notifyListeners();
+        } finally {
+          _jobs.remove(job.track.id);
+          if (!job.done.isCompleted) {
+            if (unexpected == null) {
+              job.done.complete();
+            } else {
+              job.done.completeError(unexpected, unexpectedStack);
+            }
+          }
+        }
+      }
+    } finally {
+      _draining = false;
+      _drainDone?.complete();
+      _drainDone = null;
+      if (!_closing) notifyListeners();
+    }
+  }
+
+  Future<void> _saveNow(Track track) async {
     _busy = true;
     _activeDone = Completer<void>();
     _cancelled = false;
@@ -297,14 +412,21 @@ class DownloadController extends ChangeNotifier {
   }
 
   void cancel() {
+    for (final job in _queue) {
+      items[job.track.id] = DownloadItem(job.track, DownloadState.cancelled);
+      _jobs.remove(job.track.id);
+      if (!job.done.isCompleted) job.done.complete();
+    }
+    _queue.clear();
     _cancelled = true;
     _remoteCancellation?.cancel();
+    if (!_closing) notifyListeners();
   }
 
   Future<void> shutdown() async {
     _closing = true;
     cancel();
-    await _activeDone?.future;
+    await (_drainDone?.future ?? _activeDone?.future);
   }
 
   Future<void> remove(String trackId) async {

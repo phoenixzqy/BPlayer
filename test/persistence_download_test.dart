@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
@@ -8,6 +9,7 @@ import 'package:bplayer/infrastructure/storage/local_audio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import 'support/fakes.dart';
 
 void main() {
@@ -94,7 +96,7 @@ void main() {
     downloader.dispose();
   });
   test(
-    'offline copy cancels, rejects overlap and cleans partial files on restart',
+    'offline copy queues overlap, cancels all and cleans partial files on restart',
     () async {
       final root = Directory('.scratch/test-cancellation');
       final repo = MemoryLibrary();
@@ -111,13 +113,12 @@ void main() {
       await downloader.restore([]);
       expect(await stale.exists(), isFalse);
       final active = downloader.save(DemoCatalog.decoderTracks.first);
-      await expectLater(
-        downloader.save(DemoCatalog.decoderTracks.last),
-        throwsA(isA<AppFailure>()),
-      );
+      final queued = downloader.save(DemoCatalog.decoderTracks.last);
+      expect(downloader.items['demo:2']!.state, DownloadState.queued);
       downloader.cancel();
-      await active;
+      await Future.wait([active, queued]);
       expect(downloader.items['demo:1']!.state, DownloadState.cancelled);
+      expect(downloader.items['demo:2']!.state, DownloadState.cancelled);
       expect(await repo.offlinePath('demo:1'), isNull);
       expect(await offline.list().toList(), isEmpty);
       await downloader.shutdown();
