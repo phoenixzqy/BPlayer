@@ -61,6 +61,10 @@ depends on it.
   documentation and an authorized Windows live probe were checked on 2026-09-20.
   Retain only the current page, label local filtering scope, cancel stale work,
   and clear following/creator data when authentication scope changes.
+- Explicit local creator favorites are separate from those ephemeral following
+  pages. Persist only deliberately starred creator identities/display metadata,
+  cap the list at 200, and disclose that these device-local bookmarks survive
+  logout/account changes. Starring never calls follow/unfollow APIs.
 
 ## Provider boundaries
 
@@ -98,6 +102,12 @@ Import rules:
 - A multipart video expands into ordered chapter tracks.
 - A season, series, or favorites folder becomes an editable local snapshot.
 - Refresh is explicit and must preserve user edits or present a merge decision.
+- Source-sync albums retain canonical provenance and a complete upstream
+  baseline. Reject incomplete/ambiguous snapshots and stale previews; commit
+  baseline plus merged album atomically. Preserve local exclusions and edits,
+  and require explicit choices for upstream removals or order replacement.
+  Legacy albums without provenance must not guess their source. Applying sync
+  retains active playback's existing queue until deliberate album replay.
 - Removed, private, region-blocked, or entitlement-restricted items remain
   visible with an actionable unavailable state.
 

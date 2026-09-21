@@ -231,6 +231,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                                             : name,
                                         controller.selectedTracks,
                                         controller.previewCover,
+                                        controller.previewProvenance,
                                       );
                                       widget.onImported();
                                     });

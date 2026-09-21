@@ -10,6 +10,15 @@ extension LocalizedContext on BuildContext {
       error is AppFailure ? message(error.presentation) : l10n.operationFailed;
 
   String message(AppMessage value) => switch (value.key) {
+    MessageKey.sourceSyncHistoryLimit => l10n.sourceSyncHistoryLimit,
+    MessageKey.mobileAudioFocusDenied => l10n.mobileAudioFocusDenied,
+    MessageKey.mobileAudioFailed => l10n.mobileAudioFailed,
+    MessageKey.sourceSyncUnavailable => l10n.sourceSyncUnavailable,
+    MessageKey.sourceSyncIncomplete => l10n.sourceSyncIncomplete,
+    MessageKey.sourceSyncConflict => l10n.sourceSyncConflict,
+    MessageKey.favoriteLimit => l10n.favoriteLimit,
+    MessageKey.cacheAudioInUse => l10n.cacheAudioInUse,
+    MessageKey.cacheUnsafePath => l10n.cacheUnsafePath,
     MessageKey.followingAccountChanged => l10n.followingAccountChanged,
     MessageKey.albumMissing => l10n.albumMissing,
     MessageKey.albumEmpty => l10n.albumEmpty,

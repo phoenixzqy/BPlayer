@@ -7,9 +7,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import '../../core/artwork.dart';
+import '../../core/cache.dart';
 
 /// Separate from the session client: images never receive account headers.
-class BilibiliArtwork implements ArtworkProvider {
+class BilibiliArtwork implements ArtworkProvider, ArtworkCache {
   BilibiliArtwork({HttpClientAdapter? adapter})
     : _http = Dio(
         BaseOptions(
@@ -29,6 +30,13 @@ class BilibiliArtwork implements ArtworkProvider {
   int _active = 0;
   bool _disposed = false;
   static const maxBytes = 2 * 1024 * 1024;
+
+  @override
+  int get cachedBytes => cache.currentSizeBytes;
+  @override
+  int get cachedEntries => cache.currentSize;
+  @override
+  void clearCachedArtwork() => cache.clear();
 
   @override
   ImageProvider image(CoverUri cover, {required int pixels}) =>

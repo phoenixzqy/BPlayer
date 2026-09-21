@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../core/preferences.dart';
 import '../../shared/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../settings/settings_controller.dart';
@@ -51,6 +52,75 @@ class SessionView extends StatelessWidget {
                         perform(context, () => settings!.setLanguage(value));
                       }
                     },
+            ),
+          ),
+          const Divider(height: 36),
+          ListenableBuilder(
+            listenable: settings!,
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  context.l10n.themeHeading,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<AppPalette>(
+                  key: ValueKey(settings!.palette),
+                  initialValue: settings!.palette,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.themePalette,
+                  ),
+                  items: [
+                    for (final palette in AppPalette.values)
+                      DropdownMenuItem(
+                        value: palette,
+                        child: Text(
+                          palette == AppPalette.spotify
+                              ? context.l10n.themeSpotify
+                              : context.l10n.themeBilibili,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: settings!.saving
+                      ? null
+                      : (value) => perform(
+                          context,
+                          () => settings!.setAppearance(palette: value),
+                        ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<AppBrightness>(
+                  key: ValueKey(settings!.brightness),
+                  initialValue: settings!.brightness,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.themeBrightness,
+                  ),
+                  items: [
+                    for (final brightness in AppBrightness.values)
+                      DropdownMenuItem(
+                        value: brightness,
+                        child: Text(switch (brightness) {
+                          AppBrightness.system => context.l10n.themeSystem,
+                          AppBrightness.light => context.l10n.themeLight,
+                          AppBrightness.dark => context.l10n.themeDark,
+                        }),
+                      ),
+                  ],
+                  onChanged: settings!.saving
+                      ? null
+                      : (value) => perform(
+                          context,
+                          () => settings!.setAppearance(brightness: value),
+                        ),
+                ),
+                const SizedBox(height: 12),
+                Text(context.l10n.themeNotice),
+              ],
             ),
           ),
           const Divider(height: 36),

@@ -6,6 +6,48 @@ import 'playback_mode_button.dart';
 import 'seek_control.dart';
 import 'player_queue.dart';
 
+class CoverPlaybackButton extends StatelessWidget {
+  const CoverPlaybackButton({
+    super.key,
+    required this.player,
+    required this.size,
+  });
+  final PlayerController player;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = player.loading ? null : () => perform(context, player.toggle);
+    final label = player.isPlaying
+        ? context.l10n.coverPlaybackPause
+        : context.l10n.coverPlaybackPlay;
+    return Semantics(
+      button: true,
+      enabled: !player.loading,
+      label: label,
+      hint: context.l10n.coverPlaybackHint,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Tooltip(
+          message: label,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: const ValueKey('cover-playback'),
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: AlbumArtwork(size: size, cover: player.current?.cover),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key, required this.player, required this.onExpand});
   final PlayerController player;
@@ -20,7 +62,9 @@ class MiniPlayer extends StatelessWidget {
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
         child: ListTile(
           isThreeLine: player.errorMessage != null,
-          leading: AlbumArtwork(size: 42, cover: track.cover),
+          leading: MediaQuery.sizeOf(context).width < 600
+              ? CoverPlaybackButton(player: player, size: 42)
+              : AlbumArtwork(size: 42, cover: track.cover),
           title: Text(
             context.trackTitle(track),
             maxLines: 1,
@@ -81,16 +125,24 @@ class PlayerView extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           if (showArtwork) ...[
-            Center(child: AlbumArtwork(size: 160, cover: track.cover)),
+            Center(
+              child: MediaQuery.sizeOf(context).width < 600
+                  ? CoverPlaybackButton(player: player, size: 160)
+                  : AlbumArtwork(size: 160, cover: track.cover),
+            ),
             const SizedBox(height: 24),
           ],
           Text(
             context.trackTitle(track),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
           Text(
             '${context.sourceLabel(track.kind)} · ${context.trackAuthor(track)}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 20),

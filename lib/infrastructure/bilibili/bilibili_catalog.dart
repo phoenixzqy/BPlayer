@@ -2,9 +2,12 @@ import '../../core/contracts.dart';
 import '../../core/artwork.dart';
 import '../../core/catalog.dart';
 import '../../core/models.dart';
+import '../../core/catalog_request.dart';
+import 'package:dio/dio.dart' show CancelToken;
 import 'bilibili_api.dart';
 import 'bilibili_creator_catalog.dart';
 import 'wbi_signer.dart';
+import 'catalog_request.dart';
 
 class BilibiliCatalog
     implements
@@ -12,7 +15,7 @@ class BilibiliCatalog
         PlaybackResolver,
         CollectionCatalog,
         RelatedCollectionCatalog,
-        SourcePreviewCatalog {
+        CancellableSourcePreviewCatalog {
   BilibiliCatalog(this.api, this.signer);
   final BilibiliApi api;
   final WbiSigner signer;
@@ -106,16 +109,39 @@ class BilibiliCatalog
     );
   }
 
-  Future<List<Track>> video(String bvid, {int? page}) async {
-    final data = await api.get('/x/web-interface/view', query: {'bvid': bvid});
+  Future<List<Track>> video(String bvid, {int? page}) async =>
+      (await _videoPreview(bvid, page: page)).tracks;
+
+  Future<SourcePreview> _videoPreview(
+    String bvid, {
+    int? page,
+    CancelToken? cancelToken,
+  }) async {
+    final data = await api.get(
+      '/x/web-interface/view',
+      query: {'bvid': bvid},
+      cancelToken: cancelToken,
+    );
     final pages = data['pages'] as List?;
     if (pages == null || pages.isEmpty) {
       throw const AppFailure.localized(MessageKey.noChapters);
     }
+    if (pages.any(
+      (p) =>
+          p is! Map ||
+          p['cid'] is! int ||
+          (p['cid'] as int) <= 0 ||
+          p['page'] is! int ||
+          (p['page'] as int) <= 0,
+    )) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    if (page == null && pages.length > 500) {
+      throw const AppFailure.localized(MessageKey.importLimit);
+    }
     final result = pages
         .whereType<Map>()
         .where((p) => page == null || p['page'] == page)
-        .take(500)
         .map(
           (p) => Track(
             id: 'bilibili:$bvid:${p['cid']}',
@@ -135,7 +161,20 @@ class BilibiliCatalog
     if (result.isEmpty) {
       throw const AppFailure.localized(MessageKey.pageMissing);
     }
-    return result;
+    if (result.map((t) => t.id).toSet().length != result.length) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    return SourcePreview(
+      result,
+      title: data['title'] is String ? plain(data['title'] as String) : null,
+      cover: CoverUri.parse(data['pic']),
+      source: AlbumSourceIdentity(
+        kind: AlbumSourceKind.video,
+        id: bvid,
+        page: page,
+      ),
+      isComplete: true,
+    );
   }
 
   @override
@@ -143,9 +182,15 @@ class BilibiliCatalog
       (await previewSource(input)).tracks;
 
   @override
-  Future<SourcePreview> previewSource(String input) async {
+  Future<SourcePreview> previewSource(
+    String input, {
+    CatalogRequest? request,
+  }) async {
+    final cancelToken = catalogCancelToken(request);
     input = input.trim();
-    if (_bv.hasMatch(input)) return SourcePreview(await video(input));
+    if (_bv.hasMatch(input)) {
+      return _videoPreview(input, cancelToken: cancelToken);
+    }
     final uri = Uri.tryParse(input);
     if (uri == null ||
         uri.scheme != 'https' ||
@@ -163,17 +208,17 @@ class BilibiliCatalog
     if (segments.length >= 2 &&
         segments.first == 'video' &&
         _bv.hasMatch(segments[1])) {
-      return SourcePreview(
-        await video(
-          segments[1],
-          page: int.tryParse(uri.queryParameters['p'] ?? ''),
-        ),
-      );
+      final rawPage = uri.queryParameters['p'];
+      final page = rawPage == null ? null : int.tryParse(rawPage);
+      if (rawPage != null && (page == null || page < 1)) {
+        throw const AppFailure.localized(MessageKey.invalidSource);
+      }
+      return _videoPreview(segments[1], page: page, cancelToken: cancelToken);
     }
     final favorite =
         uri.queryParameters['fid'] ?? uri.queryParameters['media_id'];
     if (favorite != null && RegExp(r'^\d+$').hasMatch(favorite)) {
-      return _collection('favorites', favorite, null);
+      return _collection('favorites', favorite, null, cancelToken: cancelToken);
     }
     final season = uri.queryParameters['season_id'];
     final series = uri.queryParameters['series_id'];
@@ -185,25 +230,30 @@ class BilibiliCatalog
         segments.length >= 3 &&
         segments[1] == 'lists' &&
         (type == 'season' || type == 'series')) {
-      return _collection(type!, segments[2], mid);
+      return _collection(type!, segments[2], mid, cancelToken: cancelToken);
     }
     final sid = uri.queryParameters['sid'];
     if (mid != null && sid != null && segments.contains('seriesdetail')) {
-      return _collection('series', sid, mid);
+      return _collection('series', sid, mid, cancelToken: cancelToken);
     }
     if (mid != null && sid != null && segments.contains('collectiondetail')) {
-      return _collection('season', sid, mid);
+      return _collection('season', sid, mid, cancelToken: cancelToken);
     }
     if (season != null && mid != null) {
-      return _collection('season', season, mid);
+      return _collection('season', season, mid, cancelToken: cancelToken);
     }
     if (series != null && mid != null) {
-      return _collection('series', series, mid);
+      return _collection('series', series, mid, cancelToken: cancelToken);
     }
     throw const AppFailure.localized(MessageKey.unsupportedSource);
   }
 
-  Future<SourcePreview> _collection(String kind, String id, String? mid) async {
+  Future<SourcePreview> _collection(
+    String kind,
+    String id,
+    String? mid, {
+    CancelToken? cancelToken,
+  }) async {
     if (!RegExp(r'^\d+$').hasMatch(id) ||
         (mid != null && !RegExp(r'^\d+$').hasMatch(mid))) {
       throw const AppFailure.localized(MessageKey.invalidCollection);
@@ -211,8 +261,14 @@ class BilibiliCatalog
     final videos = <Track>[];
     CoverUri? cover;
     String? title;
+    var confirmedEmpty = false;
+    int? expectedTotal;
     if (kind == 'series') {
-      final data = await api.get('/x/series/series', query: {'series_id': id});
+      final data = await api.get(
+        '/x/series/series',
+        query: {'series_id': id},
+        cancelToken: cancelToken,
+      );
       final meta = data['meta'];
       if (meta is! Map) {
         throw const AppFailure.localized(MessageKey.unexpectedResponse);
@@ -243,29 +299,61 @@ class BilibiliCatalog
           'sort': 'asc',
         },
       };
-      final data = await api.get(path, query: query);
+      final data = await api.get(path, query: query, cancelToken: cancelToken);
       final meta = data[kind == 'favorites' ? 'info' : 'meta'];
       if (page == 1 && meta is Map) {
-        cover = CoverUri.parse(meta['cover']);
+        cover = CoverUri.parse(meta['cover']) ?? cover;
         final name = meta['name'] ?? meta['title'];
         if (name is String) title = plain(name);
       }
-      final items =
-          (data[kind == 'favorites' ? 'medias' : 'archives'] as List? ?? [])
-              .whereType<Map>()
-              .toList();
+      final rawItems = data[kind == 'favorites' ? 'medias' : 'archives'];
+      if (rawItems is! List || rawItems.any((item) => item is! Map)) {
+        throw const AppFailure.localized(MessageKey.unexpectedResponse);
+      }
+      final items = rawItems.cast<Map>();
+      if (items.length > 20) {
+        throw const AppFailure.localized(MessageKey.unexpectedResponse);
+      }
       videos.addAll(items.map(_summary));
-      final total = (data['page'] as Map?)?['total'];
+      final total =
+          (data['page'] as Map?)?['total'] ??
+          (kind == 'favorites' && meta is Map ? meta['media_count'] : null);
+      if (total != null) {
+        if (total is! int ||
+            total < 0 ||
+            (expectedTotal != null && expectedTotal != total)) {
+          throw const AppFailure.localized(MessageKey.sourceSyncIncomplete);
+        }
+        expectedTotal = total;
+      }
+      confirmedEmpty = page == 1 && total == 0 && items.isEmpty;
+      if (total is num && total > 100) {
+        throw const AppFailure.localized(MessageKey.collectionLimit);
+      }
+      if (data['has_more'] == true && total is num && videos.length >= total) {
+        throw const AppFailure.localized(MessageKey.sourceSyncIncomplete);
+      }
+      if (items.length < 20 &&
+          (data['has_more'] == true ||
+              (total is num && videos.length < total))) {
+        throw const AppFailure.localized(MessageKey.sourceSyncIncomplete);
+      }
+      if (data['has_more'] == false && total is num && videos.length < total) {
+        throw const AppFailure.localized(MessageKey.sourceSyncIncomplete);
+      }
       if (items.length < 20 ||
           data['has_more'] == false ||
-          (total is num && page * 20 >= total)) {
+          (total is num && videos.length >= total)) {
         break;
       }
       if (page == 5) {
         throw const AppFailure.localized(MessageKey.collectionLimit);
       }
     }
-    if (videos.isEmpty) {
+    if (expectedTotal != null && videos.length != expectedTotal) {
+      throw const AppFailure.localized(MessageKey.sourceSyncIncomplete);
+    }
+    if (videos.isEmpty && !confirmedEmpty) {
       throw const AppFailure.localized(MessageKey.collectionUnavailable);
     }
     // Bounded, sequential metadata reads avoid bursts against an unstable public API.
@@ -273,12 +361,27 @@ class BilibiliCatalog
     final seen = <String>{};
     for (final item in videos) {
       if (!seen.add(item.source)) continue;
-      tracks.addAll(await video(item.source));
+      tracks.addAll(
+        (await _videoPreview(item.source, cancelToken: cancelToken)).tracks,
+      );
       if (tracks.length > 500) {
         throw const AppFailure.localized(MessageKey.importLimit);
       }
     }
-    return SourcePreview(tracks, title: title, cover: cover);
+    if (seen.length != videos.length) {
+      throw const AppFailure.localized(MessageKey.sourceSyncIncomplete);
+    }
+    return SourcePreview(
+      tracks,
+      title: title,
+      cover: cover,
+      source: AlbumSourceIdentity(
+        kind: AlbumSourceKind.values.byName(kind),
+        id: id,
+        creatorId: mid,
+      ),
+      isComplete: true,
+    );
   }
 
   @override

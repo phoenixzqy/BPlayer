@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../core/contracts.dart';
+import '../../core/cache.dart';
 import '../../core/downloads.dart';
 import '../../core/models.dart';
 
@@ -36,19 +37,23 @@ class DownloadController extends ChangeNotifier {
     this.resolver,
     this.directory, {
     this.remoteStore,
+    this.isInUse,
   });
   final LibraryRepository repository;
   final PlaybackResolver resolver;
   final Directory directory;
   final RemoteDownloadStore? remoteStore;
+  final bool Function(String trackId)? isInUse;
   static const quota = 1024 * 1024 * 1024;
   final Map<String, DownloadItem> items = {};
   bool _busy = false;
+  bool _maintaining = false;
   bool _cancelled = false;
   bool _closing = false;
   Completer<void>? _activeDone;
   DownloadCancellation? _remoteCancellation;
-  bool get busy => _busy;
+  bool get busy => _busy || _maintaining;
+  bool get transferring => _busy;
   Future<void> restore(List<Album> albums) async {
     await directory.create(recursive: true);
     final recovered = await remoteStore?.recover() ?? <RecoveredDownload>[];
@@ -107,7 +112,7 @@ class DownloadController extends ChangeNotifier {
     if (track.downloadPermission != DownloadPermission.allowed) {
       throw const AppFailure.localized(MessageKey.offlineUnsupported);
     }
-    if (_busy || _closing) {
+    if (busy || _closing) {
       throw const AppFailure.localized(MessageKey.downloadBusy);
     }
     _busy = true;
@@ -266,14 +271,89 @@ class DownloadController extends ChangeNotifier {
   }
 
   Future<void> remove(String trackId) async {
-    if (_busy) {
+    if (busy || _closing) {
       throw const AppFailure.localized(MessageKey.waitForCopy);
     }
-    final path = await repository.offlinePath(trackId);
-    if (path != null && await File(path).exists()) await File(path).delete();
-    await remoteStore?.remove(trackId);
-    await repository.setOfflinePath(trackId, null);
-    items.remove(trackId);
+    if (isInUse?.call(trackId) ?? false) {
+      throw const AppFailure.localized(MessageKey.cacheAudioInUse);
+    }
+    _maintaining = true;
+    _activeDone = Completer<void>();
+    try {
+      final path = await repository.offlinePath(trackId);
+      if (path != null) {
+        final expected = sha256.convert(utf8.encode(trackId)).toString();
+        final absolute = p.normalize(File(path).absolute.path);
+        if (p.dirname(absolute) != p.normalize(directory.absolute.path) ||
+            !_completedName.hasMatch(p.basename(absolute)) ||
+            !p.basename(absolute).startsWith(expected)) {
+          throw const AppFailure.localized(MessageKey.cacheUnsafePath);
+        }
+        if (await FileSystemEntity.type(path, followLinks: false) ==
+            FileSystemEntityType.file) {
+          if (isInUse?.call(trackId) ?? false) {
+            throw const AppFailure.localized(MessageKey.cacheAudioInUse);
+          }
+          await File(path).delete();
+        }
+      }
+      await remoteStore?.remove(trackId);
+      await repository.setOfflinePath(trackId, null);
+      items.remove(trackId);
+    } finally {
+      _maintaining = false;
+      _activeDone?.complete();
+      _activeDone = null;
+      if (!_closing) notifyListeners();
+    }
+  }
+
+  static final _completedName = RegExp(
+    r'^[a-f0-9]{64}\.(wav|mp3|m4a|flac|ogg|aac|opus)$',
+  );
+  static final _incompleteName = RegExp(
+    r'^[a-f0-9]{64}\.((wav|mp3|m4a|flac|ogg|aac|opus)\.part|resume\.json(\.new)?)$',
+  );
+
+  Future<CacheUsage> storageUsage() async {
+    var offline = 0;
+    var incomplete = 0;
+    if (await directory.exists()) {
+      await for (final entry in directory.list(followLinks: false)) {
+        if (entry is! File) continue;
+        final name = p.basename(entry.path);
+        if (_completedName.hasMatch(name)) {
+          offline += await entry.length();
+        } else if (_incompleteName.hasMatch(name)) {
+          incomplete += await entry.length();
+        }
+      }
+    }
+    return CacheUsage(offlineBytes: offline, incompleteBytes: incomplete);
+  }
+
+  Future<void> clearIncomplete() async {
+    if (busy || _closing) {
+      throw const AppFailure.localized(MessageKey.waitForCopy);
+    }
+    _maintaining = true;
+    _activeDone = Completer<void>();
     notifyListeners();
+    try {
+      if (await directory.exists()) {
+        await for (final entry in directory.list(followLinks: false)) {
+          if (entry is File &&
+              _incompleteName.hasMatch(p.basename(entry.path))) {
+            await entry.delete();
+          }
+        }
+      }
+      items.removeWhere((_, item) => item.state != DownloadState.ready);
+    } finally {
+      _maintaining = false;
+      _activeDone?.complete();
+      _activeDone = null;
+      if (!_closing) notifyListeners();
+    }
   }
 }

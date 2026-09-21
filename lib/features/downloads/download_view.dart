@@ -1,11 +1,40 @@
 import 'package:flutter/material.dart';
 import '../../shared/widgets/common.dart';
 import '../../l10n/l10n.dart';
+import '../cache/cache_controller.dart';
+import '../cache/cache_panel.dart';
 import 'download_controller.dart';
 
 class DownloadView extends StatelessWidget {
-  const DownloadView({super.key, required this.downloads});
+  const DownloadView({super.key, required this.downloads, this.cache});
   final DownloadController downloads;
+  final CacheController? cache;
+
+  Future<void> _remove(BuildContext context, String id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.removeDownload),
+        content: Text(context.l10n.cacheRemoveConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.removeDownload),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await perform(context, () async {
+      await downloads.remove(id);
+      await cache?.refresh();
+    });
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: downloads,
@@ -27,12 +56,13 @@ class DownloadView extends StatelessWidget {
                   Text(context.l10n.offlineDescription),
                   const SizedBox(height: 12),
                   Text(context.l10n.offlineNotice),
-                  if (downloads.busy)
+                  if (downloads.transferring)
                     TextButton.icon(
                       onPressed: downloads.cancel,
                       icon: const Icon(Icons.cancel_outlined),
                       label: Text(context.l10n.cancelTransfer),
                     ),
+                  if (cache != null) CachePanel(controller: cache!),
                 ],
               ),
             ),
@@ -79,18 +109,19 @@ class DownloadView extends StatelessWidget {
                           if (item.resumable)
                             IconButton(
                               tooltip: context.l10n.resumeDownload,
-                              onPressed: () => perform(
-                                context,
-                                () => downloads.save(item.track),
-                              ),
+                              onPressed: downloads.busy
+                                  ? null
+                                  : () => perform(
+                                      context,
+                                      () => downloads.save(item.track),
+                                    ),
                               icon: const Icon(Icons.play_circle_outline),
                             ),
                           IconButton(
                             tooltip: context.l10n.removeDownload,
-                            onPressed: () => perform(
-                              context,
-                              () => downloads.remove(item.track.id),
-                            ),
+                            onPressed: downloads.busy
+                                ? null
+                                : () => _remove(context, item.track.id),
                             icon: const Icon(Icons.delete_outline),
                           ),
                         ],

@@ -1,25 +1,24 @@
-import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'artwork.dart';
 import 'catalog.dart';
 import 'models.dart';
+import 'catalog_request.dart';
+export 'catalog_request.dart';
 
 const followingPageSize = 50;
 const creatorVideoPageSize = 30;
+const favoriteCreatorLimit = 200;
+
+/// Explicit device-local bookmarks, independent of account-scoped following pages.
+abstract interface class FavoriteCreatorRepository {
+  Future<List<FollowedCreator>> loadFavoriteCreators();
+  Future<void> saveFavoriteCreator(FollowedCreator creator);
+  Future<void> removeFavoriteCreator(String id);
+}
 
 abstract interface class AccountScope implements Listenable {
   bool get signedIn;
   int get accountRevision;
-}
-
-/// Per-operation cancellation, independent of provider or HTTP libraries.
-class CatalogRequest {
-  final _cancelled = Completer<void>();
-  bool get isCancelled => _cancelled.isCompleted;
-  Future<void> get whenCancelled => _cancelled.future;
-  void cancel() {
-    if (!isCancelled) _cancelled.complete();
-  }
 }
 
 class FollowedCreator {

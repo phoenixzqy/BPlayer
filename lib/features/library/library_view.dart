@@ -5,6 +5,7 @@ import '../../shared/widgets/common.dart';
 import '../downloads/download_controller.dart';
 import '../player/player_controller.dart';
 import 'library_controller.dart';
+import 'source_sync_dialog.dart';
 
 class LibraryView extends StatelessWidget {
   const LibraryView({
@@ -192,6 +193,10 @@ class AlbumView extends StatelessWidget {
     listenable: player,
     builder: (context, _) => Column(
       children: [
+        if (library.syncingSource)
+          LinearProgressIndicator(
+            semanticsLabel: context.l10n.sourceSyncPreview,
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 16, 0),
           child: Row(
@@ -214,7 +219,14 @@ class AlbumView extends StatelessWidget {
               PopupMenuButton<String>(
                 tooltip: context.l10n.albumOptions,
                 onSelected: (action) async {
-                  if (action == 'rename') {
+                  if (action == 'source-sync') {
+                    await perform(context, () async {
+                      final preview = await library.previewSourceSync(album);
+                      if (context.mounted) {
+                        await previewAlbumSource(context, library, preview);
+                      }
+                    });
+                  } else if (action == 'rename') {
                     final name = await askName(
                       context,
                       context.l10n.renameAlbum,
@@ -263,6 +275,18 @@ class AlbumView extends StatelessWidget {
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(
+                    value: 'source-sync',
+                    enabled:
+                        album.provenance != null &&
+                        library.canSyncSource &&
+                        !library.syncingSource,
+                    child: Text(
+                      album.provenance == null
+                          ? context.l10n.sourceSyncUnavailable
+                          : context.l10n.sourceSyncPreview,
+                    ),
+                  ),
+                  PopupMenuItem(
                     value: 'rename',
                     child: Text(context.l10n.renameAlbum),
                   ),
@@ -299,12 +323,22 @@ class AlbumView extends StatelessWidget {
             child: EmptyState(
               icon: Icons.library_music,
               title: context.l10n.emptyAlbum,
-              message: context.l10n.emptyAlbumHelp,
+              message:
+                  player.albumId == album.id && player.retainingAlbumSnapshot
+                  ? '${context.l10n.sourceSyncPlayingSnapshot}\n\n${context.l10n.emptyAlbumHelp}'
+                  : context.l10n.emptyAlbumHelp,
             ),
           ),
         if (album.tracks.isNotEmpty)
           Expanded(
             child: ReorderableListView.builder(
+              header:
+                  player.albumId == album.id && player.retainingAlbumSnapshot
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Text(context.l10n.sourceSyncPlayingSnapshot),
+                    )
+                  : null,
               itemCount: album.tracks.length,
               buildDefaultDragHandles: false,
               onReorderItem: (oldIndex, newIndex) => perform(context, () async {

@@ -1,0 +1,240 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../core/mobile_audio.dart';
+import '../../features/player/mobile_audio_coordinator.dart';
+
+/// App-lifetime owner. Never dispose this on app pause or screen lock.
+class MobileAudioService {
+  MobileAudioService._(this.handler, this._coordinator);
+
+  /// Call once, before exposing player controls. Both dependencies remain owned
+  /// by AppServices; dispose this binding before the controller and session.
+  static Future<MobileAudioService?> initialize({
+    required MobileMediaPlayer player,
+    required MobileAudioSession? session,
+    required String notificationChannelName,
+  }) async {
+    if (!Platform.isAndroid && !Platform.isIOS) return null;
+    if (session == null) {
+      throw StateError('Mobile audio requires an initialized audio session');
+    }
+    return initializeBinding(
+      player: player,
+      session: session,
+      initializePlatform: (handler) async {
+        await AudioService.init<BPlayerAudioHandler>(
+          builder: () => handler,
+          config: AudioServiceConfig(
+            androidNotificationChannelId: 'dev.bplayer.playback',
+            androidNotificationChannelName: notificationChannelName,
+            // Keep paused foreground ownership; Android 12+ restricts starting
+            // foreground services again from the background.
+            androidStopForegroundOnPause: false,
+            androidNotificationIcon: 'drawable/ic_stat_audio',
+          ),
+        );
+      },
+    );
+  }
+
+  @visibleForTesting
+  static Future<MobileAudioService> initializeBinding({
+    required MobileMediaPlayer player,
+    required MobileAudioSession session,
+    required Future<void> Function(BPlayerAudioHandler) initializePlatform,
+  }) async {
+    final handler = BPlayerAudioHandler(player);
+    try {
+      await initializePlatform(handler);
+    } catch (_) {
+      try {
+        await handler.close();
+        await player.pause(releaseFocus: false);
+      } finally {
+        await session.deactivate();
+      }
+      rethrow;
+    }
+    return MobileAudioService._(
+      handler,
+      MobileAudioCoordinator(player, session),
+    );
+  }
+
+  final BPlayerAudioHandler handler;
+  final MobileAudioCoordinator _coordinator;
+
+  Future<void> dispose() async {
+    await _coordinator.dispose();
+    await handler.close();
+  }
+}
+
+/// System transport forwards to the same typed controller as the UI. There is
+/// no second player, URL resolver, queue, or source of playback truth.
+class BPlayerAudioHandler extends BaseAudioHandler {
+  BPlayerAudioHandler(this._player, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now {
+    _player.addListener(_publish);
+    _player.position.addListener(_positionChanged);
+    _player.duration.addListener(_publish);
+    _publish();
+  }
+
+  final MobileMediaPlayer _player;
+  final DateTime Function() _clock;
+  bool _closed = false;
+  bool _stopped = false;
+  Object? _lastMetadata;
+  Object? _lastState;
+  DateTime? _publishedAt;
+  Duration _publishedPosition = Duration.zero;
+  bool _publishedAdvancing = false;
+  double _publishedRate = 1;
+
+  void _positionChanged() {
+    if (_closed) return;
+    final now = _clock();
+    final elapsed = _publishedAt == null
+        ? Duration.zero
+        : now.difference(_publishedAt!);
+    final expected =
+        _publishedPosition.inMilliseconds +
+        (_publishedAdvancing ? elapsed.inMilliseconds * _publishedRate : 0);
+    // OS clients extrapolate between updates. Only publish a discontinuity,
+    // bounded to once per second for noisy engine timestamps.
+    if ((_player.position.value.inMilliseconds - expected).abs() >= 1000 &&
+        elapsed >= const Duration(seconds: 1)) {
+      _publish(force: true);
+    }
+  }
+
+  void _publish({bool force = false}) {
+    if (_closed) return;
+    final track = _player.current;
+    final metadata = (
+      track?.id,
+      track?.title,
+      track?.author,
+      _player.album?.id,
+      _player.album?.title,
+      _player.duration.value,
+    );
+    if (metadata != _lastMetadata) {
+      _lastMetadata = metadata;
+      mediaItem.add(
+        track == null
+            ? null
+            : MediaItem(
+                // Stable local identity only, never playback URLs or headers.
+                id: '${_player.album?.id ?? ''}/${track.id}',
+                title: track.title,
+                album: _player.album?.title,
+                artist: track.author,
+                duration: _player.duration.value,
+              ),
+      );
+    }
+    if (_player.isPlaying || _player.loading) _stopped = false;
+    final processing = _stopped || track == null
+        ? AudioProcessingState.idle
+        : _player.errorMessage != null
+        ? AudioProcessingState.error
+        : _player.loading
+        ? AudioProcessingState.loading
+        : _player.buffering
+        ? AudioProcessingState.buffering
+        : AudioProcessingState.ready;
+    final state = (
+      processing,
+      _player.isPlaying,
+      _player.rate,
+      _player.playbackRevision,
+      metadata,
+    );
+    if (!force && state == _lastState) return;
+    _lastState = state;
+    _publishedAt = _clock();
+    _publishedPosition = _player.position.value;
+    _publishedRate = _player.rate;
+    _publishedAdvancing =
+        _player.isPlaying && processing == AudioProcessingState.ready;
+    playbackState.add(
+      PlaybackState(
+        controls: [
+          MediaControl.skipToPrevious,
+          _player.isPlaying ? MediaControl.pause : MediaControl.play,
+          MediaControl.skipToNext,
+          MediaControl.stop,
+        ],
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+          MediaAction.setSpeed,
+        },
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: processing,
+        playing: _player.isPlaying,
+        updatePosition: _publishedPosition,
+        speed: _player.rate,
+      ),
+    );
+  }
+
+  Future<void> _command(Future<void> Function() action) async {
+    if (_closed) return;
+    try {
+      await action();
+    } catch (_) {
+      if (_player.errorMessage == null) _player.reportMobileAudioFailure();
+      rethrow;
+    } finally {
+      _publish(force: true);
+    }
+  }
+
+  @override
+  Future<void> play() => _command(_player.play);
+  @override
+  Future<void> pause() => _command(_player.pause);
+  @override
+  Future<void> stop() => _command(() async {
+    await _player.stop();
+    _stopped = true;
+  });
+  @override
+  Future<void> seek(Duration position) =>
+      _command(() => _player.seek(position));
+  @override
+  Future<void> skipToNext() => _command(_player.next);
+  @override
+  Future<void> skipToPrevious() => _command(_player.previous);
+  @override
+  Future<void> fastForward() => _command(() => _player.skip(30));
+  @override
+  Future<void> rewind() => _command(() => _player.skip(-15));
+  @override
+  Future<void> setSpeed(double speed) => _command(() async {
+    if (!speed.isFinite || speed < 0.5 || speed > 3) return;
+    await _player.setRate(speed);
+  });
+  @override
+  Future<void> onNotificationDeleted() => stop();
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _player.removeListener(_publish);
+    _player.position.removeListener(_positionChanged);
+    _player.duration.removeListener(_publish);
+    playbackState.add(
+      PlaybackState(processingState: AudioProcessingState.idle, playing: false),
+    );
+    mediaItem.add(null);
+  }
+}

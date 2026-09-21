@@ -13,6 +13,7 @@ import '../features/library/library_controller.dart';
 import '../features/player/player_controller.dart';
 import '../features/session/session_controller.dart';
 import '../features/settings/settings_controller.dart';
+import '../features/cache/cache_controller.dart';
 import '../infrastructure/persistence/file_preferences.dart';
 import '../infrastructure/bilibili/bilibili_api.dart';
 import '../infrastructure/bilibili/bilibili_catalog.dart';
@@ -23,6 +24,9 @@ import '../infrastructure/bilibili/wbi_signer.dart';
 import '../infrastructure/artwork/bilibili_artwork.dart';
 import '../infrastructure/persistence/sqlite_library.dart';
 import '../infrastructure/playback/media_kit_engine.dart';
+import '../infrastructure/playback/mobile_audio_service.dart';
+import '../infrastructure/playback/mobile_audio_session.dart';
+import '../l10n/l10n.dart';
 import '../infrastructure/storage/local_audio.dart';
 import '../infrastructure/storage/resumable_http_downloads.dart';
 
@@ -39,6 +43,9 @@ class AppServices {
     this.history,
     this.artwork,
     this.following,
+    this.cache,
+    this.mobileAudio,
+    this.mobileAudioSession,
   }) : settings = settings ?? SettingsController();
   final SettingsController settings;
   final HistoryController? history;
@@ -51,6 +58,9 @@ class AppServices {
   final Dio? http;
   final BilibiliArtwork? artwork;
   final FollowingController? following;
+  final CacheController? cache;
+  final MobileAudioService? mobileAudio;
+  final PlatformMobileAudioSession? mobileAudioSession;
   static Future<SettingsController> loadSettings({
     Directory? dataDirectory,
   }) async {
@@ -94,22 +104,65 @@ class AppServices {
       repository,
       FileAudioPicker(),
       demoCatalog,
+      catalog,
     );
+    final engine = MediaKitEngine();
+    PlatformMobileAudioSession? mobileAudioSession;
+    try {
+      mobileAudioSession = await PlatformMobileAudioSession.create();
+    } catch (_) {
+      await engine.dispose();
+      library.dispose();
+      await repository.close();
+      dio.close(force: true);
+      rethrow;
+    }
+    final player = PlayerController(
+      engine,
+      resolver,
+      repository,
+      audioFocus: mobileAudioSession,
+    );
+    library.onSourceSyncApplied = player.retainAlbumSnapshot;
     final downloads = DownloadController(
       repository,
       resolver,
       Directory(p.join(directory.path, 'offline')),
+      isInUse: (id) => player.current?.id == id,
       remoteStore: ResumableHttpDownloads(
         Directory(p.join(directory.path, 'offline')),
       ),
     );
-    final player = PlayerController(MediaKitEngine(), resolver, repository);
-    await library.load();
-    await player.restore(library.albums);
-    await downloads.restore(library.albums);
+    MobileAudioService? mobileAudio;
+    try {
+      await library.load();
+      await player.restore(library.albums);
+      mobileAudio = mobileAudioSession == null
+          ? null
+          : await MobileAudioService.initialize(
+              player: player,
+              session: mobileAudioSession,
+              notificationChannelName: lookupAppLocalizations(
+                settings.locale,
+              ).mobileAudioChannel,
+            );
+      await downloads.restore(library.albums);
+    } catch (_) {
+      await mobileAudio?.dispose();
+      await downloads.shutdown();
+      downloads.dispose();
+      await player.shutdown();
+      player.dispose();
+      await mobileAudioSession?.dispose();
+      library.dispose();
+      await repository.close();
+      dio.close(force: true);
+      rethrow;
+    }
     final session = SessionController(
       BilibiliSession(api, sessionVault ?? SecureSessionVault()),
     );
+    final artwork = BilibiliArtwork();
     return AppServices(
       library: library,
       player: player,
@@ -120,12 +173,16 @@ class AppServices {
         following: BilibiliFollowingCatalog(api),
         creators: BilibiliCreatorCatalog(api, signer),
         account: session,
+        favorites: repository,
       ),
       repository: repository,
       http: dio,
       settings: settings,
       history: HistoryController(repository, player),
-      artwork: BilibiliArtwork(),
+      artwork: artwork,
+      cache: CacheController(downloads, artwork: artwork),
+      mobileAudio: mobileAudio,
+      mobileAudioSession: mobileAudioSession,
     );
   }
 
@@ -133,6 +190,7 @@ class AppServices {
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
     following?.dispose();
+    cache?.dispose();
     history?.dispose();
     session.dispose();
     settings.dispose();
@@ -141,7 +199,9 @@ class AppServices {
     library.dispose();
     await downloads.shutdown();
     downloads.dispose();
+    await mobileAudio?.dispose();
     await player.shutdown();
+    await mobileAudioSession?.dispose();
     player.dispose();
     await repository.close();
     http?.close(force: true);

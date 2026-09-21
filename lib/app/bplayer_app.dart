@@ -7,10 +7,12 @@ import '../features/downloads/download_view.dart';
 import '../features/history/history_view.dart';
 import '../features/library/library_view.dart';
 import '../features/player/player_view.dart';
+import '../features/player/car_player_view.dart';
 import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
 import '../l10n/l10n.dart';
 import 'services.dart';
+import 'player_theme.dart';
 
 enum AppDestination { library, discover, offline, account, history, player }
 
@@ -19,11 +21,11 @@ class BPlayerApp extends StatelessWidget {
     super.key,
     required this.services,
     this.initialDestination = AppDestination.library,
-    this.themeMode = ThemeMode.system,
+    this.themeMode,
   });
   final AppServices services;
   final AppDestination initialDestination;
-  final ThemeMode themeMode;
+  final ThemeMode? themeMode;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: services.settings,
@@ -33,9 +35,19 @@ class BPlayerApp extends StatelessWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       debugShowCheckedModeBanner: false,
-      themeMode: themeMode,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
+      themeMode: themeMode ?? services.settings.themeMode,
+      theme: playerTheme(services.settings.palette, Brightness.light),
+      darkTheme: playerTheme(services.settings.palette, Brightness.dark),
+      highContrastTheme: playerTheme(
+        services.settings.palette,
+        Brightness.light,
+        highContrast: true,
+      ),
+      highContrastDarkTheme: playerTheme(
+        services.settings.palette,
+        Brightness.dark,
+        highContrast: true,
+      ),
       builder: (context, child) {
         final artwork = services.artwork;
         if (artwork == null || ArtworkScope.maybeOf(context) != null) {
@@ -47,18 +59,6 @@ class BPlayerApp extends StatelessWidget {
         services: services,
         initialDestination: initialDestination,
       ),
-    ),
-  );
-  ThemeData _theme(Brightness brightness) => ThemeData(
-    useMaterial3: true,
-    brightness: brightness,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xff386854),
-      brightness: brightness,
-    ),
-    visualDensity: VisualDensity.standard,
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
     ),
   );
 }
@@ -78,6 +78,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int section = 0;
   bool playerVisible = false;
+  bool carMode = false;
   static const icons = [
     Icons.library_music_outlined,
     Icons.explore_outlined,
@@ -123,6 +124,35 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> changeCarMode(bool enabled) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(enabled ? context.l10n.carMode : context.l10n.carModeExit),
+        content: SingleChildScrollView(
+          child: Text(
+            enabled
+                ? context.l10n.carModeSafety
+                : context.l10n.carModeParkFirst,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              enabled ? context.l10n.carModeReady : context.l10n.carModeExit,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true && mounted) setState(() => carMode = enabled);
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = widget.services;
@@ -157,6 +187,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         autofocus: true,
         child: LayoutBuilder(
           builder: (context, constraints) {
+            if (carMode) {
+              return PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) unawaited(changeCarMode(false));
+                },
+                child: CarPlayerView(
+                  player: services.player,
+                  onExit: () => changeCarMode(false),
+                ),
+              );
+            }
             final compact = constraints.maxWidth < 600;
             final expanded = constraints.maxWidth >= 1040;
             final content = switch (section) {
@@ -173,7 +215,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 onAccount: () => navigate(3),
                 following: services.following,
               ),
-              2 => DownloadView(downloads: services.downloads),
+              2 => DownloadView(
+                downloads: services.downloads,
+                cache: services.cache,
+              ),
               4 => HistoryView(history: services.history),
               _ => SessionView(
                 session: services.session,
@@ -195,15 +240,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       )
                     : null,
                 actions: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 20),
-                    child: Center(
-                      child: Text(
-                        context.l10n.tagline,
-                        style: Theme.of(context).textTheme.labelSmall,
+                  IconButton(
+                    tooltip: context.l10n.carModeEnter,
+                    onPressed: () => changeCarMode(true),
+                    icon: const Icon(Icons.directions_car_outlined),
+                  ),
+                  if (!compact)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 20),
+                      child: Center(
+                        child: Text(
+                          context.l10n.tagline,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
               body: SafeArea(

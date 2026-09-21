@@ -170,11 +170,15 @@ void main() {
           where: 'id = ?',
           whereArgs: [albumOne.id],
         );
+        await database.database.execute(
+          'ALTER TABLE albums DROP COLUMN provenance',
+        );
+        await database.database.execute('DROP TABLE favorite_creators');
         await database.database.setVersion(3);
         await database.close();
         database = await SqliteLibrary.open(databaseFactoryFfiNoIsolate, path);
         expect((await database.loadTimeline()).single.albumId, isNull);
-        expect(await database.database.getVersion(), 4);
+        expect(await database.database.getVersion(), 5);
         await database.close();
       } finally {
         await directory.delete(recursive: true);
@@ -274,7 +278,7 @@ void main() {
   });
 
   test(
-    'v1 migration preserves all legacy data without inventing history and v4 survives reopen',
+    'v1 migration preserves all legacy data without inventing history and v5 survives reopen',
     () async {
       final directory = Directory(
         '.scratch/history-migration-$pid-${DateTime.now().microsecondsSinceEpoch}',
@@ -316,7 +320,7 @@ void main() {
       });
       await legacy.close();
       var migrated = await SqliteLibrary.open(factory, path);
-      expect(await migrated.database.getVersion(), 4);
+      expect(await migrated.database.getVersion(), 5);
       expect((await migrated.loadAlbums()).single.title, 'Legacy');
       expect((await migrated.loadPosition('a')).inSeconds, 45);
       expect(await migrated.loadLastTrack(), 'a');

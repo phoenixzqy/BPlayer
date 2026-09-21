@@ -1,0 +1,310 @@
+import 'dart:async';
+import 'package:bplayer/app/bplayer_app.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/preferences.dart';
+import 'package:bplayer/features/player/car_player_view.dart';
+import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'responsive_widget_test.dart' show fixture;
+import 'support/fakes.dart';
+
+class _PendingResolver extends FakeResolver {
+  final pending = Completer<PlaybackSource>();
+  @override
+  Future<PlaybackSource> resolve(Track track) => pending.future;
+}
+
+void main() {
+  testWidgets('compact cover toggles without expanding mini player', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = fixture();
+    await services.player.start(DemoCatalog.decoderTracks, 0);
+    await tester.pumpWidget(BPlayerApp(services: services));
+    await tester.pumpAndSettle();
+    final handle = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('Pause — album cover'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cover-playback')));
+    await tester.pumpAndSettle();
+    expect(services.player.isPlaying, isFalse);
+    expect(find.byType(PlayerView), findsNothing);
+    expect(find.bySemanticsLabel('Play — album cover'), findsOneWidget);
+    await tester.tap(find.byType(MiniPlayer));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cover-playback')));
+    await tester.pumpAndSettle();
+    expect(services.player.isPlaying, isTrue);
+    handle.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+  });
+
+  testWidgets('busy cover and car controls are disabled', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final resolver = _PendingResolver();
+    final services = fixture(playbackResolver: resolver);
+    final opening = services.player.start(DemoCatalog.decoderTracks, 0);
+    await tester.pumpWidget(
+      BPlayerApp(services: services, initialDestination: AppDestination.player),
+    );
+    await tester.pump();
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(find.byType(CoverPlaybackButton)),
+      matchesSemantics(
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        label: 'Play — album cover',
+        hint: 'Tap the cover to play or pause',
+      ),
+    );
+    expect(
+      tester
+          .widget<InkWell>(find.byKey(const ValueKey('cover-playback')))
+          .onTap,
+      isNull,
+    );
+    await tester.tap(find.byTooltip('Enter simple car mode'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text("I'm parked — enter"));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CarPlayerView), findsOneWidget);
+    for (final name in ['toggle', 'rewind', 'forward', 'previous', 'next']) {
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(ValueKey('car-$name')))
+            .onPressed,
+        isNull,
+      );
+    }
+    resolver.pending.complete(const PlaybackSource('fixture-only.wav'));
+    await opening;
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('car-toggle')))
+          .onPressed,
+      isNotNull,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    semantics.dispose();
+    await tester.runAsync(services.close);
+  });
+
+  for (final size in [
+    const Size(390, 844),
+    const Size(360, 800),
+    const Size(700, 900),
+    const Size(1280, 800),
+  ]) {
+    for (final language in ['en', 'zh']) {
+      testWidgets(
+        'themed player and appearance settings fit $size, 200%, $language',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+            tester.platformDispatcher.clearTextScaleFactorTestValue();
+          });
+          final services = fixture();
+          await services.settings.setLanguage(language);
+          await services.settings.setAppearance(
+            palette: language == 'en'
+                ? AppPalette.spotify
+                : AppPalette.bilibili,
+            brightness: language == 'en'
+                ? AppBrightness.dark
+                : AppBrightness.light,
+          );
+          await services.player.start([
+            Track(
+              id: 'long',
+              title: List.filled(8, '长篇有声书 · A long chapter title').join(' '),
+              kind: SourceKind.demo,
+              source: 'chapter-1.wav',
+              duration: const Duration(minutes: 10),
+            ),
+          ], 0);
+          await tester.pumpWidget(
+            BPlayerApp(
+              services: services,
+              initialDestination: AppDestination.player,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.byIcon(Icons.skip_next_rounded),
+            200,
+            scrollable: find
+                .descendant(
+                  of: find.byType(PlayerView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          expect(
+            find.byIcon(Icons.skip_next_rounded).hitTestable(),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+          final context = tester.element(find.byType(PlayerView));
+          expect(
+            Theme.of(context).brightness,
+            language == 'en' ? Brightness.dark : Brightness.light,
+          );
+          await tester.scrollUntilVisible(
+            find.byType(PopupMenuButton<double>).hitTestable(),
+            150,
+            scrollable: find
+                .descendant(
+                  of: find.byType(PlayerView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tester.tap(find.byType(PopupMenuButton<double>));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(PopupMenuItem<double>, '1.25×'));
+          await tester.pumpAndSettle();
+          expect(services.player.rate, 1.25);
+          await tester.pumpWidget(
+            BPlayerApp(
+              key: const ValueKey('settings-fixture'),
+              services: services,
+              initialDestination: AppDestination.account,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.byType(DropdownButtonFormField<AppPalette>).hitTestable(),
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.tap(find.byType(DropdownButtonFormField<AppPalette>));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find
+                .text(
+                  language == 'en'
+                      ? 'Bilibili-inspired pink & blue'
+                      : 'Spotify 灵感绿',
+                )
+                .last,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            services.settings.palette,
+            language == 'en' ? AppPalette.bilibili : AppPalette.spotify,
+          );
+          expect(services.player.isPlaying, isTrue);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(services.close);
+        },
+      );
+      testWidgets('car mode is transport-only at $size, 200%, $language', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+        });
+        final services = fixture();
+        await services.settings.setLanguage(language);
+        final longTitle = List.filled(
+          8,
+          '长篇有声书 · A long chapter title',
+        ).join(' ');
+        await services.player.start([
+          Track(
+            id: 'long',
+            title: longTitle,
+            kind: SourceKind.demo,
+            source: 'chapter-1.wav',
+            duration: const Duration(minutes: 10),
+          ),
+          ...DemoCatalog.decoderTracks,
+        ], 0);
+        await tester.pumpWidget(BPlayerApp(services: services));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.directions_car_outlined));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(language == 'en' ? "I'm parked — enter" : '已停车，进入'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(CarPlayerView), findsOneWidget);
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(Slider), findsNothing);
+        expect(find.text(longTitle), findsOneWidget);
+        expect(services.player.isPlaying, isTrue);
+        for (final name in [
+          'toggle',
+          'rewind',
+          'forward',
+          'previous',
+          'next',
+        ]) {
+          final finder = find.byKey(ValueKey('car-$name'));
+          expect(tester.getSize(finder).height, greaterThanOrEqualTo(72));
+          expect(finder.hitTestable(), findsOneWidget);
+        }
+        await tester.tap(find.byKey(const ValueKey('car-toggle')));
+        await tester.pumpAndSettle();
+        expect(services.player.isPlaying, isFalse);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(services.player.isPlaying, isTrue);
+        final titleBeforeTick = tester.widget<Text>(find.text(longTitle));
+        (services.player.engine as FakeEngine).positionController.add(
+          const Duration(seconds: 20),
+        );
+        await tester.pump();
+        expect(
+          identical(titleBeforeTick, tester.widget<Text>(find.text(longTitle))),
+          isTrue,
+          reason: 'Car mode must not rebuild for progress ticks',
+        );
+        await tester.tap(find.byKey(const ValueKey('car-forward')));
+        await tester.pumpAndSettle();
+        expect(
+          (services.player.engine as FakeEngine).sought,
+          const Duration(seconds: 35),
+        );
+        await tester.tap(find.byKey(const ValueKey('car-exit')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(
+            FilledButton,
+            language == 'en' ? 'Exit car mode' : '退出车载模式',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(CarPlayerView), findsNothing);
+        expect(services.player.isPlaying, isTrue);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(services.close);
+      });
+    }
+  }
+}

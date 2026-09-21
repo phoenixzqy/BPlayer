@@ -6,15 +6,17 @@ verification host; Android, iOS, and macOS projects are scaffolded, not certifie
 for release.
 
 The current production Windows package is
-`%USERPROFILE%\Downloads\BPlayer-0.4.0-windows-x64-selfsigned.zip`.
+`%USERPROFILE%\Downloads\BPlayer-0.5.0-windows-x64-selfsigned.zip`.
 Its extracted executable is
-`%USERPROFILE%\Downloads\BPlayer-0.4.0-windows-x64-selfsigned\Release\bplayer.exe`.
+`%USERPROFILE%\Downloads\BPlayer-0.5.0-windows-x64-selfsigned\Release\bplayer.exe`.
 Close older versions before starting it. This package excludes demonstration
 assets and controls; the signature is development-only, not public Windows trust.
-The 0.4.0 build and authenticated native decoding checks passed. This session's
-missing Windows audio endpoint blocked the speaker-backed verification gate;
-black OS-compositor captures were rejected in favor of explicitly labeled native
-Flutter framebuffer evidence. See the [0.4.0 delivery notes](plan/initial-prototype.md#follow-up-040-playback-state-history-cleanup-followed-creators-and-queue).
+The 0.5.0 Windows verification cycle passed, including native speaker-backed
+playback, repeated streaming seeks, and the production build. Real Windows
+screenshots and the authorized read-only Bilibili probe also passed. Mobile
+background/headset/vehicle integration is implemented but still needs native
+builds and physical-device validation. See the
+[0.5.0 delivery notes](plan/initial-prototype.md#follow-up-050-local-curation-synchronization-and-mobile-listening).
 
 ## Listen without an account
 
@@ -110,6 +112,116 @@ pages to browse more. Refresh is explicit; the app does not change who you follo
 or persist your following graph. Logout, account changes and session revalidation
 clear account-scoped browsing data. Provider login, privacy and risk-control
 failures remain visible instead of becoming an empty successful result.
+
+Star a creator to save an explicit **Local favorite**. Unlike the account's
+following pages, these bookmarks (creator UID, display name and avatar) persist
+on this device across logout and account changes. **Local favorites** filters
+all saved creators across pages, is accessible while signed out, and never
+changes Bilibili follow relationships. The list is limited to 200; unstar to
+remove one. Unsaved following-page data is still cleared on account changes.
+
+## Explicit album source sync
+
+New Bilibili album imports default to the source album/video title, editable
+before saving. A complete import stores a canonical typed source identity and
+the full upstream snapshot, including chapters excluded during selection.
+Existing albums without this provenance stay local-only; their origin is never
+guessed from the first track. Merging chapters into another album does not
+replace that album's provenance.
+
+In album options, choose **Preview source sync** to fetch and compare additions,
+missing chapters, metadata and order with the last confirmed source snapshot.
+Cancel leaves everything unchanged. **Apply source sync** atomically advances
+the baseline and album: append genuinely new chapters, update only unchanged
+metadata fields, and preserve local titles, edits, chapter order, additions and
+exclusions. Missing upstream chapters stay unless you explicitly check removal;
+source ordering is also opt-in. Excluded/removed chapters are remembered across
+source disappearance/reappearance (up to 5,000 exclusion identities per album).
+Changed/deleted albums invalidate an open preview instead of overwriting edits.
+Applying source sync does not stop, restart or silently replace an active
+playback queue. That playback retains its existing chapter/metadata snapshot,
+including chapters deliberately removed from the saved album. The preview and
+album page explain this state; use **Play album** again to adopt the new snapshot.
+
+Sync never runs at startup or on a timer, and never resolves or persists media
+URLs. Fetches are bounded to 100 videos / 500 expanded chapters. Truncated,
+ambiguous-empty, inaccessible or failed source reads cannot advance the
+baseline or delete chapters; only an explicitly confirmed zero-count collection
+can preview removal of every chapter. Pagination is a best-effort snapshot of
+an unstable upstream service, not a server-provided transactional revision.
+
+For synthetic native visual evidence, `tool/sync_favorites_fixture.dart` opens the
+real source-sync preview with additions/removals/metadata/order changes. Set
+`BPLAYER_FIXTURE_SURFACE=favorites` to show explicitly saved creators from
+different pages, `BPLAYER_FIXTURE_SURFACE=import` for the genuine import preview
+and editable name flow, or `BPLAYER_FIXTURE_LOCALE=zh` for Chinese. The default
+surface is `sync`. It uses only
+in-memory fixtures and original artwork, never a live account or user library.
+
+## Cache and saved audio
+
+**Offline -> Cache & storage** measures the artwork memory cache, incomplete
+downloads, and saved audio separately. **Clear cache** asks for confirmation,
+then evicts cached artwork and discards incomplete download files and recovery
+records. An interrupted download must start again after clearing. Visible covers
+can reload; the native player's active streaming buffer is deliberately left
+alone so listening is not interrupted.
+
+Clearing does not delete saved audio, original imported files, albums, local
+favorites, history, or credentials. Saved audio keeps its existing 1 GB quota and
+can be removed individually with confirmation. An active transfer blocks
+cleanup. A saved copy currently selected in the player cannot be removed until
+another chapter is selected, including when paused. Storage scans are explicit
+and asynchronous, not periodic or part of widget rendering.
+
+## Appearance and compact playback
+
+Choose **Account -> Appearance** for Spotify-inspired green or Bilibili-inspired
+pink/blue, plus system, light, or dark brightness. Both choices are saved locally.
+The palettes seed accessible Material color schemes rather than placing low
+contrast brand colors directly behind text. These are independent color
+inspirations, not official branded interfaces or endorsements.
+
+Palette research checked on 2026-09-21:
+
+- Spotify green `#1ED760`, from its
+  [developer design guidelines](https://developer.spotify.com/documentation/design)
+  and [first-party palette](https://developer-assets.spotifycdn.com/images/guidelines/design/colors.svg).
+- Bilibili pink `#FB7299` and blue `#00A1D6`, observed in the
+  [first-party header asset](https://s1.hdslb.com/bfs/seed/laputa-header/bili-header.umd.js)
+  referenced by its [About page](https://www.bilibili.com/blackboard/aboutUs.html).
+  This is observed public styling, not a formal published palette specification.
+
+On compact now-playing screens, the cover is a labeled play/pause button and
+is disabled during playback transitions. The normal transport controls remain.
+The car icon opens an explicit **Simple car mode** confirmation: set up while
+parked. Its full-screen, high-contrast controls expose play/pause, 15-second
+rewind/forward, previous/next chapter, and exit, without library browsing or
+editing. It does not auto-open, detect driving, keep the screen awake, or claim
+vehicle certification. Prefer headset/vehicle controls while driving.
+
+## Mobile background audio and Bluetooth
+
+Android/iOS now have real `audio_service` media controls and `audio_session`
+focus/interruption integration, with Android foreground-media service and iOS
+background-audio configuration. Screen lock/backgrounding does not dispose the
+player. System play/pause, seek, next/previous and metadata use the same player
+controller as the app; there is no second playback engine.
+
+Disconnecting a headset pauses playback. Reconnect can resume only a pause
+caused by route loss, for the same eligible output within ten minutes, after
+focus and route revalidation. Manual pause, a different route, sleep expiry,
+errors and unresolved interruptions cancel automatic resume. Android 13+ uses a
+native anticipated-media-route query; earlier Android versions deliberately
+require manual or headset/car play because a connected-device list does not
+prove the selected audio route. iOS checks actual audio-session output identities.
+
+**Mobile builds and physical-device behavior are not yet validated.** This is
+standard Bluetooth media-control support, not a Tesla app or Android
+Auto/CarPlay certification. Phone, headset, OS and vehicle firmware can differ;
+force-stop, process termination and OS battery restrictions are not bypassed.
+See the [mobile release checklist](plan/initial-prototype.md#mobile-media-session-implementation-and-release-gate)
+before distributing a mobile release.
 
 ## Language
 
@@ -293,9 +405,9 @@ The media library comes from `media_kit_libs_audio`.
 **Not implemented:** arbitrary download-URL import, automatic cookie refresh,
 background mobile playback/interruption handling,
 lock-screen/headset integration, arbitrary short-link redirects, automatic
-upstream album refresh, or remote queue synchronization. Importing a source
-again and merging is an explicit refresh that preserves existing local titles
-and chapter order. Bilibili downloads remain **unsupported** unless content
+upstream album refresh, or remote queue synchronization. Source refresh is
+deliberate and previewed for albums with provenance, not automatic.
+Bilibili downloads remain **unsupported** unless content
 rights can actually be established; no download bypass is attempted.
 
 The queue follows local album order; edit that order in the album. Bookmarks

@@ -472,3 +472,151 @@ Production artifact:
 Close older versions before launching the upgrade so that old and new processes
 do not write the library concurrently. The delivered executable was not
 automatically launched against the owner's library.
+
+## Follow-up 0.5.0: local curation, synchronization, and mobile listening
+
+Requested scope: local favorite creators, source-aware album synchronization,
+cache management, background/mobile media controls, source-title defaults,
+Spotify/Bilibili-inspired themes, cover-tap playback, and simplified car controls.
+
+Implementation constraints:
+
+- Local favorites are deliberate persisted selections, not a mirrored following
+  graph or a mutation of the user's Bilibili account.
+- Imported albums retain stable source provenance and a complete upstream
+  baseline. Refresh is explicit, previews differences, preserves local changes
+  by default, and rejects incomplete or stale results before applying them.
+  Existing albums without provenance do not guess an upstream identity.
+- Cache clearing is separate from deleting saved audio, original media, library
+  data, history, or credentials. No cleanup interrupts active playback.
+- Mobile uses OS background-media and audio-session integration. Reconnection
+  resumes only a route-loss pause, not a manual pause. OS force-stop and
+  terminated-process resurrection are not promised.
+- Car mode is an optional low-interaction phone screen, not certification for
+  Android Auto, CarPlay, or Tesla. Bluetooth media controls require actual phone
+  and vehicle validation.
+- Theme colors are inspired by public palettes, not copied brand assets or a
+  claim of affiliation. Accessible foreground colors take priority over exact
+  brand matching.
+
+Performance budgets: no startup sync/network work, no idle polling or animated
+decoration, explicit asynchronous storage scans, bounded creator/sync datasets,
+lazy lists, bounded artwork decoding/cache, and no high-rate player-position
+updates rebuilding the application theme or browsing surfaces. Profile the fixed
+500-chapter Windows scenario; do not infer mobile background behavior from it.
+
+### Windows verification and delivery, 2026-09-21
+
+- Full `flutter-win.sh verify` passed: formatting, analysis, **387 unit/widget
+  tests**, **3 unflavored production-boundary tests**, native non-silent PCM
+  decoding, speaker-backed native playback, native rendering, all five streaming
+  cases, and a clean production build with asset audit.
+- Native verification initially exposed two asynchronous transport regressions:
+  a busy toggle cancelled an in-flight seek resume, and seek read a delayed
+  `isPlaying` event instead of accepted play intent. Three regression tests
+  reproduced the failures before the controller fix. The unchanged native
+  streaming test then passed all repeated seek/play/pause cycles.
+- Profile-mode 500-chapter/six-fling evidence: 136 frames, UI p95 **5.423 ms**,
+  raster p95 **7.879 ms**, one frame over 16.67 ms (UI maximum 44.217 ms).
+  This is a representative profile result, not a comparative speedup claim.
+  Debug-mode timing from the full verification run is not performance evidence.
+- The authorized read-only saved-session probe passed search, hour-long
+  metadata, artwork decode, collection browsing, an exact 4096-byte HTTP 206
+  range, native middle seek/resume, two controller cycles, and following/creator
+  pages. No user library or online following relationships were changed.
+- Early disconnected-desktop OS screenshots were black and rejected. Once the
+  interactive Windows session became available, genuine OS client-area captures
+  were taken and inspected at **390x844** and **1280x800**, 200% display scaling:
+  source-sync previews (English/Chinese), favorites, import, cache, both themed
+  players/settings, and car mode. Native framebuffer captures remain supplemental
+  evidence. The artifacts are session-only, not product assets.
+- Android/iOS native builds and physical headset/vehicle behavior remain
+  **unverified**. The implementation and deterministic policy tests do not
+  replace the mobile release checklist below.
+
+Production artifact:
+
+- `%USERPROFILE%\Downloads\BPlayer-0.5.0-windows-x64-selfsigned.zip`, with
+  extracted `BPlayer-0.5.0-windows-x64-selfsigned\Release\bplayer.exe`.
+- Executable version **0.5.0+5**, archive **21,242,479 bytes**, **18 files**;
+  every ZIP entry hash-matches the signed directory. No demo recordings,
+  test/capture sources, or fixture assets are included.
+- SHA-256:
+  `d7ebe4a910517d36f114b59df9cd69aba8fa4ef5dcc32609105f4b09320c4f60`.
+- Reused the existing development certificate. The self-signed chain remains
+  untrusted (`UnknownError`); no trust-store or Defender settings were changed.
+  Close older versions before upgrading. The production executable was not
+  automatically launched against the owner's library.
+
+### Mobile media session implementation and release gate
+
+The mobile adapter uses `audio_service` for OS media controls/foreground service
+and `audio_session` for speech-category focus, interruptions, and route events.
+The media handler invokes the existing controller (never a second audio engine).
+Position publication is event-driven: OS clients extrapolate ordinary progress;
+discontinuities publish at most once per second. One reconnect debounce and one
+route-settling timer replace polling, and all subscriptions have explicit owners.
+
+Composition contract: construct `MediaKitEngine`, then await
+`PlatformMobileAudioSession.create()` and inject the result as the controller's
+`audioFocus`. After restoring the paused player, await
+`MobileAudioService.initialize(player:, session:, notificationChannelName:)`
+with localized `mobileAudioChannel`. Both factories return null on desktop.
+Keep the binding/session for the app's lifetime, including screen lock and
+background/paused lifecycle states. On final disposal: dispose the service
+binding, await `player.shutdown()`, dispose the session, then dispose the
+controller's notifiers. Initialization failures must surface, not silently
+disable mobile media support.
+
+Resume requires the same still-valid playback revision, a matching single
+external route, successful focus activation, no unresolved interruption/error,
+and a reconnect within ten minutes. The route is checked again after acquiring
+focus. Manual transport, sleep expiry, errors, unknown interruption endings,
+other routes, and disposal invalidate automatic resume. Interruptions retain
+focus ownership while paused so Android can deliver its gain callback; an
+explicit pause/stop abandons focus. Android's service remains foreground while
+paused to avoid an Android 12+ background foreground-service restart.
+
+Android device inventory is **not** routing evidence. On Android 13/API 33+ the
+small engine-owned native bridge queries
+`AudioManager.getAudioDevicesForAttributes` for anticipated `USAGE_MEDIA`
+routing, checks that music/speech routes agree, and excludes ambiguous or
+speaker-only outputs. A connected-device event only triggers this query; it
+does not authorize playback. Bluetooth address/identity may be hidden or change,
+in which case automatic reconnect conservatively does not occur. Older Android
+versions lack this public routing query: unplug/noisy events still pause and
+standard Bluetooth/lock-screen play remains available, but inventory additions
+never auto-resume. iOS checks actual `AVAudioSession.currentRoute` output UIDs.
+Do not infer a guarantee of Android's exact libmpv AudioTrack route from an
+anticipated routing query; device/OEM validation remains mandatory.
+
+This is standard Bluetooth media/AVRCP support, including compatible Tesla
+Bluetooth controls, **not** a native Tesla app, Android Auto certification, or
+CarPlay entitlement. OS process kill, force-stop, battery policies, and iOS
+suspension of an idle player can end the session. No resurrection or
+indefinitely running paused process is promised.
+
+Before a mobile release, validate on physical Android and iOS devices:
+
+- Stream and local playback through screen-off/background transitions; long
+  chapter boundaries, seeks, network stalls, and expiring URLs.
+- Lock-screen/notification play, pause, seek, next, previous, rate, and stop;
+  wired and Bluetooth buttons; real vehicle AVRCP, including Tesla if available.
+- Playing-versus-paused unplug/reconnect, fast route flaps, different devices,
+  multiple outputs, route selection while still connected, hidden Bluetooth
+  identities, and Android below/above API 33.
+- Phone calls, navigation duck requests (spoken audio pauses), focus denial,
+  overlapping interruptions, unknown endings, manual pause during interruption,
+  and sleep expiry during load/seek/focus acquisition.
+- Android 12+ foreground restrictions, Android 14+ media-playback service
+  permission, OEM battery restrictions, notification removal, iOS background
+  audio capability, user force-stop, task removal, and cold restore without
+  autoplay. Verify media_kit does not subsequently override the speech session.
+
+No Android SDK/toolchain changes or real-device validation were performed in
+this implementation task; Linux policy tests are not evidence for these gates.
+Official references consulted 2026-09-21:
+[audio_service](https://pub.dev/packages/audio_service),
+[audio_session](https://pub.dev/packages/audio_session),
+[Android anticipated media routing](https://developer.android.com/reference/android/media/AudioManager#getAudioDevicesForAttributes(android.media.AudioAttributes)),
+[Android per-player routing](https://developer.android.com/reference/android/media/AudioRouting#getRoutedDevice()).

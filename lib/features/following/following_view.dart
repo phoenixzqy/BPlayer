@@ -24,29 +24,47 @@ class FollowingView extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
-      if (!controller.signedIn) {
+      if (!controller.signedIn && !controller.favoritesOnly) {
         return EmptyState(
           icon: Icons.people_outline,
           title: context.l10n.followingHeading,
           message: controller.followingError == null
               ? context.l10n.followingSignIn
               : context.message(controller.followingError!),
-          action: FilledButton(
-            onPressed: onAccount,
-            child: Text(context.l10n.account),
+          action: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                onPressed: onAccount,
+                child: Text(context.l10n.account),
+              ),
+              if (controller.favorites != null)
+                OutlinedButton(
+                  onPressed: () => controller.showFavorites(true),
+                  child: Text(context.l10n.favoriteCreators),
+                ),
+            ],
           ),
         );
       }
       final creator = controller.selected;
       final browsing = creator != null;
+      final local = controller.favoritesOnly;
       final busy = browsing
           ? controller.loadingCreator
+          : local
+          ? controller.loadingFavorites
           : controller.loadingFollowing;
       final error = browsing
           ? controller.creatorError
+          : local
+          ? controller.favoriteError
           : controller.followingError;
       final loaded = browsing
           ? controller.creatorLoaded
+          : local
+          ? controller.favoritesLoaded
           : controller.followingLoaded;
       final page = browsing ? controller.creatorPage : controller.followingPage;
       final hasMore = browsing
@@ -62,6 +80,8 @@ class FollowingView extends StatelessWidget {
           : collections.length;
       Future<void> load(int next) => browsing
           ? controller.loadCreator(page: next)
+          : local
+          ? controller.loadFavorites()
           : controller.loadFollowing(page: next);
       return CustomScrollView(
         key: ValueKey('${creator?.id}:${controller.content.name}'),
@@ -91,6 +111,20 @@ class FollowingView extends StatelessWidget {
                             style: Theme.of(context).textTheme.headlineSmall,
                           ),
                         ),
+                        if (controller.favorites != null)
+                          IconButton(
+                            tooltip: controller.isFavorite(creator.id)
+                                ? context.l10n.favoriteRemove
+                                : context.l10n.favoriteAdd,
+                            onPressed: controller.savingFavorite
+                                ? null
+                                : () => controller.toggleFavorite(creator),
+                            icon: Icon(
+                              controller.isFavorite(creator.id)
+                                  ? Icons.star
+                                  : Icons.star_border,
+                            ),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -119,6 +153,27 @@ class FollowingView extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(context.l10n.followingReadOnly),
+                    if (controller.favorites != null) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: Text(context.l10n.followingHeading),
+                            selected: !local,
+                            onSelected: (_) => controller.showFavorites(false),
+                          ),
+                          ChoiceChip(
+                            label: Text(context.l10n.favoriteCreators),
+                            selected: local,
+                            onSelected: (_) => controller.showFavorites(true),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(context.l10n.favoriteScope),
+                    ],
                     const SizedBox(height: 16),
                     TextFormField(
                       key: ValueKey(
@@ -128,18 +183,20 @@ class FollowingView extends StatelessWidget {
                       maxLength: 120,
                       onChanged: controller.setFilter,
                       decoration: InputDecoration(
-                        labelText: context.l10n.filterFollowingPage,
+                        labelText: local
+                            ? context.l10n.favoriteFilter
+                            : context.l10n.filterFollowingPage,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(context.l10n.followingFilterHelp),
+                    if (!local) Text(context.l10n.followingFilterHelp),
                   ],
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     onPressed: busy ? null : () => load(1),
                     icon: const Icon(Icons.refresh),
                     label: Text(
-                      browsing
+                      browsing || local
                           ? context.l10n.refresh
                           : context.l10n.syncFollowing,
                     ),
@@ -158,6 +215,16 @@ class FollowingView extends StatelessWidget {
                     ),
                     if (loaded) Text(context.l10n.previousPageRetained),
                   ],
+                  if (controller.favoriteError != null &&
+                      controller.favoriteError != error) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      context.message(controller.favoriteError!),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
                   if (!loaded && !busy && error == null) ...[
                     const SizedBox(height: 20),
                     Text(context.l10n.followingSyncHelp),
@@ -167,6 +234,8 @@ class FollowingView extends StatelessWidget {
                     Text(
                       browsing
                           ? context.l10n.creatorPageStatus(page)
+                          : local
+                          ? context.l10n.favoriteCreators
                           : context.l10n.followingPageStatus(
                               page,
                               controller.followingTotal,
@@ -177,6 +246,8 @@ class FollowingView extends StatelessWidget {
                       Text(
                         browsing
                             ? context.l10n.creatorPageEmpty
+                            : local
+                            ? context.l10n.favoriteEmpty
                             : controller.filter.trim().isEmpty
                             ? context.l10n.followingEmpty
                             : context.l10n.followingFilterEmpty,
@@ -200,7 +271,23 @@ class FollowingView extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(context.l10n.creatorBrowseAction),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: controller.favorites == null
+                      ? const Icon(Icons.chevron_right)
+                      : IconButton(
+                          tooltip: controller.isFavorite(item.id)
+                              ? context.l10n.favoriteRemove
+                              : context.l10n.favoriteAdd,
+                          onPressed:
+                              controller.savingFavorite ||
+                                  controller.loadingFavorites
+                              ? null
+                              : () => controller.toggleFavorite(item),
+                          icon: Icon(
+                            controller.isFavorite(item.id)
+                                ? Icons.star
+                                : Icons.star_border,
+                          ),
+                        ),
                   onTap: () => controller.openCreator(item),
                 );
               }
@@ -243,7 +330,7 @@ class FollowingView extends StatelessWidget {
               );
             },
           ),
-          if (loaded)
+          if (loaded && (browsing || !local))
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(24),

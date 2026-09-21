@@ -4,8 +4,9 @@ import 'package:flutter/foundation.dart';
 import '../../core/contracts.dart';
 import '../../core/history.dart';
 import '../../core/models.dart';
+import '../../core/mobile_audio.dart';
 
-class PlayerController extends ChangeNotifier {
+class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   PlayerController(
     this.engine,
     this.resolver,
@@ -13,6 +14,7 @@ class PlayerController extends ChangeNotifier {
     HistoryRepository? history,
     Random? random,
     DateTime Function()? clock,
+    this.audioFocus,
   }) : history =
            history ??
            (repository is HistoryRepository
@@ -37,6 +39,7 @@ class PlayerController extends ChangeNotifier {
       }),
       engine.completed.listen((v) {
         if (!v || !_loaded || _closed) return;
+        if (_lastPlayPauseGeneration != _pauseGeneration) return;
         if (_opening) {
           _completedTrackId = _positionTrackId;
         } else {
@@ -47,6 +50,13 @@ class PlayerController extends ChangeNotifier {
     ]);
   }
   final AudioEngine engine;
+  final PlaybackAudioFocus? audioFocus;
+  int _playbackRevision = 0;
+  @override
+  int get playbackRevision => _playbackRevision;
+  int _pauseGeneration = 0;
+  int _transitionPauseGeneration = 0;
+  int _lastPlayPauseGeneration = -1;
   final PlaybackResolver resolver;
   final LibraryRepository repository;
   final HistoryRepository? history;
@@ -54,8 +64,21 @@ class PlayerController extends ChangeNotifier {
   final DateTime Function() _clock;
   final historyRevision = ValueNotifier(0);
   Album? _album;
+  @override
   Album? get album => _album;
   String? get albumId => _album?.id;
+  bool _retainingAlbumSnapshot = false;
+  bool get retainingAlbumSnapshot => _retainingAlbumSnapshot;
+
+  /// A committed source refresh must not replace the active listening session.
+  /// Explicit replay selects fresh data; explicit deletion still stops playback.
+  void retainAlbumSnapshot(String id) {
+    if (_closed || _album?.id != id || _retainingAlbumSnapshot) return;
+    _album = _album!.copyWith(tracks: queue);
+    _retainingAlbumSnapshot = true;
+    notifyListeners();
+  }
+
   PlaybackMode _mode = PlaybackMode.sequential;
   PlaybackMode get mode => _mode;
   final List<String> _heard = [];
@@ -68,18 +91,26 @@ class PlayerController extends ChangeNotifier {
   bool _openSequencePlayed = false;
   ({String? albumId, Track track, int? sessionId})? _historyOwner;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
-  final position = ValueNotifier(Duration.zero);
-  final duration = ValueNotifier(Duration.zero);
+  @override
+  final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
+  @override
+  final ValueNotifier<Duration> duration = ValueNotifier(Duration.zero);
   List<Track> queue = [];
   int index = 0;
+  @override
   Track? get current => queue.isEmpty ? null : queue[index];
+  @override
   bool isPlaying = false;
+  @override
   bool buffering = false;
   bool _opening = false;
   Completer<void>? _transitionDone;
+  @override
   bool get loading => _opening;
+  @override
   double rate = 1;
   String? error;
+  @override
   AppMessage? errorMessage;
   void _setError(MessageKey key) {
     errorMessage = AppMessage(key);
@@ -109,7 +140,10 @@ class PlayerController extends ChangeNotifier {
 
   void _engineError(String message) {
     if (_closed) return;
-    final resumePlaying = isPlaying;
+    ++_playbackRevision;
+    final pauseGeneration = _pauseGeneration;
+    final resumePlaying = _lastPlayPauseGeneration == _pauseGeneration;
+    _lastPlayPauseGeneration = -1;
     _loaded = false;
     _openFailed = true;
     if (current?.kind == SourceKind.bilibili &&
@@ -122,7 +156,10 @@ class PlayerController extends ChangeNotifier {
         unawaited(
           _transition(() async {
             await persist();
-            await _open(retry: true, playAfter: resumePlaying);
+            await _open(
+              retry: true,
+              playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
+            );
           }).catchError(_playbackError),
         );
       }
@@ -199,6 +236,8 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> _transition(Future<void> Function() action) async {
     if (_opening || _closed) return;
+    ++_playbackRevision;
+    _transitionPauseGeneration = _pauseGeneration;
     _opening = true;
     final done = _transitionDone = Completer<void>();
     notifyListeners();
@@ -208,6 +247,7 @@ class PlayerController extends ChangeNotifier {
       if (_openFailed && !_closed) {
         try {
           await engine.stop();
+          await audioFocus?.deactivate();
           isPlaying = false;
           buffering = false;
         } catch (value) {
@@ -222,7 +262,10 @@ class PlayerController extends ChangeNotifier {
       _completedTrackId = null;
       if (!_closed) {
         notifyListeners();
-        if (completed != null && completed == _positionTrackId && _loaded) {
+        if (completed != null &&
+            completed == _positionTrackId &&
+            _loaded &&
+            _transitionPauseGeneration == _pauseGeneration) {
           unawaited(next().catchError(_navigationError));
         }
       }
@@ -241,6 +284,7 @@ class PlayerController extends ChangeNotifier {
         await persist();
         _loaded = false;
         await engine.stop();
+        await audioFocus?.deactivate();
         _selectQueue(const [], 0);
         _openFailed = false;
         _retryAfterOpen = false;
@@ -353,6 +397,7 @@ class PlayerController extends ChangeNotifier {
     queue = List.unmodifiable(tracks);
     index = at;
     _album = album;
+    _retainingAlbumSnapshot = false;
     _mode = mode;
     _resumeOverride = resume;
     _pendingSeek = null;
@@ -377,10 +422,18 @@ class PlayerController extends ChangeNotifier {
       ..shuffle(_random);
   }
 
-  Future<Album> _existingAlbum(Album requested) async {
+  Future<Album> _existingAlbum(
+    Album requested, {
+    bool allowRetainedSnapshot = false,
+  }) async {
     final existing = history == null
         ? requested
         : await history!.historyAlbum(requested.id);
+    if (allowRetainedSnapshot &&
+        _retainingAlbumSnapshot &&
+        requested.id == albumId) {
+      return _album!;
+    }
     if (existing == null) {
       throw const AppFailure.localized(MessageKey.albumMissing);
     }
@@ -429,7 +482,11 @@ class PlayerController extends ChangeNotifier {
     await _transition(() async {
       await persist();
       if (_closed) return;
-      final fresh = _album == null ? null : await _existingAlbum(_album!);
+      final fresh = _album == null
+          ? null
+          : _retainingAlbumSnapshot
+          ? _album
+          : await _existingAlbum(_album!, allowRetainedSnapshot: true);
       if (_closed) return;
       final tracks = fresh?.tracks ?? queue;
       final selectedIndex = tracks.indexWhere(
@@ -500,10 +557,13 @@ class PlayerController extends ChangeNotifier {
   });
 
   Future<bool> _refreshAlbumQueue() async {
-    if (_album == null || history == null) return true;
+    if (_album == null || history == null || _retainingAlbumSnapshot) {
+      return true;
+    }
     final selected = current;
     final fresh = await history!.historyAlbum(_album!.id);
     if (_closed) return false;
+    if (_retainingAlbumSnapshot) return true;
     final at = selected == null || fresh == null
         ? -1
         : fresh.tracks.indexWhere(
@@ -511,6 +571,7 @@ class PlayerController extends ChangeNotifier {
           );
     if (fresh == null || at < 0) {
       await engine.pause();
+      await audioFocus?.deactivate();
       _loaded = false;
       _setError(
         fresh == null ? MessageKey.albumMissing : MessageKey.chapterMissing,
@@ -599,6 +660,8 @@ class PlayerController extends ChangeNotifier {
     _openFailed = false;
     _completedTrackId = null;
     final generation = ++_generation;
+    final pauseGeneration = _transitionPauseGeneration;
+    _lastPlayPauseGeneration = -1;
     _loaded = false;
     error = null;
     errorMessage = null;
@@ -643,13 +706,13 @@ class PlayerController extends ChangeNotifier {
       await engine.setRate(rate);
       _checkOpen(generation);
       _loaded = true;
-      if (playAfter) await engine.play();
+      final played = playAfter && await _playWithFocus(pauseGeneration);
       _checkOpen(generation);
       if (history == null) await repository.saveLastTrack(track.id);
       _checkOpen(generation);
       _resumeOverride = null;
       _pendingSeek = null;
-      if (playAfter && !_openSequencePlayed) {
+      if (played && !_openSequencePlayed) {
         _markHeard();
         _openSequencePlayed = true;
         await _recordPlay();
@@ -672,38 +735,147 @@ class PlayerController extends ChangeNotifier {
       _openFailed = true;
     }
     if (_retryAfterOpen && !_closed) {
-      await _open(retry: true, playAfter: playAfter);
+      await _open(
+        retry: true,
+        playAfter: playAfter && pauseGeneration == _pauseGeneration,
+      );
     }
     if (!_retryAfterOpen) _heardTarget = null;
   }
 
-  Future<void> toggle() => _transition(() async {
-    if (current == null) return;
-    if ((!_loaded || !isPlaying) && !await _refreshAlbumQueue()) return;
-    if (!_loaded) {
-      await _open();
-      return;
+  Future<bool> _playWithFocus(
+    int pauseGeneration, {
+    Set<String>? expectedRoute,
+  }) async {
+    if (_closed || _openFailed || pauseGeneration != _pauseGeneration) {
+      return false;
     }
-    if (isPlaying) {
-      await engine.pause();
-      await persist();
-    } else {
+    final bool granted;
+    try {
+      granted =
+          await audioFocus?.activate(expectedRoute: expectedRoute) ?? true;
+    } catch (_) {
+      _setError(MessageKey.mobileAudioFailed);
+      notifyListeners();
+      throw const AppFailure.localized(MessageKey.mobileAudioFailed);
+    }
+    if (_closed || _openFailed || pauseGeneration != _pauseGeneration) {
+      await audioFocus?.deactivate();
+      return false;
+    }
+    if (!granted) {
+      _setError(MessageKey.mobileAudioFocusDenied);
+      notifyListeners();
+      throw const AppFailure.localized(MessageKey.mobileAudioFocusDenied);
+    }
+    if (errorMessage?.key == MessageKey.mobileAudioFocusDenied ||
+        errorMessage?.key == MessageKey.mobileAudioFailed) {
+      errorMessage = null;
+      error = null;
+    }
+    _lastPlayPauseGeneration = pauseGeneration;
+    try {
       await engine.play();
-      if (!_openFailed && !_closed) {
-        if (!_openSequencePlayed) {
-          _markHeard();
-          _openSequencePlayed = true;
-        }
-        await _recordPlay();
-      }
+    } catch (_) {
+      _lastPlayPauseGeneration = -1;
+      await engine.pause();
+      await audioFocus?.deactivate();
+      rethrow;
     }
-  });
+    if (_closed || pauseGeneration != _pauseGeneration) {
+      await engine.pause();
+      return false;
+    }
+    return true;
+  }
 
+  Future<void> toggle() {
+    if (_opening || _closed) return Future.value();
+    return isPlaying ? pause() : play();
+  }
+
+  @override
+  Future<void> play({int? expectedRevision, Set<String>? expectedRoute}) {
+    if (expectedRevision != null && expectedRevision != playbackRevision) {
+      return Future.value();
+    }
+    if (expectedRevision != null && !_loaded) return Future.value();
+    return _transition(() async {
+      if (current == null) return;
+      final pauseGeneration = _pauseGeneration;
+      if ((!_loaded || !isPlaying) && !await _refreshAlbumQueue()) return;
+      if (!_loaded) {
+        await _open();
+        return;
+      }
+      if (!isPlaying) {
+        final played = await _playWithFocus(
+          pauseGeneration,
+          expectedRoute: expectedRoute,
+        );
+        if (played && !_openFailed && !_closed) {
+          if (!_openSequencePlayed) {
+            _markHeard();
+            _openSequencePlayed = true;
+          }
+          await _recordPlay();
+        }
+      }
+    });
+  }
+
+  @override
+  Future<void> pause({bool releaseFocus = true}) async {
+    if (_closed) return;
+    final revision = ++_playbackRevision;
+    ++_pauseGeneration;
+    // Cancel pending play before waiting for a load/seek or focus acquisition.
+    await engine.pause();
+    while (_transitionDone != null) {
+      await _transitionDone!.future;
+    }
+    if (_closed || revision != _playbackRevision) return;
+    await engine.pause();
+    isPlaying = false;
+    if (releaseFocus) await audioFocus?.deactivate();
+    await persist();
+    notifyListeners();
+  }
+
+  @override
+  Future<void> stop() async {
+    final pending = pause();
+    final revision = playbackRevision;
+    await pending;
+    if (_closed || revision != playbackRevision) return;
+    await engine.stop();
+    _loaded = false;
+    notifyListeners();
+  }
+
+  @override
+  void reportMobileAudioFailure() {
+    if (_closed) return;
+    ++_playbackRevision;
+    ++_pauseGeneration;
+    _loaded = false;
+    _openFailed = true;
+    _setError(MessageKey.mobileAudioFailed);
+    notifyListeners();
+    if (!_opening) {
+      unawaited(_transition(persist).catchError(_playbackError));
+    }
+  }
+
+  @override
   Future<void> seek(Duration value) => _transition(() => _seek(value));
 
   Future<void> _seek(Duration value) async {
     if (current == null) return;
-    final resumePlaying = isPlaying;
+    // Native play replies can arrive before the public playing event. Preserve
+    // the accepted play intent across our temporary pause, not a lagging event.
+    final resumePlaying = _lastPlayPauseGeneration == _pauseGeneration;
+    final pauseGeneration = _transitionPauseGeneration;
     final bounded = Duration(
       milliseconds: value.inMilliseconds.clamp(
         0,
@@ -721,9 +893,16 @@ class PlayerController extends ChangeNotifier {
     }
     _retryAfterOpen = false;
     try {
+      // The engine's native seek can resume itself. Pause first so every resume
+      // passes through focus and cancellation checks, including route loss
+      // while libmpv is waiting for a remote seek to become ready.
+      await engine.pause();
       await engine.seek(bounded);
       if (_closed) return;
-      if (!_openFailed) _pendingSeek = null;
+      if (!_openFailed) {
+        _pendingSeek = null;
+        if (resumePlaying) await _playWithFocus(pauseGeneration);
+      }
     } catch (value) {
       _loaded = false;
       if (!_openFailed) {
@@ -740,12 +919,17 @@ class PlayerController extends ChangeNotifier {
     if (_closed) return;
     await persist();
     if (_retryAfterOpen) {
-      await _open(retry: true, playAfter: resumePlaying);
+      await _open(
+        retry: true,
+        playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
+      );
     }
   }
 
+  @override
   Future<void> skip(int seconds) =>
       seek(position.value + Duration(seconds: seconds));
+  @override
   Future<void> next() => _transition(() async {
     await persist();
     if (_closed || !await _refreshAlbumQueue()) return;
@@ -779,11 +963,13 @@ class PlayerController extends ChangeNotifier {
       await _open();
     } else {
       await engine.pause();
+      await audioFocus?.deactivate();
       await persist();
       _loaded = false;
     }
   });
 
+  @override
   Future<void> previous() => _transition(() async {
     if (queue.isEmpty) return;
     if (!await _refreshAlbumQueue()) return;
@@ -810,6 +996,7 @@ class PlayerController extends ChangeNotifier {
     }
   });
 
+  @override
   Future<void> setRate(double value) => _transition(() async {
     await engine.setRate(value);
     if (_closed) return;
@@ -833,7 +1020,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> _stopForSleep() async {
     try {
-      await engine.pause();
+      await pause();
     } catch (value) {
       if (_closed) return;
       _setException(value, MessageKey.playbackFailed);
@@ -858,12 +1045,15 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> shutdown() async {
     _closed = true;
+    ++_playbackRevision;
+    ++_pauseGeneration;
     ++_generation;
     _sleep?.cancel();
     for (final s in _subscriptions) {
       await s.cancel();
     }
     await persist();
+    await audioFocus?.deactivate();
     await engine.dispose();
   }
 

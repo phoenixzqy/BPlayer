@@ -1,0 +1,107 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:bplayer/app/player_theme.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/preferences.dart';
+import 'package:bplayer/features/settings/settings_controller.dart';
+import 'package:bplayer/infrastructure/persistence/file_preferences.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _FailingAppearance
+    implements PreferencesStore, AppearancePreferencesStore {
+  @override
+  Future<String?> readLanguage() async => null;
+  @override
+  Future<void> writeLanguage(String languageCode) async {}
+  @override
+  Future<AppearancePreferences> readAppearance() async =>
+      const AppearancePreferences();
+  @override
+  Future<void> writeAppearance(AppearancePreferences appearance) async =>
+      throw const FileSystemException('fixture');
+}
+
+void main() {
+  test(
+    'appearance persists separately without migrating legacy language',
+    () async {
+      final directory = Directory(
+        '.scratch/appearance-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await directory.create(recursive: true);
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/language.preference');
+      await file.writeAsString('zh');
+      final settings = SettingsController(store: FilePreferences(file));
+      await settings.load();
+      expect(settings.locale.languageCode, 'zh');
+      expect(settings.palette, AppPalette.spotify);
+      await settings.setAppearance(
+        palette: AppPalette.bilibili,
+        brightness: AppBrightness.dark,
+      );
+      expect(await file.readAsString(), 'zh');
+      final restarted = SettingsController(store: FilePreferences(file));
+      await restarted.load();
+      expect(restarted.palette, AppPalette.bilibili);
+      expect(restarted.themeMode, ThemeMode.dark);
+      await restarted.setLanguage('en');
+      final third = SettingsController(store: FilePreferences(file));
+      await third.load();
+      expect(third.locale.languageCode, 'en');
+      expect(third.palette, AppPalette.bilibili);
+      expect(await File('${file.path}.appearance.new').exists(), isFalse);
+      await File('${file.path}.appearance').writeAsString('invalid');
+      await third.load();
+      expect(third.palette, AppPalette.spotify);
+      expect(third.themeMode, ThemeMode.system);
+      settings.dispose();
+      restarted.dispose();
+      third.dispose();
+    },
+  );
+
+  test('failed appearance write preserves previous state', () async {
+    final settings = SettingsController(store: _FailingAppearance());
+    await expectLater(
+      settings.setAppearance(palette: AppPalette.bilibili),
+      throwsA(isA<AppFailure>()),
+    );
+    expect(settings.palette, AppPalette.spotify);
+    expect(settings.saving, isFalse);
+    settings.dispose();
+  });
+
+  test('all theme content pairs meet WCAG normal-text contrast', () {
+    for (final palette in AppPalette.values) {
+      for (final brightness in Brightness.values) {
+        for (final highContrast in [false, true]) {
+          final colors = playerTheme(
+            palette,
+            brightness,
+            highContrast: highContrast,
+          ).colorScheme;
+          for (final pair in [
+            (colors.primary, colors.onPrimary),
+            (colors.primaryContainer, colors.onPrimaryContainer),
+            (colors.secondary, colors.onSecondary),
+            (colors.secondaryContainer, colors.onSecondaryContainer),
+            (colors.surface, colors.onSurface),
+            (colors.surfaceContainerHigh, colors.onSurface),
+            (colors.surface, colors.onSurfaceVariant),
+            (colors.error, colors.onError),
+          ]) {
+            final a = pair.$1.computeLuminance();
+            final b = pair.$2.computeLuminance();
+            expect(
+              (math.max(a, b) + .05) / (math.min(a, b) + .05),
+              greaterThanOrEqualTo(4.5),
+              reason: '$palette $brightness highContrast=$highContrast $pair',
+            );
+          }
+        }
+      }
+    }
+  });
+}

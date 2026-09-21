@@ -3,6 +3,7 @@ import '../../core/contracts.dart';
 import '../../core/artwork.dart';
 import '../../core/catalog.dart';
 import '../../core/models.dart';
+import '../../core/catalog_request.dart';
 
 enum DiscoveryMode { videos, collections }
 
@@ -23,8 +24,10 @@ class DiscoveryController extends ChangeNotifier {
   List<Track> preview = [];
   CoverUri? previewCover;
   String? previewTitle;
+  AlbumProvenance? previewProvenance;
   bool searched = false;
   bool _disposed = false;
+  CatalogRequest? _previewRequest;
   String filter = '';
   final Set<String> selected = {};
   int _page = 1;
@@ -66,6 +69,7 @@ class DiscoveryController extends ChangeNotifier {
     preview = [];
     previewCover = null;
     previewTitle = null;
+    previewProvenance = null;
     selected.clear();
     errorMessage = null;
     hasMore = false;
@@ -154,17 +158,31 @@ class DiscoveryController extends ChangeNotifier {
         preview = [];
         previewCover = null;
         previewTitle = null;
+        previewProvenance = null;
         selected.clear();
         final catalog = _catalog;
-        final snapshot = catalog is SourcePreviewCatalog
-            ? await (catalog as SourcePreviewCatalog).previewSource(source)
-            : SourcePreview(await catalog.importSource(source));
+        final request = CatalogRequest();
+        _previewRequest = request;
+        late SourcePreview snapshot;
+        try {
+          snapshot = catalog is CancellableSourcePreviewCatalog
+              ? await (catalog as CancellableSourcePreviewCatalog)
+                    .previewSource(source, request: request)
+              : catalog is SourcePreviewCatalog
+              ? await (catalog as SourcePreviewCatalog).previewSource(source)
+              : SourcePreview(await catalog.importSource(source));
+        } finally {
+          request.cancel();
+          _previewRequest = null;
+        }
+        if (_disposed) return;
         preview = snapshot.tracks;
         previewCover =
             snapshot.cover ??
             cover ??
             (preview.isEmpty ? null : preview.first.cover);
         previewTitle = snapshot.title ?? title;
+        previewProvenance = snapshot.provenance;
         selected.addAll(preview.map((t) => t.id));
       });
   void toggle(String id, bool value) {
@@ -182,6 +200,7 @@ class DiscoveryController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _previewRequest?.cancel();
     super.dispose();
   }
 }

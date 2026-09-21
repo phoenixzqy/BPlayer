@@ -1,10 +1,52 @@
 import 'dart:io';
+import 'dart:convert';
 import '../../core/preferences.dart';
 
-/// One bounded preference, separate from library data and credentials.
-class FilePreferences implements PreferencesStore {
+/// Bounded preferences, separate from library data and credentials.
+class FilePreferences implements PreferencesStore, AppearancePreferencesStore {
   FilePreferences(this.file);
   final File file;
+  File get _appearanceFile => File('${file.path}.appearance');
+
+  @override
+  Future<AppearancePreferences> readAppearance() async {
+    final source = _appearanceFile;
+    if (!await source.exists() || await source.length() > 256) {
+      return const AppearancePreferences();
+    }
+    try {
+      final json = jsonDecode(await source.readAsString());
+      if (json is! Map<String, dynamic>) {
+        return const AppearancePreferences();
+      }
+      return AppearancePreferences(
+        palette: AppPalette.values.firstWhere(
+          (value) => value.name == json['palette'],
+          orElse: () => AppPalette.spotify,
+        ),
+        brightness: AppBrightness.values.firstWhere(
+          (value) => value.name == json['brightness'],
+          orElse: () => AppBrightness.system,
+        ),
+      );
+    } on FormatException {
+      return const AppearancePreferences();
+    }
+  }
+
+  @override
+  Future<void> writeAppearance(AppearancePreferences appearance) async {
+    await file.parent.create(recursive: true);
+    final staging = File('${_appearanceFile.path}.new');
+    await staging.writeAsString(
+      jsonEncode({
+        'palette': appearance.palette.name,
+        'brightness': appearance.brightness.name,
+      }),
+      flush: true,
+    );
+    await staging.rename(_appearanceFile.path);
+  }
 
   @override
   Future<String?> readLanguage() async {

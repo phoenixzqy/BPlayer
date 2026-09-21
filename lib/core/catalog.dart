@@ -1,5 +1,6 @@
 import 'artwork.dart';
 import 'models.dart';
+import 'catalog_request.dart';
 
 enum CollectionKind { season, series }
 
@@ -39,12 +40,34 @@ abstract interface class RelatedCollectionCatalog {
 }
 
 class SourcePreview {
-  const SourcePreview(this.tracks, {this.title, this.cover});
+  const SourcePreview(
+    this.tracks, {
+    this.title,
+    this.cover,
+    this.source,
+    this.isComplete = false,
+  });
   final List<Track> tracks;
   final String? title;
   final CoverUri? cover;
+  final AlbumSourceIdentity? source;
+  final bool isComplete;
+  AlbumProvenance? get provenance => !isComplete || source == null
+      ? null
+      : AlbumProvenance(
+          source: source!,
+          tracks: tracks,
+          title: title,
+          cover: cover,
+        );
 }
 
 abstract interface class SourcePreviewCatalog {
   Future<SourcePreview> previewSource(String source);
+}
+
+abstract interface class CancellableSourcePreviewCatalog
+    implements SourcePreviewCatalog {
+  @override
+  Future<SourcePreview> previewSource(String source, {CatalogRequest? request});
 }

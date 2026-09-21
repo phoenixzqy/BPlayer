@@ -4,8 +4,15 @@ import '../../core/contracts.dart';
 import '../../core/artwork.dart';
 import '../../core/history.dart';
 import '../../core/models.dart';
+import '../../core/album_source.dart';
+import '../../core/following.dart';
 
-class SqliteLibrary implements LibraryRepository, HistoryRepository {
+class SqliteLibrary
+    implements
+        LibraryRepository,
+        HistoryRepository,
+        SourceSyncRepository,
+        FavoriteCreatorRepository {
   SqliteLibrary._(this.database);
   final Database database;
   static Future<SqliteLibrary> open(
@@ -15,10 +22,10 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onCreate: (db, version) async {
           await db.execute(
-            'CREATE TABLE albums(id TEXT PRIMARY KEY, title TEXT NOT NULL, tracks TEXT NOT NULL, cover TEXT)',
+            'CREATE TABLE albums(id TEXT PRIMARY KEY, title TEXT NOT NULL, tracks TEXT NOT NULL, cover TEXT, provenance TEXT)',
           );
           await db.execute(
             'CREATE TABLE progress(track_id TEXT PRIMARY KEY, milliseconds INTEGER NOT NULL)',
@@ -33,6 +40,7 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
             'CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, track_id TEXT NOT NULL, milliseconds INTEGER NOT NULL, label TEXT NOT NULL)',
           );
           await _createHistoryTables(db);
+          await _createFavorites(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createHistoryTables(db);
@@ -45,10 +53,73 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
               'AND NOT EXISTS (SELECT 1 FROM albums WHERE albums.id = playback_history.album_id)',
             );
           }
+          if (oldVersion < 5) {
+            await db.execute('ALTER TABLE albums ADD COLUMN provenance TEXT');
+            await _createFavorites(db);
+          }
         },
       ),
     );
     return SqliteLibrary._(db);
+  }
+
+  static Future<void> _createFavorites(DatabaseExecutor db) => db.execute(
+    'CREATE TABLE favorite_creators(id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT)',
+  );
+
+  @override
+  Future<List<FollowedCreator>> loadFavoriteCreators() async =>
+      (await database.query(
+            'favorite_creators',
+            orderBy: 'rowid DESC',
+            limit: favoriteCreatorLimit,
+          ))
+          .map(
+            (row) => FollowedCreator(
+              id: row['id'] as String,
+              name: row['name'] as String,
+              avatar: CoverUri.parse(row['avatar']),
+            ),
+          )
+          .toList();
+
+  @override
+  Future<void> saveFavoriteCreator(FollowedCreator creator) async {
+    if (!RegExp(r'^[1-9]\d*$').hasMatch(creator.id) ||
+        creator.name.trim().isEmpty ||
+        creator.name.length > 500) {
+      throw const AppFailure.localized(MessageKey.invalidCreator);
+    }
+    await database.transaction((txn) async {
+      final existing = await txn.query(
+        'favorite_creators',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [creator.id],
+      );
+      final count =
+          (await txn.rawQuery(
+                'SELECT COUNT(*) AS total FROM favorite_creators',
+              )).single['total']
+              as int;
+      if (existing.isEmpty && count >= favoriteCreatorLimit) {
+        throw const AppFailure.localized(MessageKey.favoriteLimit);
+      }
+      await txn.insert('favorite_creators', {
+        'id': creator.id,
+        'name': creator.name,
+        'avatar': creator.avatar?.toString(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  @override
+  Future<void> removeFavoriteCreator(String id) async {
+    await database.delete(
+      'favorite_creators',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   static Future<void> _createHistoryTables(DatabaseExecutor db) async {
@@ -76,6 +147,13 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
     id: row['id'] as String,
     title: row['title'] as String,
     cover: CoverUri.parse(row['cover']),
+    provenance: row['provenance'] == null
+        ? null
+        : AlbumProvenance.fromJson(
+            Map<String, dynamic>.from(
+              jsonDecode(row['provenance'] as String) as Map,
+            ),
+          ),
     tracks: (jsonDecode(row['tracks'] as String) as List)
         .map((value) => Track.fromJson(Map<String, dynamic>.from(value as Map)))
         .toList(),
@@ -93,59 +171,80 @@ class SqliteLibrary implements LibraryRepository, HistoryRepository {
   )).map(_album).toList();
   @override
   Future<void> saveAlbum(Album album) async {
+    await database.transaction((txn) => _saveAlbum(txn, album));
+  }
+
+  @override
+  Future<void> applySourceSync(Album expected, Album replacement) async {
+    await database.transaction((txn) async {
+      final rows = await txn.query(
+        'albums',
+        where: 'id = ?',
+        whereArgs: [expected.id],
+      );
+      if (replacement.id != expected.id ||
+          rows.isEmpty ||
+          albumSnapshot(_album(rows.single)) != albumSnapshot(expected)) {
+        throw const AppFailure.localized(MessageKey.sourceSyncConflict);
+      }
+      await _saveAlbum(txn, replacement);
+    });
+  }
+
+  Future<void> _saveAlbum(Transaction txn, Album album) async {
     if (album.tracks.length > 500) {
       throw const AppFailure.localized(MessageKey.chapterLimit);
     }
-    await database.transaction((txn) async {
-      await txn.insert('albums', {
-        'id': album.id,
-        'title': album.title,
-        'cover': album.cover?.toString(),
-        'tracks': jsonEncode(album.tracks.map((t) => t.toJson()).toList()),
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-      final tracks = {for (final track in album.tracks) track.id: track};
-      final oldPositions = await txn.query(
+    await txn.insert('albums', {
+      'id': album.id,
+      'title': album.title,
+      'cover': album.cover?.toString(),
+      'tracks': jsonEncode(album.tracks.map((t) => t.toJson()).toList()),
+      'provenance': album.provenance == null
+          ? null
+          : jsonEncode(album.provenance!.toJson()),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    final tracks = {for (final track in album.tracks) track.id: track};
+    final oldPositions = await txn.query(
+      'album_positions',
+      where: 'album_id = ?',
+      whereArgs: [album.id],
+    );
+    final removed = oldPositions
+        .where((row) {
+          final old = _track(row['track_json']);
+          final current = tracks[old.id];
+          return current == null || !sameTrackIdentity(old, current);
+        })
+        .map((row) => row['track_id'])
+        .toList();
+    if (removed.isNotEmpty) {
+      await txn.delete(
         'album_positions',
-        where: 'album_id = ?',
-        whereArgs: [album.id],
+        where:
+            'album_id = ? AND track_id IN (${List.filled(removed.length, '?').join(',')})',
+        whereArgs: [album.id, ...removed],
       );
-      final removed = oldPositions
-          .where((row) {
-            final old = _track(row['track_json']);
-            final current = tracks[old.id];
-            return current == null || !sameTrackIdentity(old, current);
-          })
-          .map((row) => row['track_id'])
-          .toList();
-      if (removed.isNotEmpty) {
-        await txn.delete(
-          'album_positions',
-          where:
-              'album_id = ? AND track_id IN (${List.filled(removed.length, '?').join(',')})',
-          whereArgs: [album.id, ...removed],
-        );
-      }
-      final resume = await txn.query(
+    }
+    final resume = await txn.query(
+      'album_history',
+      where: 'album_id = ?',
+      whereArgs: [album.id],
+    );
+    if (resume.isNotEmpty) {
+      final previous = _track(resume.single['track_json']);
+      final current = tracks[previous.id];
+      final available = current != null && sameTrackIdentity(previous, current);
+      await txn.update(
         'album_history',
+        {
+          'available': available ? 1 : 0,
+          if (available) 'track_json': jsonEncode(current.toJson()),
+        },
         where: 'album_id = ?',
         whereArgs: [album.id],
       );
-      if (resume.isNotEmpty) {
-        final previous = _track(resume.single['track_json']);
-        final current = tracks[previous.id];
-        final available =
-            current != null && sameTrackIdentity(previous, current);
-        await txn.update(
-          'album_history',
-          {
-            'available': available ? 1 : 0,
-            if (available) 'track_json': jsonEncode(current.toJson()),
-          },
-          where: 'album_id = ?',
-          whereArgs: [album.id],
-        );
-      }
-    });
+    }
   }
 
   @override

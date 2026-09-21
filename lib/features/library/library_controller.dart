@@ -2,12 +2,94 @@ import 'package:flutter/foundation.dart';
 import '../../core/contracts.dart';
 import '../../core/models.dart';
 import '../../core/artwork.dart';
+import '../../core/album_source.dart';
+import '../../core/catalog.dart';
+import '../../core/catalog_request.dart';
 
 class LibraryController extends ChangeNotifier {
-  LibraryController(this.repository, this.picker, [this.demo]);
+  LibraryController(
+    this.repository,
+    this.picker, [
+    this.demo,
+    this.sourceCatalog,
+  ]);
   final LibraryRepository repository;
   final LocalAudioPicker picker;
   final Catalog? demo;
+  final SourcePreviewCatalog? sourceCatalog;
+
+  /// Composition can retain a running queue without coupling imports to playback.
+  void Function(String albumId)? onSourceSyncApplied;
+  bool get canSyncSource =>
+      sourceCatalog != null && repository is SourceSyncRepository;
+  bool syncingSource = false;
+  bool _disposed = false;
+  CatalogRequest? _sourceRequest;
+
+  Future<SourceSyncPreview> previewSourceSync(Album album) async {
+    if (_disposed || !canSyncSource || album.provenance == null) {
+      throw const AppFailure.localized(MessageKey.sourceSyncUnavailable);
+    }
+    if (syncingSource) {
+      throw const AppFailure.localized(MessageKey.sourceSyncConflict);
+    }
+    syncingSource = true;
+    final request = CatalogRequest();
+    _sourceRequest = request;
+    notifyListeners();
+    try {
+      final catalog = sourceCatalog!;
+      final url = album.provenance!.source.canonicalUrl;
+      final snapshot = catalog is CancellableSourcePreviewCatalog
+          ? await catalog.previewSource(url, request: request)
+          : await catalog.previewSource(url);
+      if (_disposed || request.isCancelled) {
+        throw const AppFailure.localized(MessageKey.sourceSyncConflict);
+      }
+      final upstream = snapshot.provenance;
+      if (upstream == null) {
+        throw const AppFailure.localized(MessageKey.sourceSyncIncomplete);
+      }
+      final current = (await repository.loadAlbums())
+          .where((a) => a.id == album.id)
+          .firstOrNull;
+      if (current == null || albumSnapshot(current) != albumSnapshot(album)) {
+        throw const AppFailure.localized(MessageKey.sourceSyncConflict);
+      }
+      return SourceSyncPreview(album, upstream);
+    } finally {
+      request.cancel();
+      _sourceRequest = null;
+      syncingSource = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> applySourceSync(
+    SourceSyncPreview preview, {
+    bool removeMissing = false,
+    bool useSourceOrder = false,
+  }) async {
+    final repo = repository;
+    if (repo is! SourceSyncRepository) {
+      throw const AppFailure.localized(MessageKey.sourceSyncUnavailable);
+    }
+    final replacement = preview.apply(
+      removeMissing: removeMissing,
+      useSourceOrder: useSourceOrder,
+    );
+    await (repo as SourceSyncRepository).applySourceSync(
+      preview.album,
+      replacement,
+    );
+    if (!_disposed) onSourceSyncApplied?.call(replacement.id);
+    albums = albums
+        .map((a) => a.id == replacement.id ? replacement : a)
+        .toList();
+    if (selected?.id == replacement.id) selected = replacement;
+    if (!_disposed) notifyListeners();
+  }
+
   bool get canUseDemo => demo != null;
   List<Album> albums = [];
   Album? selected;
@@ -25,6 +107,7 @@ class LibraryController extends ChangeNotifier {
     String title, [
     List<Track> tracks = const [],
     CoverUri? cover,
+    AlbumProvenance? provenance,
   ]) async {
     if (albums.length >= 200) {
       throw const AppFailure.localized(MessageKey.albumLimit);
@@ -36,6 +119,7 @@ class LibraryController extends ChangeNotifier {
           : title.trim(),
       tracks: List.unmodifiable(tracks),
       cover: cover,
+      provenance: provenance,
     );
     await repository.saveAlbum(album);
     albums = [album, ...albums];
@@ -45,6 +129,17 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> update(Album album) async {
+    final previous = albums.where((a) => a.id == album.id).firstOrNull;
+    if (previous?.provenance != null && album.provenance != null) {
+      final current = album.tracks.map(sourceTrackIdentity).toSet();
+      album = album.copyWith(
+        provenance: album.provenance!.excluding(
+          previous!.tracks
+              .map(sourceTrackIdentity)
+              .where((id) => !current.contains(id)),
+        ),
+      );
+    }
     await repository.saveAlbum(album);
     albums = albums.map((a) => a.id == album.id ? album : a).toList();
     if (selected?.id == album.id) selected = album;
@@ -79,6 +174,7 @@ class LibraryController extends ChangeNotifier {
     if (catalog == null) {
       throw const AppFailure.localized(MessageKey.unknownDemo);
     }
+
     final tracks = await catalog.importSource('demo');
     final ids = tracks.map((track) => track.id).toSet();
     final existing = albums
@@ -89,5 +185,13 @@ class LibraryController extends ChangeNotifier {
     } else {
       await create(title ?? MessageKey.demoAlbum.diagnostic, tracks);
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    onSourceSyncApplied = null;
+    _sourceRequest?.cancel();
+    super.dispose();
   }
 }

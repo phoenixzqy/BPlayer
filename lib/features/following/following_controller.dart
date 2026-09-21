@@ -11,6 +11,7 @@ class FollowingController extends ChangeNotifier {
     required this.following,
     required this.creators,
     required this.account,
+    this.favorites,
   }) {
     _revision = account.accountRevision;
     _signedIn = account.signedIn;
@@ -19,6 +20,76 @@ class FollowingController extends ChangeNotifier {
   final FollowingCatalog following;
   final CreatorCatalog creators;
   final AccountScope account;
+  final FavoriteCreatorRepository? favorites;
+  List<FollowedCreator> favoriteCreators = [];
+  bool favoritesOnly = false;
+  bool favoritesLoaded = false;
+  bool loadingFavorites = false;
+  bool savingFavorite = false;
+  AppMessage? favoriteError;
+  bool isFavorite(String id) => favoriteCreators.any((item) => item.id == id);
+  Future<void> showFavorites(bool value) async {
+    favoritesOnly = value;
+    filter = '';
+    backToFollowing(notify: false);
+    notifyListeners();
+    if (value) await loadFavorites();
+  }
+
+  Future<void> loadFavorites() async {
+    if (_disposed || loadingFavorites || savingFavorite || favorites == null) {
+      return;
+    }
+    loadingFavorites = true;
+    favoriteError = null;
+    notifyListeners();
+    try {
+      final result = await favorites!.loadFavoriteCreators();
+      if (_disposed) return;
+      favoriteCreators = List.unmodifiable(result.take(favoriteCreatorLimit));
+      favoritesLoaded = true;
+    } catch (error) {
+      if (!_disposed) favoriteError = _message(error);
+    } finally {
+      loadingFavorites = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> toggleFavorite(FollowedCreator creator) async {
+    if (_disposed || savingFavorite || loadingFavorites || favorites == null) {
+      return;
+    }
+    if (!favoritesLoaded) {
+      await loadFavorites();
+      if (_disposed || !favoritesLoaded) return;
+    }
+    savingFavorite = true;
+    favoriteError = null;
+    notifyListeners();
+    try {
+      if (isFavorite(creator.id)) {
+        await favorites!.removeFavoriteCreator(creator.id);
+        if (_disposed) return;
+        favoriteCreators = favoriteCreators
+            .where((c) => c.id != creator.id)
+            .toList();
+      } else {
+        if (favoriteCreators.length >= favoriteCreatorLimit) {
+          throw const AppFailure.localized(MessageKey.favoriteLimit);
+        }
+        await favorites!.saveFavoriteCreator(creator);
+        if (_disposed) return;
+        favoriteCreators = [creator, ...favoriteCreators];
+      }
+    } catch (error) {
+      if (!_disposed) favoriteError = _message(error);
+    } finally {
+      savingFavorite = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   late int _revision;
   late bool _signedIn;
   bool _authorizationLost = false;
@@ -47,7 +118,7 @@ class FollowingController extends ChangeNotifier {
   bool get loadingCreator => _creatorRequest != null;
   List<FollowedCreator> get filteredCreators {
     final needle = filter.trim().toLowerCase();
-    return followed
+    return (favoritesOnly ? favoriteCreators : followed)
         .where((item) => item.name.toLowerCase().contains(needle))
         .toList();
   }
@@ -107,6 +178,7 @@ class FollowingController extends ChangeNotifier {
     _clear();
     _authorizationLost = message.key == MessageKey.loginRequired;
     followingError = message;
+    if (favoritesOnly) favoriteError = message;
     return true;
   }
 
@@ -122,6 +194,8 @@ class FollowingController extends ChangeNotifier {
     followingError = null;
     notifyListeners();
     try {
+      if (!favoritesLoaded && favorites != null) await loadFavorites();
+      if (_disposed || request.isCancelled || !signedIn) return;
       final result = await following.followings(
         page: page,
         expectedAccountId: _accountId,
@@ -151,7 +225,7 @@ class FollowingController extends ChangeNotifier {
   }
 
   Future<void> openCreator(FollowedCreator creator) async {
-    if (!signedIn || _disposed) return;
+    if ((!signedIn && !favoritesOnly) || _disposed) return;
     backToFollowing(notify: false);
     selected = creator;
     content = CreatorContent.videos;
@@ -159,7 +233,12 @@ class FollowingController extends ChangeNotifier {
   }
 
   Future<void> setContent(CreatorContent value) async {
-    if (content == value || selected == null || !signedIn || _disposed) return;
+    if (content == value ||
+        selected == null ||
+        (!signedIn && !favoritesOnly) ||
+        _disposed) {
+      return;
+    }
     _creatorRequest?.cancel();
     _creatorRequest = null;
     content = value;
@@ -176,7 +255,7 @@ class FollowingController extends ChangeNotifier {
     if (_disposed ||
         loadingCreator ||
         creator == null ||
-        !signedIn ||
+        (!signedIn && !favoritesOnly) ||
         page < 1) {
       return;
     }

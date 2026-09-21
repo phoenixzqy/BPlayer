@@ -1,5 +1,26 @@
 /// Stable presentation identities. Domain code never depends on a UI locale.
 enum MessageKey {
+  sourceSyncHistoryLimit(
+    'Source sync history reached its safety limit. Create a new album to sync this source.',
+  ),
+  mobileAudioFocusDenied(
+    'Audio focus was denied. Finish the call or other audio, then try again.',
+  ),
+  mobileAudioFailed('The system audio session failed. Try playing again.'),
+  sourceSyncUnavailable('This album has no complete source baseline to sync.'),
+  sourceSyncIncomplete(
+    'The source snapshot is incomplete. Nothing was changed.',
+  ),
+  sourceSyncConflict(
+    'The album changed or was deleted. Preview the source again.',
+  ),
+  favoriteLimit('You can save up to 200 local creator favorites.'),
+  cacheAudioInUse(
+    'This audio is loaded in the player. Select another chapter before removing its saved copy.',
+  ),
+  cacheUnsafePath(
+    'This saved copy is outside managed audio storage. No file was removed.',
+  ),
   followingAccountChanged(
     'The signed-in account changed. Sync following again.',
   ),

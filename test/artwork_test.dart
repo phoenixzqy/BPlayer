@@ -155,11 +155,17 @@ void main() {
       expect((await repository.loadTimeline()).single.track.cover, cover);
       // Reconstruct the actual v2 schema while retaining existing history rows.
       await repository.database.execute('ALTER TABLE albums DROP COLUMN cover');
+      await repository.database.execute(
+        'ALTER TABLE albums DROP COLUMN provenance',
+      );
+      await repository.database.execute('DROP TABLE favorite_creators');
       await repository.database.setVersion(2);
       await repository.close();
       repository = await SqliteLibrary.open(factory, path);
-      expect(await repository.database.getVersion(), 4);
+      expect(await repository.database.getVersion(), 5);
       expect((await repository.loadAlbums()).single.cover, isNull);
+      expect((await repository.loadAlbums()).single.provenance, isNull);
+      expect(await repository.loadFavoriteCreators(), isEmpty);
       expect((await repository.loadAlbums()).single.artwork, cover);
       expect((await repository.loadTimeline()).single.position.inSeconds, 12);
       expect((await repository.albumHistory('album'))!.track.cover, cover);
@@ -212,6 +218,14 @@ void main() {
           final capped = await decoded(provider.image(cover, pixels: 5000));
           expect(capped.width, 512);
           capped.dispose();
+          expect(provider.cachedBytes, greaterThan(0));
+          expect(provider.cachedEntries, 2);
+          provider.clearCachedArtwork();
+          expect(provider.cachedBytes, 0);
+          expect(provider.cachedEntries, 0);
+          final afterClear = await decoded(provider.image(cover, pixels: 80));
+          expect(adapter.requests, hasLength(3));
+          afterClear.dispose();
         } finally {
           provider.dispose();
         }
