@@ -31,18 +31,19 @@ verification host; Android, iOS, and macOS projects are scaffolded, not certifie
 for release.
 
 The current production Windows package is
-`%USERPROFILE%\Downloads\BPlayer-0.6.0-windows-x64-selfsigned.zip`.
+`%USERPROFILE%\Downloads\BPlayer-0.7.0-windows-x64-selfsigned.zip`.
 Its extracted executable is
-`%USERPROFILE%\Downloads\BPlayer-0.6.0-windows-x64-selfsigned\Release\bplayer.exe`.
+`%USERPROFILE%\Downloads\BPlayer-0.7.0-windows-x64-selfsigned\Release\bplayer.exe`.
 Close older versions before starting it. This package excludes demonstration
 assets and controls; the signature is development-only, not public Windows trust.
-This release adds bounded ultrawide layouts, permission-checked offline audio,
-and audio/video switching. The clean production build and 493 Windows
-unit/widget tests passed. Earlier native video/speaker checks passed, but final
-interactive rechecks and OS screenshots are blocked by a disconnected Windows
-desktop; those gates are not claimed complete. Mobile background/headset/vehicle
-integration still needs native builds and physical-device validation. See the
-[0.6.0 delivery notes](plan/initial-prototype.md#follow-up-060-bounded-desktop-layout-and-dual-mode-playback).
+This release combines bounded ultrawide layouts, permission-checked offline
+audio and audio/video switching with the redesigned navigation, separate queue,
+immediate car mode and native branding. The full Windows cycle and authorized
+saved-session live probe passed; real compact/expanded and native fullscreen
+screenshots were inspected. The earlier disconnected-desktop blockers are
+resolved. Mobile background/headset/vehicle integration still needs native
+builds and physical-device validation. See the
+[0.7.0 delivery notes](plan/visual-upgrade.md#delivery-070).
 
 ## Listen without an account
 

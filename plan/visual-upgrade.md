@@ -180,6 +180,7 @@ background/headset/rotation/vehicle tests remain a separate release gate.
 | Brand placement and all-platform icons | `a8304c4` |
 | Self-review navigation/empty-state corrections | `9830796` |
 | Isolated native debug-test environment | `1e5f892` |
+| Fullscreen theme correction and final visual review | `f6a030d` |
 
 The three image variants were inspected on light and dark backgrounds. Only
 the four in-app PNGs enter Flutter's asset manifest. Platform checks cover
@@ -275,3 +276,31 @@ recorded for 0.6. They do not certify Android/iOS screen-off playback, Bluetooth
 reconnection, mobile rotation, CarPlay, Android Auto or Tesla integration.
 Those still require physical-device validation. No Android SDK, trust root,
 Defender exclusion or remote-desktop policy was installed or changed.
+
+### Delivery: 0.7.0
+
+The final clean production rebuild follows all demo/profile/live runs and uses
+source commit `f6a030d`, version **0.7.0+7**. The local deliverables are:
+
+- `%USERPROFILE%\Downloads\BPlayer-0.7.0-windows-x64-selfsigned\Release\bplayer.exe`
+- `%USERPROFILE%\Downloads\BPlayer-0.7.0-windows-x64-selfsigned.zip`
+- Matching `.zip.sha256` sidecar.
+
+The archive is **34,605,200 bytes**, containing **30 files**. Every ZIP entry was
+hash-compared with its signed-directory counterpart. The actual production
+bundle contains the four runtime branding PNGs and no demo audio/video,
+test/tool assets, source logo master or reference sheet.
+
+SHA-256:
+`65fccd2effc46dd9de49cea60c90802b6091cd52ae9410fd84a8c24c8406a572`
+
+The existing non-exportable BPlayer development certificate signed a copied
+release; the original build remains unsigned. Windows reports `UnknownError`
+for the untrusted self-signed chain. This is development signing, not public
+publisher trust, SmartScreen reputation or Defender approval. No security
+policy was changed. Production was not auto-launched against the owner's real
+library; native playback and UI execution used the explicit isolated fixtures.
+
+Each requested implementation item and the self-review corrections are
+committed. The 0.6/0.7 commits remain local; the earlier requested push covered
+the 0.5 baseline. No PR, hosted release or mobile certification is implied.
