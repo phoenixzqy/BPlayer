@@ -399,6 +399,12 @@ Keep Windows and Linux Flutter caches separate. A scoped Linux SDK under
 `.tools/flutter` can run analysis and unit/widget tests; those tests do **not**
 prove native Windows playback.
 
+Native bridge invocations also isolate and clean `TEMP`/`TMP` per command.
+This prevents a media_kit debug hot-restart pointer file from surviving into
+a later process that reuses the same Windows PID; production/profile builds
+do not use that debug pointer holder. The environment scope and failure cleanup
+can be checked with `.github/scripts/test-native-environment.ps1`.
+
 Additional native evidence commands:
 
 ```sh

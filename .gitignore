@@ -6,6 +6,7 @@ build/
 .tools/
 .scratch/
 .pub-cache/
+__pycache__/
 coverage/
 lib/l10n/generated/
 *.log

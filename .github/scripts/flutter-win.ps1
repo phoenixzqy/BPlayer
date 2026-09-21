@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+. "$PSScriptRoot\native-test-environment.ps1"
 
 function Invoke-Checked {
     param(
@@ -63,7 +64,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $SourceRoot "pubspec.yaml"))) {
 
 # Native CMake and Dart caches must never share the Linux checkout's caches.
 $manifest = Join-Path $workspace "source-files.json"
-$excluded = @(".git", ".dart_tool", ".tools", ".scratch", ".fvm", "build", ".idea", ".vscode", ".symlinks", "ephemeral", "Pods", ".plugin_symlinks")
+$excluded = @(".git", ".dart_tool", ".tools", ".scratch", ".fvm", "build", ".idea", ".vscode", ".symlinks", "ephemeral", "Pods", ".plugin_symlinks", "__pycache__")
 $pending = [Collections.Generic.Queue[string]]::new()
 $pending.Enqueue($SourceRoot)
 $files = [Collections.Generic.List[string]]::new()
@@ -115,7 +116,9 @@ function Invoke-Integration {
     if ($tests.Count -eq 0) { throw "No Windows integration tests exist." }
     # Each native binary needs a fresh log reader/VM-service connection.
     foreach ($test in ($tests | Sort-Object FullName)) {
-        Invoke-Checked $flutter @("test", $test.FullName, "-d", "windows", "--flavor", "demo")
+        Invoke-IsolatedNative $workspace {
+            Invoke-Checked $flutter @("test", $test.FullName, "-d", "windows", "--flavor", "demo")
+        }
     }
 }
 
@@ -156,11 +159,11 @@ switch ($Action) {
     "analyze" { Invoke-Checked $flutter @("analyze") }
     "test" { Invoke-Tests }
     "integration" { Invoke-Integration }
-    "decode" { Invoke-Checked $flutter @("test", "integration_test/native_decode_test.dart", "-d", "windows", "--flavor", "demo") }
-    "streaming" { Invoke-Checked $flutter @("test", "integration_test/native_streaming_test.dart", "-d", "windows") }
-    "video" { Invoke-Checked $flutter @("test", "integration_test/native_video_test.dart", "-d", "windows", "--flavor", "demo") }
-    "live" { Invoke-Checked $flutter @("test", "integration_test/live/authenticated_probe.dart", "-d", "windows") }
-    "frames" { Invoke-Checked $flutter @("drive", "--profile", "-d", "windows", "--flavor", "demo", "--driver=test_driver/integration_driver.dart", "--target=integration_test/native_rendering_test.dart") }
+    "decode" { Invoke-IsolatedNative $workspace { Invoke-Checked $flutter @("test", "integration_test/native_decode_test.dart", "-d", "windows", "--flavor", "demo") } }
+    "streaming" { Invoke-IsolatedNative $workspace { Invoke-Checked $flutter @("test", "integration_test/native_streaming_test.dart", "-d", "windows") } }
+    "video" { Invoke-IsolatedNative $workspace { Invoke-Checked $flutter @("test", "integration_test/native_video_test.dart", "-d", "windows", "--flavor", "demo") } }
+    "live" { Invoke-IsolatedNative $workspace { Invoke-Checked $flutter @("test", "integration_test/live/authenticated_probe.dart", "-d", "windows") } }
+    "frames" { Invoke-IsolatedNative $workspace { Invoke-Checked $flutter @("drive", "--profile", "-d", "windows", "--flavor", "demo", "--driver=test_driver/integration_driver.dart", "--target=integration_test/native_rendering_test.dart") } }
     "build" {
         Invoke-ProductionBuild
     }

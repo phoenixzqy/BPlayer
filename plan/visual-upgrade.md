@@ -166,3 +166,59 @@ state before interactive tests. Do not change RDP/security settings, fake
 captures or weaken gates. Keep unavailable evidence explicitly blocked and
 distinguish native Flutter framebuffers from real OS captures. Physical mobile
 background/headset/rotation/vehicle tests remain a separate release gate.
+
+## Implementation record
+
+| Item | Commit |
+|---|---|
+| Ordered plan and verified references | `040519c` |
+| Three transparent logos and square master | `18b400c` |
+| Shared layered design system | `f65d68b` |
+| Named navigation and Settings | `3ea5452` |
+| Separate immersive player and lazy queue | `e5c1042` |
+| Immediate, artwork-led car mode | `8a74bbb` |
+| Brand placement and all-platform icons | `a8304c4` |
+| Self-review navigation/empty-state corrections | `9830796` |
+
+The three image variants were inspected on light and dark backgrounds. Only
+the four in-app PNGs enter Flutter's asset manifest. Platform checks cover
+catalog filenames/sizes, iOS opacity and exact edge compositing, Android's
+foreground safe zone, seven Windows ICO resolutions, favicon linkage and
+opaque maskable web icons. The web directory is a static icon preview, not a
+new supported player target.
+
+### Self-review findings and corrections
+
+- Reproduced Following resetting to Search after returning from player/queue
+  pages at compact and expanded sizes. The browsing widget was being removed
+  from the tree. Retain only the active browsing subtree offstage, with its
+  tickers disabled, rather than caching every destination or duplicating state.
+  Regression tests require the same discovery state and uninterrupted playback.
+- An empty queue had a blank body and an irrelevant locate action. Reuse the
+  localized empty-state component; English/Chinese tests exercise empty,
+  populated/current-located, and empty-again transitions.
+- Icon generation exposed two upstream iOS tooling defects: wrong background
+  channels at alpha edges, and modification of unrelated Xcode asset-symbol
+  compiler settings. iOS images now render locally from the catalog without
+  modifying Xcode settings; the maintained generator handles the other catalogs.
+- A native debug test crashed with Windows exception `c0000005` after logging
+  `NativeReferenceHolder: Located`. Dependency inspection established that its
+  debug hot-restart pointer file is keyed only by PID and survives process exit.
+  Windows PID reuse therefore resurrected a stale address.
+  The failed process's pointer file was also confirmed to predate its process
+  creation time, rather than belonging to a legitimate in-process hot restart.
+  Native bridge commands
+  now use individually created, cleaned TEMP/TMP directories, preserving the
+  caller environment. Isolation/failure-cleanup checks pass. No media error is
+  suppressed and production/profile code does not use this debug holder.
+
+Review covered navigation/state ownership, queue laziness/row centering, video
+surface uniqueness, playback/car races, gestures, keyboard/semantics, localization,
+contrast, image budgets, manifests, source identities and fixture boundaries.
+Security check passed for the scoped native-test isolation: only newly created
+owned directories are deleted; no credentials, trust stores, user media,
+application data or global temporary directories are modified.
+
+The Windows desktop subsequently became active (own-session WTS state 0), and
+speaker/video validation resumed. Final delivery evidence follows after the
+complete corrected cycle and real OS captures.

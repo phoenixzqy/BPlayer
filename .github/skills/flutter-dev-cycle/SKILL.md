@@ -38,6 +38,12 @@ Use `.github/scripts/flutter-win.sh path` to locate it. The wrapper uses a
 process-scoped PowerShell execution-policy override for the checked-in script;
 it does not modify machine/user policy.
 
+Each native test/drive invocation gets a fresh owned `TEMP`/`TMP` directory,
+cleaned after the command with the parent environment restored. Keep this
+isolation: media_kit's debug hot-restart pointer file is keyed only by PID, and
+Windows PID reuse can otherwise dereference a stale pointer from an earlier
+process. This is test-host isolation, not a production playback workaround.
+
 ```bash
 .github/scripts/flutter-win.sh verify
 ```
