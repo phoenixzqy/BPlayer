@@ -1,5 +1,7 @@
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/preferences.dart';
+import 'package:bplayer/app/player_theme.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/l10n/l10n.dart';
@@ -18,15 +20,55 @@ const videoTrack = Track(
   duration: Duration(minutes: 2),
 );
 
-Widget videoApp(PlayerController player, {String language = 'en'}) =>
-    MaterialApp(
-      locale: Locale(language),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: PlayerView(player: player)),
-    );
+Widget videoApp(
+  PlayerController player, {
+  String language = 'en',
+  ThemeData? theme,
+}) => MaterialApp(
+  theme: theme,
+  locale: Locale(language),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: PlayerView(player: player)),
+);
 
 void main() {
+  for (final palette in AppPalette.values) {
+    for (final brightness in Brightness.values) {
+      testWidgets('fullscreen keeps $palette $brightness appearance', (
+        tester,
+      ) async {
+        final player = PlayerController(
+          FakeVideoEngine(),
+          FakeModeResolver(),
+          MemoryLibrary(),
+          videoOutput: FakeVideoOutput(),
+        );
+        await player.start([videoTrack], 0);
+        await player.setMediaMode(MediaMode.video);
+        final theme = playerTheme(palette, brightness, highContrast: true);
+        await tester.pumpWidget(videoApp(player, theme: theme));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('video-fullscreen')),
+        );
+        await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+        await tester.pumpAndSettle();
+        final context = tester.element(
+          find.byKey(const ValueKey('video-toggle')),
+        );
+        expect(Theme.of(context).brightness, brightness);
+        expect(Theme.of(context).colorScheme, theme.colorScheme);
+        expect(
+          Scaffold.of(context).widget.backgroundColor,
+          theme.scaffoldBackgroundColor,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(player.shutdown);
+        player.dispose();
+      });
+    }
+  }
   for (final size in const [
     Size(390, 844),
     Size(360, 800),

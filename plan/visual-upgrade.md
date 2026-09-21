@@ -179,6 +179,7 @@ background/headset/rotation/vehicle tests remain a separate release gate.
 | Immediate, artwork-led car mode | `8a74bbb` |
 | Brand placement and all-platform icons | `a8304c4` |
 | Self-review navigation/empty-state corrections | `9830796` |
+| Isolated native debug-test environment | `1e5f892` |
 
 The three image variants were inspected on light and dark backgrounds. Only
 the four in-app PNGs enter Flutter's asset manifest. Platform checks cover
@@ -211,6 +212,13 @@ new supported player target.
   now use individually created, cleaned TEMP/TMP directories, preserving the
   caller environment. Isolation/failure-cleanup checks pass. No media error is
   suppressed and production/profile code does not use this debug holder.
+- Final screenshot review found fullscreen video replacing the selected
+  appearance with generic dark Material styling. Four regressions reproduced
+  the lost palette, brightness and high-contrast scheme. Fullscreen now inherits
+  the selected app theme while the video picture itself retains black
+  letterboxing. The native video fixture also uses the actual app theme.
+  This removes a theme override; it adds no polling, resource cache or
+  playback-engine work.
 
 Review covered navigation/state ownership, queue laziness/row centering, video
 surface uniqueness, playback/car races, gestures, keyboard/semantics, localization,
@@ -219,6 +227,51 @@ Security check passed for the scoped native-test isolation: only newly created
 owned directories are deleted; no credentials, trust stores, user media,
 application data or global temporary directories are modified.
 
-The Windows desktop subsequently became active (own-session WTS state 0), and
-speaker/video validation resumed. Final delivery evidence follows after the
-complete corrected cycle and real OS captures.
+### Windows verification and visual evidence
+
+The Windows desktop subsequently became active (own-session WTS state 0).
+The complete corrected cycle, including the fullscreen appearance correction,
+passed with Flutter 3.47.5 / Dart 3.13.4:
+
+- Formatting and analysis; **517 unit/widget tests** and **3 unflavored
+  production-boundary tests**.
+- Real non-silent PCM decoding, speaker-backed playback, native rendering,
+  **5 streaming cases**, **3 video cases**, and a clean production build.
+- All native debug invocations used fresh isolated temporary directories.
+  No stale reference-holder address was reused.
+- The authorized saved-session live probe passed search, artwork decoding,
+  collections/followings, exact audio/video HTTP 206 ranges, a positively
+  authorized one-byte offline probe, native seek/resume, decoded paired AVC/AAC
+  video, and two controller stress cycles using a real WASAPI clock. It reported
+  no native fatal kinds. It did not modify user relationships or the library,
+  persist live URLs, or save private video frames.
+
+The profile-mode 500-chapter/six-fling sample recorded 125 frames at a
+1267 x 684.5 logical viewport: UI p95 **4.201 ms**, raster p95 **7.186 ms**,
+UI maximum **44.44 ms**, raster maximum **15.197 ms**, and **one frame above
+16.67 ms**. This is representative evidence, not a matched-baseline speedup
+claim or proof of device-wide sustained frame rate.
+
+Real foreground-client Windows screenshots were inspected for Settings/
+branding, player, queue and car mode at **390 x 844** and **1280 x 800**, with
+Windows DPI **192 (200%)**. English/dark Spotify and Chinese/light Bilibili
+variants cover branding and car mode; English/dark covers player and queue.
+The queue begins at the selected chapter without truncating its backing list;
+primary car controls and the icon exit are visible in both layouts.
+Artifacts and capture sidecars are outside the checkout under `v7-visuals/`.
+Earlier disconnected-desktop black captures are not accepted evidence.
+
+The final themed native-video fixture was also inspected at both required
+viewports (`themed-video-en-inline/`). Its real native fullscreen capture
+(`themed-video-en-fullscreen/os-fullscreen.png`) preserves the actual
+**1728 x 1084 logical** client geometry at DPI 192; it is not labeled as a
+phone screenshot. Original decoded video, matching green controls, seek,
+transport and volume are visible. A separate 30-second paused-video process
+sample accompanies the inline capture; it measures the instrumented fixture's
+root process, not total GPU/child memory or a production-only startup baseline.
+
+The live probe and native Windows checks close the historical desktop blockers
+recorded for 0.6. They do not certify Android/iOS screen-off playback, Bluetooth
+reconnection, mobile rotation, CarPlay, Android Auto or Tesla integration.
+Those still require physical-device validation. No Android SDK, trust root,
+Defender exclusion or remote-desktop policy was installed or changed.

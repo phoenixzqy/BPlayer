@@ -235,247 +235,228 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   }
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: ThemeData.dark(useMaterial3: true),
-    child: Builder(
-      builder: (context) => CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              Navigator.of(context).maybePop(),
-          const SingleActivator(LogicalKeyboardKey.space): () =>
-              perform(context, widget.player.toggle),
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-              perform(context, () => widget.player.skip(-15)),
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-              perform(context, () => widget.player.skip(15)),
-        },
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            backgroundColor: Colors.black,
-            body: SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) => ListenableBuilder(
-                  listenable: widget.player,
-                  builder: (context, _) {
-                    final player = widget.player;
-                    return ListView(
-                      padding: const EdgeInsets.all(12),
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          Navigator.of(context).maybePop(),
+      const SingleActivator(LogicalKeyboardKey.space): () =>
+          perform(context, widget.player.toggle),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+          perform(context, () => widget.player.skip(-15)),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+          perform(context, () => widget.player.skip(15)),
+    },
+    child: Focus(
+      autofocus: true,
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) => ListenableBuilder(
+              listenable: widget.player,
+              builder: (context, _) {
+                final player = widget.player;
+                return ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            IconButton(
-                              key: const ValueKey('video-exit-fullscreen'),
-                              tooltip: context.l10n.videoExitFullscreen,
-                              onPressed: () => Navigator.of(context).pop(),
-                              icon: const Icon(Icons.fullscreen_exit),
-                            ),
-                            IconButton(
-                              key: const ValueKey('video-rotation-lock'),
-                              tooltip: !player.videoOutput!.supportsRotationLock
-                                  ? context.l10n.videoRotationMobileOnly
-                                  : _locked
-                                  ? context.l10n.videoUnlockRotation
-                                  : context.l10n.videoLockRotation,
-                              onPressed:
-                                  player.videoOutput!.supportsRotationLock
-                                  ? () => perform(context, _rotation)
-                                  : null,
-                              icon: Icon(
-                                _locked
-                                    ? Icons.screen_lock_rotation
-                                    : Icons.screen_rotation,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: _fill
-                                  ? context.l10n.videoFit
-                                  : context.l10n.videoFill,
-                              onPressed: () => setState(() => _fill = !_fill),
-                              icon: Icon(
-                                _fill ? Icons.fit_screen : Icons.crop_free,
-                              ),
-                            ),
-                            TextButton.icon(
-                              key: const ValueKey('video-to-audio'),
-                              onPressed: player.loading
-                                  ? null
-                                  : () => perform(
-                                      context,
-                                      () =>
-                                          player.setMediaMode(MediaMode.audio),
-                                    ),
-                              icon: const Icon(Icons.headphones),
-                              label: Text(context.l10n.videoAudioMode),
-                            ),
-                          ],
+                        IconButton(
+                          key: const ValueKey('video-exit-fullscreen'),
+                          tooltip: context.l10n.videoExitFullscreen,
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.fullscreen_exit),
                         ),
-                        if (player.current != null)
-                          Text(
-                            context.trackTitle(player.current!),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height:
-                              (constraints.maxHeight -
-                                      260 *
-                                          MediaQuery.textScalerOf(
-                                            context,
-                                          ).scale(14) /
-                                          14)
-                                  .clamp(
-                                    120.0,
-                                    constraints.maxHeight.clamp(
-                                      120.0,
-                                      double.infinity,
-                                    ),
-                                  ),
-                          child: _VideoPicture(
-                            player: player,
-                            fit: _fill ? BoxFit.cover : BoxFit.contain,
+                        IconButton(
+                          key: const ValueKey('video-rotation-lock'),
+                          tooltip: !player.videoOutput!.supportsRotationLock
+                              ? context.l10n.videoRotationMobileOnly
+                              : _locked
+                              ? context.l10n.videoUnlockRotation
+                              : context.l10n.videoLockRotation,
+                          onPressed: player.videoOutput!.supportsRotationLock
+                              ? () => perform(context, _rotation)
+                              : null,
+                          icon: Icon(
+                            _locked
+                                ? Icons.screen_lock_rotation
+                                : Icons.screen_rotation,
                           ),
                         ),
-                        if (player.loading || player.buffering)
-                          LinearProgressIndicator(
-                            semanticsLabel: context.l10n.videoLoading,
+                        IconButton(
+                          tooltip: _fill
+                              ? context.l10n.videoFit
+                              : context.l10n.videoFill,
+                          onPressed: () => setState(() => _fill = !_fill),
+                          icon: Icon(
+                            _fill ? Icons.fit_screen : Icons.crop_free,
                           ),
-                        if (player.errorMessage != null)
-                          Text(context.message(player.errorMessage!)),
-                        SeekControl(player: player),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            IconButton(
-                              tooltip: context.l10n.previousChapter,
-                              onPressed: player.loading
-                                  ? null
-                                  : () => perform(context, player.previous),
-                              icon: const Icon(Icons.skip_previous),
-                            ),
-                            IconButton(
-                              tooltip: context.l10n.videoBack15,
-                              onPressed: player.loading
-                                  ? null
-                                  : () => perform(
-                                      context,
-                                      () => player.skip(-15),
-                                    ),
-                              icon: const Icon(Icons.replay),
-                            ),
-                            FilledButton(
-                              key: const ValueKey('video-toggle'),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(64, 56),
-                              ),
-                              onPressed: player.loading
-                                  ? null
-                                  : () => perform(context, player.toggle),
-                              child: Icon(
-                                player.isPlaying
-                                    ? Icons.pause
-                                    : Icons.play_arrow,
-                                semanticLabel: player.isPlaying
-                                    ? context.l10n.pause
-                                    : context.l10n.play,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: context.l10n.videoForward15,
-                              onPressed: player.loading
-                                  ? null
-                                  : () =>
-                                        perform(context, () => player.skip(15)),
-                              icon: const Icon(Icons.forward),
-                            ),
-                            IconButton(
-                              tooltip: context.l10n.nextChapter,
-                              onPressed: player.loading
-                                  ? null
-                                  : () => perform(context, player.next),
-                              icon: const Icon(Icons.skip_next),
-                            ),
-                            PopupMenuButton<double>(
-                              tooltip: context.l10n.playbackSpeed,
-                              enabled: !player.loading,
-                              onSelected: (v) =>
-                                  perform(context, () => player.setRate(v)),
-                              itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
-                                  .map(
-                                    (v) => PopupMenuItem(
-                                      value: v,
-                                      child: Text(context.l10n.speedValue(v)),
-                                    ),
-                                  )
-                                  .toList(),
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Text(
-                                  context.l10n.speedLabel(player.rate),
+                        ),
+                        TextButton.icon(
+                          key: const ValueKey('video-to-audio'),
+                          onPressed: player.loading
+                              ? null
+                              : () => perform(
+                                  context,
+                                  () => player.setMediaMode(MediaMode.audio),
                                 ),
-                              ),
-                            ),
-                          ],
+                          icon: const Icon(Icons.headphones),
+                          label: Text(context.l10n.videoAudioMode),
                         ),
-                        Row(
-                          children: [
-                            IconButton(
-                              tooltip: player.volume == 0
-                                  ? context.l10n.videoUnmute
-                                  : context.l10n.videoMute,
-                              onPressed: () =>
-                                  perform(context, player.toggleMute),
-                              icon: Icon(
-                                player.volume == 0
-                                    ? Icons.volume_off
-                                    : Icons.volume_up,
-                              ),
-                            ),
-                            Expanded(
-                              child: Semantics(
-                                label: context.l10n.videoVolume,
-                                child: Slider(
-                                  value: _volumePreview ?? player.volume,
-                                  semanticFormatterCallback: (value) => context
-                                      .l10n
-                                      .videoVolumeValue((value * 100).round()),
-                                  onChanged: (value) =>
-                                      setState(() => _volumePreview = value),
-                                  onChangeEnd: (value) => perform(
-                                    context,
-                                    () async {
-                                      try {
-                                        await player.setVolume(value);
-                                      } finally {
-                                        if (mounted) {
-                                          setState(() => _volumePreview = null);
-                                        }
-                                      }
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          context.l10n.videoSeekHint,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        if (player.videoOutput!.supportsRotationLock)
-                          Text(
-                            context.l10n.videoRotationNotice,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
                       ],
-                    );
-                  },
-                ),
-              ),
+                    ),
+                    if (player.current != null)
+                      Text(
+                        context.trackTitle(player.current!),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height:
+                          (constraints.maxHeight -
+                                  260 *
+                                      MediaQuery.textScalerOf(
+                                        context,
+                                      ).scale(14) /
+                                      14)
+                              .clamp(
+                                120.0,
+                                constraints.maxHeight.clamp(
+                                  120.0,
+                                  double.infinity,
+                                ),
+                              ),
+                      child: _VideoPicture(
+                        player: player,
+                        fit: _fill ? BoxFit.cover : BoxFit.contain,
+                      ),
+                    ),
+                    if (player.loading || player.buffering)
+                      LinearProgressIndicator(
+                        semanticsLabel: context.l10n.videoLoading,
+                      ),
+                    if (player.errorMessage != null)
+                      Text(context.message(player.errorMessage!)),
+                    SeekControl(player: player),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: context.l10n.previousChapter,
+                          onPressed: player.loading
+                              ? null
+                              : () => perform(context, player.previous),
+                          icon: const Icon(Icons.skip_previous),
+                        ),
+                        IconButton(
+                          tooltip: context.l10n.videoBack15,
+                          onPressed: player.loading
+                              ? null
+                              : () => perform(context, () => player.skip(-15)),
+                          icon: const Icon(Icons.replay),
+                        ),
+                        FilledButton(
+                          key: const ValueKey('video-toggle'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(64, 56),
+                          ),
+                          onPressed: player.loading
+                              ? null
+                              : () => perform(context, player.toggle),
+                          child: Icon(
+                            player.isPlaying ? Icons.pause : Icons.play_arrow,
+                            semanticLabel: player.isPlaying
+                                ? context.l10n.pause
+                                : context.l10n.play,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: context.l10n.videoForward15,
+                          onPressed: player.loading
+                              ? null
+                              : () => perform(context, () => player.skip(15)),
+                          icon: const Icon(Icons.forward),
+                        ),
+                        IconButton(
+                          tooltip: context.l10n.nextChapter,
+                          onPressed: player.loading
+                              ? null
+                              : () => perform(context, player.next),
+                          icon: const Icon(Icons.skip_next),
+                        ),
+                        PopupMenuButton<double>(
+                          tooltip: context.l10n.playbackSpeed,
+                          enabled: !player.loading,
+                          onSelected: (v) =>
+                              perform(context, () => player.setRate(v)),
+                          itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
+                              .map(
+                                (v) => PopupMenuItem(
+                                  value: v,
+                                  child: Text(context.l10n.speedValue(v)),
+                                ),
+                              )
+                              .toList(),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(context.l10n.speedLabel(player.rate)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: player.volume == 0
+                              ? context.l10n.videoUnmute
+                              : context.l10n.videoMute,
+                          onPressed: () => perform(context, player.toggleMute),
+                          icon: Icon(
+                            player.volume == 0
+                                ? Icons.volume_off
+                                : Icons.volume_up,
+                          ),
+                        ),
+                        Expanded(
+                          child: Semantics(
+                            label: context.l10n.videoVolume,
+                            child: Slider(
+                              value: _volumePreview ?? player.volume,
+                              semanticFormatterCallback: (value) => context.l10n
+                                  .videoVolumeValue((value * 100).round()),
+                              onChanged: (value) =>
+                                  setState(() => _volumePreview = value),
+                              onChangeEnd: (value) =>
+                                  perform(context, () async {
+                                    try {
+                                      await player.setVolume(value);
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() => _volumePreview = null);
+                                      }
+                                    }
+                                  }),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      context.l10n.videoSeekHint,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (player.videoOutput!.supportsRotationLock)
+                      Text(
+                        context.l10n.videoRotationNotice,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ),
