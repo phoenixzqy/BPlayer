@@ -295,166 +295,174 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               },
               child: ColoredBox(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: Scaffold(
-                  appBar: AppBar(
-                    title: playerVisible
-                        ? Text(
-                            queueVisible
-                                ? context.l10n.queueHeading
-                                : context.l10n.nowPlaying,
-                          )
-                        : compact
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const ExcludeSemantics(
-                                child: BrandMark(width: 32),
-                              ),
-                              const SizedBox(width: 10),
-                              Text(context.l10n.appTitle),
-                            ],
-                          )
-                        : const BrandMark(
-                            variant: BrandVariant.television,
-                            width: 132,
-                          ),
-                    leading: playerVisible
-                        ? IconButton(
-                            tooltip: queueVisible
-                                ? context.l10n.backToPlayer
-                                : context.l10n.closePlayer,
-                            onPressed: closePlaybackPage,
-                            icon: Icon(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Scaffold(
+                    appBar: AppBar(
+                      title: playerVisible
+                          ? Text(
                               queueVisible
-                                  ? Icons.arrow_back
-                                  : Icons.keyboard_arrow_down,
+                                  ? context.l10n.queueHeading
+                                  : context.l10n.nowPlaying,
+                            )
+                          : compact
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const ExcludeSemantics(
+                                  child: BrandMark(width: 32),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(context.l10n.appTitle),
+                              ],
+                            )
+                          : const BrandMark(
+                              variant: BrandVariant.television,
+                              width: 132,
                             ),
-                          )
-                        : null,
-                    actions: [
-                      if (!queueVisible && (playerVisible || expanded))
+                      leading: playerVisible
+                          ? IconButton(
+                              tooltip: queueVisible
+                                  ? context.l10n.backToPlayer
+                                  : context.l10n.closePlayer,
+                              onPressed: closePlaybackPage,
+                              icon: Icon(
+                                queueVisible
+                                    ? Icons.arrow_back
+                                    : Icons.keyboard_arrow_down,
+                              ),
+                            )
+                          : null,
+                      actions: [
+                        if (!queueVisible && (playerVisible || expanded))
+                          IconButton(
+                            key: const ValueKey('open-queue-toolbar'),
+                            tooltip: context.l10n.openQueue,
+                            onPressed: openQueue,
+                            icon: const Icon(Icons.queue_music),
+                          ),
                         IconButton(
-                          key: const ValueKey('open-queue-toolbar'),
-                          tooltip: context.l10n.openQueue,
-                          onPressed: openQueue,
-                          icon: const Icon(Icons.queue_music),
+                          tooltip: context.l10n.carModeEnter,
+                          onPressed: () => changeCarMode(true),
+                          icon: const Icon(Icons.directions_car_outlined),
                         ),
-                      IconButton(
-                        tooltip: context.l10n.carModeEnter,
-                        onPressed: () => changeCarMode(true),
-                        icon: const Icon(Icons.directions_car_outlined),
-                      ),
-                      if (!compact && !immersive)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 20),
-                          child: Center(
-                            child: Text(
-                              context.l10n.tagline,
-                              style: Theme.of(context).textTheme.labelSmall,
+                        if (!compact && !immersive)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 20),
+                            child: Center(
+                              child: Text(
+                                context.l10n.tagline,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  body: SafeArea(
-                    child: Row(
-                      children: [
-                        if (!compact && !immersive)
-                          NavigationRail(
-                            scrollable: constraints.maxHeight < 600,
+                      ],
+                    ),
+                    body: SafeArea(
+                      child: Row(
+                        children: [
+                          if (!compact && !immersive)
+                            NavigationRail(
+                              scrollable: constraints.maxHeight < 600,
+                              selectedIndex: browsingDestinations.indexOf(
+                                section,
+                              ),
+                              onDestinationSelected: (index) =>
+                                  navigate(browsingDestinations[index]),
+                              labelType: NavigationRailLabelType.all,
+                              destinations: [
+                                for (final destination in browsingDestinations)
+                                  NavigationRailDestination(
+                                    icon: Icon(icon(destination)),
+                                    label: Text(label(context, destination)),
+                                  ),
+                              ],
+                            ),
+                          if (!compact && !immersive)
+                            const VerticalDivider(width: 1),
+                          Expanded(
+                            key: const ValueKey('main-content'),
+                            child: ContentWidth(
+                              child: Column(
+                                children: [
+                                  Expanded(
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        Visibility(
+                                          visible: !immersive,
+                                          maintainState: true,
+                                          child: content,
+                                        ),
+                                        if (queueVisible)
+                                          ListenableBuilder(
+                                            listenable: services.player,
+                                            builder: (context, _) =>
+                                                PlayerQueue(
+                                                  tracks: services.player.queue,
+                                                  currentIndex:
+                                                      services.player.index,
+                                                  enabled:
+                                                      !services.player.loading,
+                                                  onSelect: (index) => perform(
+                                                    context,
+                                                    () => services.player
+                                                        .selectChapter(index),
+                                                  ),
+                                                ),
+                                          )
+                                        else if (playerVisible && !expanded)
+                                          PlayerView(
+                                            key: _playerViewKey,
+                                            allowVideo: !_carAudioPending,
+                                            player: services.player,
+                                            onQueue: openQueue,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (!expanded && !playerVisible)
+                                    MiniPlayer(
+                                      player: services.player,
+                                      onExpand: () =>
+                                          setState(() => playerVisible = true),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (expanded && !queueVisible) ...[
+                            const VerticalDivider(width: 1),
+                            SizedBox(
+                              width: playerRailWidth,
+                              child: PlayerView(
+                                key: _playerViewKey,
+                                allowVideo: !_carAudioPending,
+                                player: services.player,
+                                onQueue: openQueue,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    bottomNavigationBar: compact && !immersive
+                        ? NavigationBar(
                             selectedIndex: browsingDestinations.indexOf(
                               section,
                             ),
                             onDestinationSelected: (index) =>
                                 navigate(browsingDestinations[index]),
-                            labelType: NavigationRailLabelType.all,
                             destinations: [
                               for (final destination in browsingDestinations)
-                                NavigationRailDestination(
+                                NavigationDestination(
                                   icon: Icon(icon(destination)),
-                                  label: Text(label(context, destination)),
+                                  label: label(context, destination),
                                 ),
                             ],
-                          ),
-                        if (!compact && !immersive)
-                          const VerticalDivider(width: 1),
-                        Expanded(
-                          key: const ValueKey('main-content'),
-                          child: ContentWidth(
-                            child: Column(
-                              children: [
-                                Expanded(
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      Visibility(
-                                        visible: !immersive,
-                                        maintainState: true,
-                                        child: content,
-                                      ),
-                                      if (queueVisible)
-                                        ListenableBuilder(
-                                          listenable: services.player,
-                                          builder: (context, _) => PlayerQueue(
-                                            tracks: services.player.queue,
-                                            currentIndex: services.player.index,
-                                            enabled: !services.player.loading,
-                                            onSelect: (index) => perform(
-                                              context,
-                                              () => services.player
-                                                  .selectChapter(index),
-                                            ),
-                                          ),
-                                        )
-                                      else if (playerVisible && !expanded)
-                                        PlayerView(
-                                          key: _playerViewKey,
-                                          allowVideo: !_carAudioPending,
-                                          player: services.player,
-                                          onQueue: openQueue,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                if (!expanded && !playerVisible)
-                                  MiniPlayer(
-                                    player: services.player,
-                                    onExpand: () =>
-                                        setState(() => playerVisible = true),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (expanded && !queueVisible) ...[
-                          const VerticalDivider(width: 1),
-                          SizedBox(
-                            width: playerRailWidth,
-                            child: PlayerView(
-                              key: _playerViewKey,
-                              allowVideo: !_carAudioPending,
-                              player: services.player,
-                              onQueue: openQueue,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                          )
+                        : null,
                   ),
-                  bottomNavigationBar: compact && !immersive
-                      ? NavigationBar(
-                          selectedIndex: browsingDestinations.indexOf(section),
-                          onDestinationSelected: (index) =>
-                              navigate(browsingDestinations[index]),
-                          destinations: [
-                            for (final destination in browsingDestinations)
-                              NavigationDestination(
-                                icon: Icon(icon(destination)),
-                                label: label(context, destination),
-                              ),
-                          ],
-                        )
-                      : null,
                 ),
               ),
             );
