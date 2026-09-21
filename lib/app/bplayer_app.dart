@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../core/media.dart';
 import '../features/discovery/discovery_hub.dart';
 import '../features/downloads/download_view.dart';
@@ -253,6 +254,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             }
             final compact = constraints.maxWidth < 600;
             final expanded = constraints.maxWidth >= 1040;
+            final playerRailWidth = (constraints.maxWidth * 0.24).clamp(
+              350.0,
+              480.0,
+            );
             final immersive = queueVisible || (playerVisible && !expanded);
             final content = switch (section) {
               AppDestination.library => LibraryView(
@@ -290,8 +295,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               },
               child: ColoredBox(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: ContentWidth(
-                  maxWidth: 1600,
+                child: SizedBox(
+                  width: double.infinity,
                   child: Scaffold(
                     appBar: AppBar(
                       title: playerVisible
@@ -429,7 +434,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                           if (expanded && !queueVisible) ...[
                             const VerticalDivider(width: 1),
                             SizedBox(
-                              width: 350,
+                              width: playerRailWidth,
                               child: PlayerView(
                                 key: _playerViewKey,
                                 allowVideo: !_carAudioPending,
