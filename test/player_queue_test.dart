@@ -14,6 +14,45 @@ void main() {
       source: '$index.wav',
     ),
   );
+  for (final language in ['en', 'zh']) {
+    testWidgets('empty queue explains how to start in $language', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      Widget fixture(List<Track> items) => MaterialApp(
+        locale: Locale(language),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: PlayerQueue(
+            tracks: items,
+            currentIndex: items.isEmpty ? 0 : 250,
+            onSelect: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpWidget(fixture(const []));
+      await tester.pumpAndSettle();
+      final message = tester
+          .element(find.byType(PlayerQueue))
+          .l10n
+          .chooseChapter;
+      expect(find.text(message), findsOneWidget);
+      expect(find.byTooltip('Show current chapter'), findsNothing);
+      await tester.pumpWidget(fixture(tracks));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('queue-250')), findsOneWidget);
+      await tester.pumpWidget(fixture(const []));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets(
     'queue relocates after chapter changes and disables busy selection',
     (tester) async {

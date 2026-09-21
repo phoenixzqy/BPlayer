@@ -21,7 +21,8 @@ destination does not restart playback.
 The compact and medium player is an immersive page. Open its queue button for
 a separate, full-length lazy queue; Back returns to the player, then to the
 previous browsing destination. Desktop keeps a bounded player pane and opens
-the queue as its own bounded page. Resizing preserves this playback back stack.
+the queue as its own bounded page. Resizing preserves this playback back stack;
+returning also preserves the active browsing tab rather than resetting Discover.
 
 A local-first Flutter audiobook prototype: editable albums, real native audio,
 listening progress, and an explicit Bilibili provider. Windows is the first

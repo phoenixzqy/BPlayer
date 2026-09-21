@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
-import '../../shared/widgets/artwork.dart';
+import '../../shared/widgets/common.dart';
 
 class PlayerQueue extends StatefulWidget {
   const PlayerQueue({
@@ -70,93 +70,105 @@ class _PlayerQueueState extends State<PlayerQueue> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              context.l10n.upNext(widget.tracks.length),
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
-          IconButton(
-            tooltip: context.l10n.locateCurrentChapter,
-            onPressed: _locate,
-            icon: const Icon(Icons.my_location),
-          ),
-        ],
-      ),
-      Expanded(
-        child: Scrollbar(
-          controller: _scroll,
-          child: ListView.builder(
-            key: const ValueKey('full-player-queue'),
-            controller: _scroll,
-            primary: false,
-            itemExtent: _extent,
-            itemCount: widget.tracks.length,
-            itemBuilder: (context, index) {
-              final track = widget.tracks[index];
-              final selected = index == widget.currentIndex;
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
+  Widget build(BuildContext context) => widget.tracks.isEmpty
+      ? EmptyState(
+          icon: Icons.queue_music,
+          title: context.l10n.nextChapterHeading,
+          message: context.l10n.chooseChapter,
+        )
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    context.l10n.upNext(widget.tracks.length),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                 ),
-                child: Center(
-                  child: Material(
-                    color: selected
-                        ? Theme.of(context).colorScheme.secondaryContainer
-                        : Theme.of(context).colorScheme.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: selected
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.outlineVariant,
-                      ),
-                    ),
-                    child: ListTile(
-                      key: ValueKey('queue-${track.id}'),
-                      selected: selected,
-                      titleAlignment: ListTileTitleAlignment.center,
-                      contentPadding: const EdgeInsets.symmetric(
+                IconButton(
+                  tooltip: context.l10n.locateCurrentChapter,
+                  onPressed: _locate,
+                  icon: const Icon(Icons.my_location),
+                ),
+              ],
+            ),
+            Expanded(
+              child: Scrollbar(
+                controller: _scroll,
+                child: ListView.builder(
+                  key: const ValueKey('full-player-queue'),
+                  controller: _scroll,
+                  primary: false,
+                  itemExtent: _extent,
+                  itemCount: widget.tracks.length,
+                  itemBuilder: (context, index) {
+                    final track = widget.tracks[index];
+                    final selected = index == widget.currentIndex;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 4,
                       ),
-                      leading: Stack(
-                        children: [
-                          AlbumArtwork(size: 40, cover: track.cover),
-                          if (selected)
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: Icon(
-                                Icons.play_circle_fill,
-                                color: Theme.of(context).colorScheme.primary,
-                                size: 20,
-                              ),
+                      child: Center(
+                        child: Material(
+                          color: selected
+                              ? Theme.of(context).colorScheme.secondaryContainer
+                              : Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerLow,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(
+                              color: selected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.outlineVariant,
                             ),
-                        ],
+                          ),
+                          child: ListTile(
+                            key: ValueKey('queue-${track.id}'),
+                            selected: selected,
+                            titleAlignment: ListTileTitleAlignment.center,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
+                            leading: Stack(
+                              children: [
+                                AlbumArtwork(size: 40, cover: track.cover),
+                                if (selected)
+                                  Positioned(
+                                    right: 0,
+                                    bottom: 0,
+                                    child: Icon(
+                                      Icons.play_circle_fill,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
+                                      size: 20,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            title: Text(
+                              context.trackTitle(track),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: widget.enabled
+                                ? () => widget.onSelect(index)
+                                : null,
+                          ),
+                        ),
                       ),
-                      title: Text(
-                        context.trackTitle(track),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: widget.enabled
-                          ? () => widget.onSelect(index)
-                          : null,
-                    ),
-                  ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
-        ),
-      ),
-    ],
-  );
+              ),
+            ),
+          ],
+        );
 }

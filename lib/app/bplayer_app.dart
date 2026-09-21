@@ -363,8 +363,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               child: Column(
                                 children: [
                                   Expanded(
-                                    child: queueVisible
-                                        ? ListenableBuilder(
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        Visibility(
+                                          visible: !immersive,
+                                          maintainState: true,
+                                          child: content,
+                                        ),
+                                        if (queueVisible)
+                                          ListenableBuilder(
                                             listenable: services.player,
                                             builder: (context, _) =>
                                                 PlayerQueue(
@@ -380,14 +388,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                                   ),
                                                 ),
                                           )
-                                        : playerVisible && !expanded
-                                        ? PlayerView(
+                                        else if (playerVisible && !expanded)
+                                          PlayerView(
                                             key: _playerViewKey,
                                             allowVideo: !_carAudioPending,
                                             player: services.player,
                                             onQueue: openQueue,
-                                          )
-                                        : content,
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                   if (!expanded && !playerVisible)
                                     MiniPlayer(

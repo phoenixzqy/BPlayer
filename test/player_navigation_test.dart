@@ -3,14 +3,73 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/features/player/player_queue.dart';
 import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/features/following/following_controller.dart';
+import 'package:bplayer/features/following/following_view.dart';
+import 'package:bplayer/features/discovery/discovery_hub.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'responsive_widget_test.dart' show fixture;
 import 'support/fakes.dart';
 import 'support/video_fakes.dart';
+import 'support/following_fixture.dart';
 
 void main() {
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    testWidgets('queue return preserves the browsing tab at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final account = FixtureAccount();
+      final catalog = FollowingFixtureCatalog();
+      final following = FollowingController(
+        following: catalog,
+        creators: catalog,
+        account: account,
+      );
+      final services = fixture(following: following);
+      await following.loadFollowing();
+      await services.player.start([
+        const Track(
+          id: 'chapter',
+          title: 'Chapter',
+          kind: SourceKind.local,
+          source: 'chapter.wav',
+        ),
+      ], 0);
+      await tester.pumpWidget(
+        BPlayerApp(
+          services: services,
+          initialDestination: AppDestination.discover,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Following'));
+      await tester.pumpAndSettle();
+      final browsingState = tester.state(find.byType(DiscoveryHub));
+      if (size.width < 1040) {
+        await tester.tap(find.byType(MiniPlayer));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const ValueKey('open-queue-toolbar')));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      if (size.width < 1040) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(FollowingView), findsOneWidget);
+      expect(tester.state(find.byType(DiscoveryHub)), same(browsingState));
+      expect(services.player.isPlaying, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+      account.dispose();
+    });
+  }
   testWidgets('resize and queue never duplicate the active video surface', (
     tester,
   ) async {
