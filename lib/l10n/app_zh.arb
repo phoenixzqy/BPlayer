@@ -383,6 +383,8 @@
   "resumeDownload": "继续下载",
   "removeDownload": "移除下载",
   "orphanAudio": "来自已删除专辑的已存音频",
+  "offlineOtherDownloads": "其他下载",
+  "offlineAlbumItems": "{count} 个离线章节",
   "offlineCopy": "离线副本",
   "localAudio": "本地媒体 · 由你选择",
   "untitledVideo": "未命名视频",

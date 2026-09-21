@@ -481,6 +481,10 @@ class BilibiliCatalog
           bytes: size is int && size > 0 ? size : null,
           representation:
               '${track.source}:${track.cid}:audio:${audio['id']}:${audio['codecs']}:${audio['bandwidth']}',
+          alternateUris: media.audioUris
+              .skip(1)
+              .map((uri) => uri.toString())
+              .toList(growable: false),
         ),
       );
     } finally {

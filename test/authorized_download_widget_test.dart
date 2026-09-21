@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
+import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +31,8 @@ void main() {
           Directory('.scratch/widget-downloads'),
         );
         addTearDown(downloads.dispose);
+        final library = LibraryController(MemoryLibrary(), FakePicker());
+        addTearDown(library.dispose);
         const denied = Track(
           id: 'denied',
           title: '未获准下载的章节 — Download permission not granted',
@@ -52,6 +55,13 @@ void main() {
           ),
           saved.id: const DownloadItem(saved, DownloadState.ready, bytes: 1024),
         });
+        library.albums = const [
+          Album(
+            id: 'downloads',
+            title: '离线专辑 — Offline album',
+            tracks: [denied, saved],
+          ),
+        ];
         await tester.pumpWidget(
           MaterialApp(
             locale: Locale(language),
@@ -63,7 +73,9 @@ void main() {
               ).copyWith(textScaler: const TextScaler.linear(2)),
               child: child!,
             ),
-            home: Scaffold(body: DownloadView(downloads: downloads)),
+            home: Scaffold(
+              body: DownloadView(downloads: downloads, library: library),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -71,6 +83,9 @@ void main() {
           tester.element(find.byType(DownloadView)),
         );
         expect(find.text(l10n.downloadAudioOnly), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('离线专辑 — Offline album'), 250);
+        expect(find.text('离线专辑 — Offline album'), findsOneWidget);
+        expect(find.text(l10n.offlineAlbumItems(2)), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.scrollUntilVisible(find.text(denied.title), 250);
         expect(find.text(l10n.bilibiliDownloadNotPermitted), findsOneWidget);

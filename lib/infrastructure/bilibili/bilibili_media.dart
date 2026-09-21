@@ -13,8 +13,9 @@ bool isBilibiliMediaUri(Uri uri) =>
         uri.host == 'upos-hz-mirrorakam.akamaized.net');
 
 class BilibiliMediaSelection {
-  const BilibiliMediaSelection(this.audio, this.source);
+  const BilibiliMediaSelection(this.audio, this.audioUris, this.source);
   final Map audio;
+  final List<Uri> audioUris;
   final PlaybackSource source;
 }
 
@@ -83,6 +84,23 @@ Uri _uri(Map item) {
   return uri;
 }
 
+List<Uri> _mediaUris(Map item) {
+  final primary = _uri(item);
+  final rawBackups = item['backupUrl'] ?? item['backup_url'];
+  final candidates = <Uri>[primary];
+  if (rawBackups is List) {
+    for (final value in rawBackups.take(7)) {
+      final uri = Uri.tryParse('$value');
+      if (uri != null && isBilibiliMediaUri(uri)) candidates.add(uri);
+    }
+  }
+  final unique = <String, Uri>{for (final uri in candidates) '$uri': uri};
+  final direct = unique.values
+      .where((uri) => !uri.host.split('.').contains('mcdn'))
+      .toList();
+  return List.unmodifiable(direct.isEmpty ? unique.values : direct);
+}
+
 double _frameRate(Object? value) {
   final parts = '$value'.split('/');
   final numerator = double.tryParse(parts.first);
@@ -137,7 +155,8 @@ BilibiliMediaSelection selectBilibiliMedia(
     throw const AppFailure.localized(MessageKey.noAudio);
   }
   final selected = audio.first;
-  final audioUri = _uri(selected).toString();
+  final audioUris = _mediaUris(selected);
+  final audioUri = audioUris.first.toString();
   String? videoUri;
   if (mode == MediaMode.video) {
     final rawVideo = dash['video'];
@@ -178,10 +197,11 @@ BilibiliMediaSelection selectBilibiliMedia(
     if (video.isEmpty) {
       throw const AppFailure.localized(MessageKey.bilibiliVideoUnavailable);
     }
-    videoUri = _uri(video.first).toString();
+    videoUri = _mediaUris(video.first).first.toString();
   }
   return BilibiliMediaSelection(
     selected,
+    audioUris,
     PlaybackSource(
       videoUri ?? audioUri,
       externalAudioUri: videoUri == null ? null : audioUri,

@@ -5,6 +5,7 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/cache/cache_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
+import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 
@@ -15,6 +16,21 @@ import 'native_capture.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final downloads = _FixtureDownloads();
+  final library = LibraryController(MemoryLibrary(), FakePicker());
+  library.albums = const [
+    Album(
+      id: 'fixture-album',
+      title: 'Evening stories',
+      tracks: [
+        Track(
+          id: 'fixture',
+          title: 'Saved local audio',
+          kind: SourceKind.local,
+          source: 'fixture.wav',
+        ),
+      ],
+    ),
+  ];
   final cache = CacheController(downloads, artwork: _FixtureArtworkCache());
   runApp(
     NativeCapture(
@@ -26,7 +42,11 @@ Future<void> main() async {
         theme: ThemeData(useMaterial3: true),
         home: Scaffold(
           appBar: AppBar(title: const Text('CACHE FIXTURE · SYNTHETIC')),
-          body: DownloadView(downloads: downloads, cache: cache),
+          body: DownloadView(
+            downloads: downloads,
+            library: library,
+            cache: cache,
+          ),
         ),
       ),
     ),
