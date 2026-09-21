@@ -12,14 +12,12 @@ import 'download_transport.dart';
 class ResumableHttpDownloads implements RemoteDownloadStore {
   ResumableHttpDownloads(
     this.directory, {
-    this.quotaBytes = 1024 * 1024 * 1024,
     this.maxJobs = 200,
     this.timeout = const Duration(seconds: 20),
     this.allowLoopbackHttp = false,
     this.providerSegmentBytes = 16 * 1024 * 1024,
   }) : assert(providerSegmentBytes > 0);
   final Directory directory;
-  final int quotaBytes;
   final int maxJobs;
   final Duration timeout;
   final int providerSegmentBytes;
@@ -115,7 +113,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       final record = await _read(entry);
       if (record == null) continue;
       final partial = _partial(record);
-      if (recovered.length >= maxJobs || record.total > quotaBytes) {
+      if (recovered.length >= maxJobs) {
         await _discard(record);
         continue;
       }
@@ -273,9 +271,6 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
                   'identity') !=
               'identity') {
         throw const _InvalidTransfer(MessageKey.invalidRange);
-      }
-      if (total > quotaBytes) {
-        throw const AppFailure.localized(MessageKey.quotaExceeded);
       }
       var received = 0;
       await for (final chunk in response.timeout(timeout)) {
@@ -436,20 +431,14 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           modifiedValidator: probe.$4,
         );
       }
-      var used = 0;
       var jobs = 0;
       await for (final file in directory.list()) {
-        if (file is File) {
-          used += await file.length();
-          if (file.path.endsWith('.resume.json')) jobs++;
-        }
+        if (file is File && file.path.endsWith('.resume.json')) jobs++;
       }
       final partial = _partial(record);
       var bytes = await partial.exists() ? await partial.length() : 0;
-      if (record.total > quotaBytes ||
-          used + record.total - bytes + 16384 > quotaBytes ||
-          (previous == null && jobs >= maxJobs)) {
-        throw const AppFailure.localized(MessageKey.quotaExceeded);
+      if (previous == null && jobs >= maxJobs) {
+        throw const AppFailure.localized(MessageKey.offlineListLimit);
       }
       if (bytes > record.total ||
           (bytes > 0 && bytes < record.total && record.validator == null)) {

@@ -1,5 +1,16 @@
 # BPlayer
 
+## License
+
+### Warning
+
+This app is intended for personal and educational use. Respect the terms of
+service and copyright laws. Do not download or redistribute content without
+permission from rights holders. The authors are not responsible for any issues
+that may arise from the use of this software.
+
+MIT License — see [LICENSE](LICENSE) for details.
+
 The interface uses a shared artwork-led design system: cool neutral layers,
 shallow bordered surfaces, rounded controls and strong typography. Both
 color-inspired palettes support light, dark and high-contrast presentation.
@@ -208,11 +219,11 @@ these limits are not a total-process memory cap. HTTP range seeks still fetch
 uncached positions on demand.
 
 Clearing does not delete saved audio, original imported files, albums, local
-favorites, history, or credentials. Saved audio keeps its existing 1 GB quota and
-can be removed individually with confirmation. An active transfer blocks
-cleanup. A saved copy currently selected in the player cannot be removed until
-another chapter is selected, including when paused. Storage scans are explicit
-and asynchronous, not periodic or part of widget rendering.
+favorites, history, or credentials. Saved audio is limited only by available
+device storage and can be removed individually with confirmation. An active
+transfer blocks cleanup. A saved copy currently selected in the player cannot
+be removed until another chapter is selected, including when paused. Storage
+scans are explicit and asynchronous, not periodic or part of widget rendering.
 
 ## Appearance and compact playback
 
@@ -597,7 +608,7 @@ not allocate a video controller or surface.
 | Player | Native decode, queue, previous/next, seek, ±15 seconds, 0.75–2× speed, sleep timer, bookmarks, persisted resume; one fresh resolution on expiry-shaped CDN failure |
 | Persistence | SQLite albums, stable references, progress, last track, bookmarks, offline references |
 | History | Album-owned resume and playback modes; chronological session snapshots; paged local history, remove/clear controls |
-| Offline | Authorized local/demo copies and explicitly granted HTTPS downloads; one active job, 200-item / 1 GB limits, recoverable partials, validator-aware range resume, SHA-256/container checks, atomic publication |
+| Offline | Authorized local/demo copies and explicitly granted HTTPS downloads; one active job, a 200-item queue bound, available-device-storage capacity, recoverable partials, validator-aware range resume, SHA-256/container checks, atomic publication |
 | Discovery | Video keyword search, linked collections, creator collection browsing, BV/video/page import, accessible favorites/seasons/series |
 | Account | QR generation, bounded polling, secure session storage, throttled startup/resume maintenance, daily conditional cookie renewal, explicit check and local logout |
 | UI | Responsive navigation/player panes, bounded cover artwork, keyboard and 200% text coverage |
@@ -743,7 +754,8 @@ and obtains a fresh grant/URL. Recovery records contain no playback URLs,
 cookies, or authorization headers. Unresumable/orphaned partials are removed.
 A transfer URL expiry retries once after fresh permission and URL resolution;
 an initial range-probe failure requires deliberate retry. Unknown-size transfers
-retain the same single-job, 200-item and 1 GB limits.
+retain the same single-job and 200-item bounds, with no application-imposed byte
+quota.
 A final file is hash/container-verified and renamed before SQLite publication;
 recovery metadata remains until that database update succeeds, covering a
 crash between the two. Removing a download removes its partial state too.
@@ -751,7 +763,7 @@ crash between the two. Removing a download removes its partial state too.
 `test/resumable_http_downloads_test.dart` uses an actual loopback `HttpServer`
 and original generated PCM bytes to test broken connections, process-style
 recovery, ETag/Last-Modified resume, 200 fallback, resource changes, malformed
-ranges, cancellation, quota, integrity, credential isolation, and controller
+ranges, cancellation, storage failures, integrity, credential isolation, and controller
 state. These tests do not imply authorization to download Bilibili media.
 `test/bilibili_media_download_test.dart` and
 `test/authorized_audio_download_test.dart` additionally cover the permission

@@ -144,29 +144,13 @@ class LibraryView extends StatelessWidget {
             itemCount: library.albums.length,
             itemBuilder: (context, index) {
               final album = library.albums[index];
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.all(14),
-                    leading: AlbumArtwork(cover: album.artwork),
-                    title: Text(
-                      album.title.isEmpty
-                          ? context.l10n.untitledAlbum
-                          : album.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      context.l10n.localChapterCount(album.tracks.length),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => library.select(album),
-                  ),
-                ),
+              return AlbumCard(
+                title: album.title.isEmpty
+                    ? context.l10n.untitledAlbum
+                    : album.title,
+                subtitle: context.l10n.localChapterCount(album.tracks.length),
+                cover: album.artwork,
+                onTap: () => library.select(album),
               );
             },
           ),

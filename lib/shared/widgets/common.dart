@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/artwork.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import 'artwork.dart';
@@ -148,5 +149,36 @@ class TrackTile extends StatelessWidget {
     ),
     trailing: trailing,
     onTap: onPlay,
+  );
+}
+
+class AlbumCard extends StatelessWidget {
+  const AlbumCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.cover,
+    this.leading,
+  });
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final CoverUri? cover;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(14),
+        leading: leading ?? AlbumArtwork(cover: cover),
+        title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    ),
   );
 }

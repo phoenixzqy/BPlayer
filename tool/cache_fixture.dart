@@ -6,6 +6,7 @@ import 'package:bplayer/features/cache/cache_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
 import 'package:bplayer/features/library/library_controller.dart';
+import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 
@@ -32,6 +33,11 @@ Future<void> main() async {
     ),
   ];
   final cache = CacheController(downloads, artwork: _FixtureArtworkCache());
+  final player = PlayerController(
+    FakeEngine(),
+    FakeResolver(),
+    MemoryLibrary(),
+  );
   runApp(
     NativeCapture(
       child: MaterialApp(
@@ -46,6 +52,11 @@ Future<void> main() async {
             downloads: downloads,
             library: library,
             cache: cache,
+            player: player,
+            initialAlbumId:
+                Platform.environment['BPLAYER_FIXTURE_DETAIL'] == '1'
+                ? 'fixture-album'
+                : null,
           ),
         ),
       ),

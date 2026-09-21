@@ -565,29 +565,33 @@ void main() {
     },
   );
 
-  test('unknown-length probe enforces quota before bulk transfer', () async {
-    server.handler = (request, _) => probe(request, audio);
-    final bounded = ResumableHttpDownloads(
+  test('unknown-length downloads are not blocked by an app quota', () async {
+    server.handler = (request, number) async {
+      if (number == 1) {
+        await probe(request, audio);
+        return;
+      }
+      request.response.statusCode = HttpStatus.partialContent;
+      request.response.headers.set(
+        HttpHeaders.contentRangeHeader,
+        'bytes 0-${audio.length - 1}/${audio.length}',
+      );
+      request.response.headers.set(HttpHeaders.etagHeader, '"v1"');
+      request.response.contentLength = audio.length;
+      request.response.add(audio);
+      await request.response.close();
+    };
+    final unbounded = ResumableHttpDownloads(
       directory,
       allowLoopbackHttp: true,
-      quotaBytes: 1024,
     );
-    await expectLater(
-      bounded.download(
-        permittedTrack,
-        permittedAudio(server.uri),
-        DownloadCancellation(),
-        (_, _) {},
-      ),
-      throwsA(
-        isA<DownloadTransferFailure>().having(
-          (e) => e.presentation.key,
-          'quota',
-          MessageKey.quotaExceeded,
-        ),
-      ),
+    final result = await unbounded.download(
+      permittedTrack,
+      permittedAudio(server.uri),
+      DownloadCancellation(),
+      (_, _) {},
     );
-    expect(server.seen, hasLength(1));
-    expect(await directory.list().toList(), isEmpty);
+    expect(result.bytes, audio.length);
+    expect(await File(result.completedPath!).length(), audio.length);
   });
 }

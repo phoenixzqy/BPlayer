@@ -170,10 +170,9 @@ void main() {
     await server.close();
     if (await directory.exists()) await directory.delete(recursive: true);
   });
-  ResumableHttpDownloads store({int? quota}) => ResumableHttpDownloads(
+  ResumableHttpDownloads store() => ResumableHttpDownloads(
     directory,
     allowLoopbackHttp: true,
-    quotaBytes: quota ?? 1024 * 1024,
     timeout: const Duration(seconds: 3),
   );
   Future<RecoveredDownload> run(
@@ -367,15 +366,9 @@ void main() {
   );
 
   test(
-    'quota rejects before any request and streamed overflow cannot fill the disk',
+    'streamed overflow is rejected without retaining partial data',
     () async {
       server.handler = (request, _) => reply(request, audio, overflow: true);
-      await expectLater(
-        run(store(quota: audio.length - 1)),
-        throwsA(isA<DownloadTransferFailure>()),
-      );
-
-      expect(server.seen, isEmpty);
       await expectLater(
         run(store()),
         throwsA(
@@ -386,6 +379,7 @@ void main() {
           ),
         ),
       );
+      expect(server.seen, isNotEmpty);
       expect(await directory.list().toList(), isEmpty);
     },
   );

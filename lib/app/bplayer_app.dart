@@ -106,6 +106,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool carMode = false;
   bool _carAudioPending = false;
   int _carAudioRequest = 0;
+  late int _downloadEnqueueRevision;
   final _playerViewKey = GlobalKey();
   IconData icon(AppDestination destination) => switch (destination) {
     AppDestination.discover => Icons.explore_outlined,
@@ -136,6 +137,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     section = playerVisible
         ? AppDestination.library
         : widget.initialDestination;
+    _downloadEnqueueRevision = widget.services.downloads.enqueueRevision;
+    widget.services.downloads.addListener(_showDownloadStarted);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(widget.services.maintainSessions());
@@ -156,8 +159,30 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.services.downloads.removeListener(_showDownloadStarted);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _showDownloadStarted() {
+    final downloads = widget.services.downloads;
+    if (downloads.enqueueRevision == _downloadEnqueueRevision || !mounted) {
+      return;
+    }
+    _downloadEnqueueRevision = downloads.enqueueRevision;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          context.l10n.downloadStarted(downloads.lastEnqueuedCount),
+        ),
+        action: SnackBarAction(
+          label: context.l10n.viewOffline,
+          onPressed: () => navigate(AppDestination.offline),
+        ),
+      ),
+    );
   }
 
   @override
@@ -279,6 +304,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 downloads: services.downloads,
                 library: services.library,
                 cache: services.cache,
+                player: services.player,
               ),
               AppDestination.history => HistoryView(history: services.history),
               AppDestination.settings => SessionView(

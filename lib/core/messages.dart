@@ -120,9 +120,6 @@ enum MessageKey {
     'Bilibili downloads are unsupported: permission to store this content has not been established.',
   ),
   downloadBusy('One download is active. Wait or cancel it first.'),
-  storageLimit(
-    'Offline storage is limited to 1 GB; remove files before saving more.',
-  ),
   unsupportedContainer('Unsupported local audio container.'),
   fileChanged('File changed during copy. Try again.'),
   saveAudioFailed('Unable to save audio. Check disk space and file access.'),
@@ -188,9 +185,6 @@ enum MessageKey {
   remoteBusy('One remote download is already active.'),
   invalidAuthorization(
     'This remote source has no valid, explicit offline authorization.',
-  ),
-  quotaExceeded(
-    'Offline quota exceeded. Remove copies or partial downloads before retrying.',
   ),
   resourceChanged('The server repeatedly changed the download resource.'),
   transferInterrupted(

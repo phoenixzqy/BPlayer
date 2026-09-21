@@ -222,7 +222,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Cache & storage'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(find.text('Clear cache'), 250);
+      await tester.scrollUntilVisible(
+        find.text('Clear cache'),
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byType(DownloadView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Clear cache').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Clear cache'));

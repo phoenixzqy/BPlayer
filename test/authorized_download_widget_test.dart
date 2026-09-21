@@ -82,16 +82,20 @@ void main() {
         final l10n = AppLocalizations.of(
           tester.element(find.byType(DownloadView)),
         );
-        expect(find.text(l10n.downloadAudioOnly), findsOneWidget);
-        await tester.scrollUntilVisible(find.text('离线专辑 — Offline album'), 250);
         expect(find.text('离线专辑 — Offline album'), findsOneWidget);
         expect(find.text(l10n.offlineAlbumItems(2)), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.scrollUntilVisible(find.text(denied.title), 250);
+        await tester.tap(find.text('离线专辑 — Offline album'));
+        await tester.pumpAndSettle();
+        expect(find.text(denied.title), findsOneWidget);
         expect(find.text(l10n.bilibiliDownloadNotPermitted), findsOneWidget);
         await tester.scrollUntilVisible(find.text(saved.title), 200);
         expect(find.text(saved.title), findsOneWidget);
-        expect(find.byTooltip(l10n.removeDownload).hitTestable(), findsWidgets);
+        final remove = find
+            .widgetWithIcon(IconButton, Icons.delete_outline)
+            .last;
+        await tester.scrollUntilVisible(remove, 100);
+        expect(tester.widget<IconButton>(remove).onPressed, isNotNull);
         expect(tester.takeException(), isNull);
       });
     }

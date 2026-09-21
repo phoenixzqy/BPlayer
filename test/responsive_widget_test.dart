@@ -75,6 +75,12 @@ class _PendingResolver extends FakeResolver {
   Future<PlaybackSource> resolve(Track track) => pending.future;
 }
 
+class _FailingResolver extends FakeResolver {
+  @override
+  Future<PlaybackSource> resolve(Track track) =>
+      Future.error(const AppFailure('Fixture failure'));
+}
+
 void main() {
   for (final size in [const Size(390, 844), const Size(1280, 800)]) {
     testWidgets('restore warning opens Settings and backup at ${size.width}', (
@@ -105,6 +111,32 @@ void main() {
       await tester.runAsync(services.close);
     });
   }
+
+  testWidgets('download notification opens Offline', (tester) async {
+    final services = fixture(playbackResolver: _FailingResolver());
+    await tester.pumpWidget(BPlayerApp(services: services));
+    await tester.pumpAndSettle();
+    final saving = services.downloads.save(
+      const Track(
+        id: 'notification-download',
+        title: 'Notification download',
+        kind: SourceKind.demo,
+        source: 'pending-download.wav',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Download started'), findsOneWidget);
+    final action = find.descendant(
+      of: find.byType(SnackBar),
+      matching: find.text('View offline'),
+    );
+    await tester.tap(action);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(DownloadView), findsOneWidget);
+    await saving;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+  });
 
   testWidgets(
     'named navigation preserves selection and playback across resize',
@@ -329,11 +361,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Other downloads'));
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Resume download'), findsOneWidget);
       expect(
         tester
             .widget<IconButton>(
-              find.widgetWithIcon(IconButton, Icons.play_circle_outline),
+              find.widgetWithIcon(IconButton, Icons.downloading_outlined),
             )
             .onPressed,
         isNotNull,

@@ -82,7 +82,6 @@ class DownloadController extends ChangeNotifier {
           cancellation: _remoteCancellation,
         )
       : resolver.resolve(track);
-  static const quota = 1024 * 1024 * 1024;
   final Map<String, DownloadItem> items = {};
   final List<_QueuedDownload> _queue = [];
   final Map<String, _QueuedDownload> _jobs = {};
@@ -94,9 +93,13 @@ class DownloadController extends ChangeNotifier {
   Completer<void>? _activeDone;
   Completer<void>? _drainDone;
   DownloadCancellation? _remoteCancellation;
+  int _enqueueRevision = 0;
+  int _lastEnqueuedCount = 0;
   bool get busy => _busy || _queue.isNotEmpty || _maintaining;
   bool get transferring => _busy;
   int get queuedCount => _queue.length;
+  int get enqueueRevision => _enqueueRevision;
+  int get lastEnqueuedCount => _lastEnqueuedCount;
   bool canSaveAlbum(Album album) => album.tracks.any(
     (track) =>
         canSaveAudio(track) &&
@@ -214,7 +217,11 @@ class DownloadController extends ChangeNotifier {
       items[track.id] = DownloadItem(track, DownloadState.queued);
       jobs.add(job);
     }
-    if (jobs.isNotEmpty) notifyListeners();
+    if (additions.isNotEmpty) {
+      _lastEnqueuedCount = additions.length;
+      _enqueueRevision++;
+      notifyListeners();
+    }
     return jobs;
   }
 
@@ -287,14 +294,8 @@ class DownloadController extends ChangeNotifier {
       }
       final input = File(source.uri);
       final length = await input.length();
-      var used = 0;
       await directory.create(recursive: true);
-      await for (final entry in directory.list()) {
-        if (entry is File) used += await entry.length();
-      }
-      if (length == 0 || used + length > quota) {
-        throw const AppFailure.localized(MessageKey.storageLimit);
-      }
+      if (length == 0) throw const AppFailure.localized(MessageKey.fileChanged);
       final extension = p.extension(input.path).toLowerCase();
       if (!_supportsLocalAudio(input.path)) {
         throw const AppFailure.localized(MessageKey.unsupportedContainer);

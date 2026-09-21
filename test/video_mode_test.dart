@@ -140,11 +140,24 @@ void main() {
       final repository = MemoryLibrary()..offline[track.id] = file.path;
       final remote = FakeModeResolver();
       final resolver = LocalFirstResolver(repository, remote);
-      expect((await resolver.resolve(track)).uri, contains('saved.m4a'));
+      final engine = FakeVideoEngine();
+      final player = PlayerController(engine, resolver, repository);
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.startAlbum(
+        const Album(
+          id: 'library-album',
+          title: 'Library album',
+          tracks: [track],
+        ),
+      );
+      expect(engine.opened?.uri, contains('saved.m4a'));
       expect(remote.requested, isEmpty);
-      final video = await resolver.resolveForMode(track, MediaMode.video);
-      expect(video.uri, 'fixture-video:remote');
-      expect(video.externalAudioUri, 'fixture-audio:remote');
+      await player.setMediaMode(MediaMode.video);
+      expect(engine.opened?.uri, 'fixture-video:remote');
+      expect(engine.opened?.externalAudioUri, 'fixture-audio:remote');
       expect(remote.requested, [MediaMode.video]);
     },
   );
