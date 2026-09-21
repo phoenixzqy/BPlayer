@@ -31,6 +31,25 @@ class BilibiliCatalog
       .replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'");
 
+  static int? _count(Object? value) {
+    final parsed = value is num ? value.toInt() : int.tryParse('$value');
+    return parsed != null && parsed >= 0 ? parsed : null;
+  }
+
+  static Duration _searchDuration(Object? value) {
+    if (value is! String) return Duration.zero;
+    final parts = value.split(':');
+    if (parts.length < 2 || parts.length > 3) return Duration.zero;
+    final numbers = parts.map(int.tryParse).toList();
+    if (numbers.any((part) => part == null || part < 0)) {
+      return Duration.zero;
+    }
+    final seconds = parts.length == 2
+        ? numbers[0]! * 60 + numbers[1]!
+        : numbers[0]! * 3600 + numbers[1]! * 60 + numbers[2]!;
+    return Duration(seconds: seconds);
+  }
+
   // Community video/info.md ugc_season shape reviewed 2026-09-20.
   @override
   Future<CatalogCollection?> relatedCollection(Track video) async {
@@ -63,7 +82,7 @@ class BilibiliCatalog
     );
   }
 
-  Track _summary(Map item) {
+  Track _summary(Map item, {bool includeSearchMetadata = false}) {
     final bv = item['bvid'] as String?;
     if (bv == null || !_bv.hasMatch(bv)) {
       throw const AppFailure.localized(MessageKey.invalidVideo);
@@ -76,6 +95,17 @@ class BilibiliCatalog
       cover: CoverUri.parse(item['pic'] ?? item['cover']),
       author:
           '${item['author'] ?? (item['owner'] as Map?)?['name'] ?? 'Bilibili'}',
+      duration: includeSearchMetadata
+          ? _searchDuration(item['duration'])
+          : Duration.zero,
+      popularity: includeSearchMetadata
+          ? SourcePopularity(
+              plays: _count(item['play']),
+              favorites: _count(item['favorites']),
+              danmaku: _count(item['video_review']),
+              comments: _count(item['review']),
+            )
+          : null,
     );
   }
 
@@ -108,7 +138,8 @@ class BilibiliCatalog
           // Live video searches can include non-video classroom promotions.
           .where((item) => item['type'] == null || item['type'] == 'video')
           .take(20)
-          .map(_summary)
+          // Community search/search_response.md reviewed 2026-09-21.
+          .map((item) => _summary(item, includeSearchMetadata: true))
           .toList(),
       hasMore: page < (result['numPages'] as num? ?? 1) && page < 25,
     );

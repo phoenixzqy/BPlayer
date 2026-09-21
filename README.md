@@ -638,6 +638,12 @@ Video search can include classroom promotional cards (`type=ketang`) even when
 `search_type=video`; these non-video cards are excluded rather than breaking
 all search results. Malformed actual video identities still fail explicitly.
 This mixed shape was reproduced with the authorized signed-in Windows probe.
+Search rows also show the play, favorite, danmaku, and comment counts returned
+on that same result page. The community search response documentation was
+reviewed **2026-09-21**. Creator follower and video like counts are not included
+because this endpoint does not supply them; avoiding per-result profile requests
+keeps search bounded to one request per page. The provider's opaque
+`rank_score` is not presented as a user-facing rating.
 
 Video and collection covers are cached display metadata, separate from media
 URLs. Existing records without covers keep placeholders until reimported or

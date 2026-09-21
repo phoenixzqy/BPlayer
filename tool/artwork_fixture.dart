@@ -108,10 +108,23 @@ Future<ArtworkFixture> createArtworkFixture({
         ]
       : [
           for (var index = 0; index < DemoCatalog.tracks.length; index++)
-            Track.fromJson({
-              ...DemoCatalog.tracks[index].toJson(),
-              'cover': covers[index % covers.length].toString(),
-            }),
+            Track(
+              id: DemoCatalog.tracks[index].id,
+              title: DemoCatalog.tracks[index].title,
+              kind: DemoCatalog.tracks[index].kind,
+              source: DemoCatalog.tracks[index].source,
+              duration: DemoCatalog.tracks[index].duration,
+              author: DemoCatalog.tracks[index].author,
+              cover: covers[index % covers.length],
+              popularity: surface == 'videos' || surface == 'related'
+                  ? SourcePopularity(
+                      plays: 1280000 - index * 217000,
+                      favorites: 42600 - index * 7300,
+                      danmaku: 8600 - index * 1200,
+                      comments: 3100 - index * 500,
+                    )
+                  : null,
+            ),
         ];
   final catalog = _FixtureCatalog(tracks, covers);
   final repository = MemoryLibrary();

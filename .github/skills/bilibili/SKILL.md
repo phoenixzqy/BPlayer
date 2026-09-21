@@ -28,6 +28,11 @@ depends on it.
 ## Current conclusions
 
 - Public search and public metadata generally work without login.
+- Community search response documentation reviewed 2026-09-21 exposes video
+  play, favorite, danmaku, comment, duration, publication time, and creator ID
+  fields on the existing result page. It does not expose creator follower or
+  like counts. Show available result counters without per-result profile
+  requests; do not expose the undocumented meaning of `rank_score`.
 - Private favorites, personal collections, and better account-entitled playback
   require an authenticated session.
 - Web QR login uses a generated QR URL and a polling key. On confirmation, keep

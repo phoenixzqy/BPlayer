@@ -132,6 +132,7 @@ class Track {
     this.duration = Duration.zero,
     this.author = '',
     this.cover,
+    this.popularity,
   });
   final String id;
   final String title;
@@ -144,6 +145,9 @@ class Track {
   final Duration duration;
   final String author;
   final CoverUri? cover;
+
+  /// Ephemeral counters supplied with a discovery result; never persisted.
+  final SourcePopularity? popularity;
   Track withDuration(Duration value) => Track(
     id: id,
     title: title,
@@ -154,6 +158,7 @@ class Track {
     duration: value,
     author: author,
     cover: cover,
+    popularity: popularity,
   );
   DownloadPermission get downloadPermission => kind == SourceKind.bilibili
       ? DownloadPermission.unsupported
@@ -180,6 +185,21 @@ class Track {
     author: data['author'] as String? ?? '',
     cover: CoverUri.parse(data['cover']),
   );
+}
+
+class SourcePopularity {
+  const SourcePopularity({
+    this.plays,
+    this.favorites,
+    this.danmaku,
+    this.comments,
+  });
+  final int? plays;
+  final int? favorites;
+  final int? danmaku;
+  final int? comments;
+  bool get isEmpty =>
+      plays == null && favorites == null && danmaku == null && comments == null;
 }
 
 class Album {

@@ -86,6 +86,14 @@ class DiscoveryFixture
       kind: SourceKind.bilibili,
       source: bv,
       cover: cover,
+      author: 'Popular reader',
+      duration: const Duration(minutes: 62, seconds: 3),
+      popularity: const SourcePopularity(
+        plays: 1234567,
+        favorites: 4321,
+        danmaku: 321,
+        comments: 45,
+      ),
     ),
   ]);
   @override
@@ -271,6 +279,53 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Collections linked to 5 checked videos'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search popularity wraps in the compact 200% text layout', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = DiscoveryController(live: DiscoveryFixture());
+    final library = LibraryController(MemoryLibrary(), FakePicker());
+    addTearDown(controller.dispose);
+    addTearDown(library.dispose);
+    await controller.search('Popular book');
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: DiscoveryView(
+            discovery: controller,
+            library: library,
+            onImported: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Popular reader'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Popular reader'), findsOneWidget);
+    expect(find.text('62:03 long'), findsOneWidget);
+    expect(find.textContaining('plays'), findsOneWidget);
+    expect(find.textContaining('favorites'), findsOneWidget);
+    expect(find.textContaining('danmaku'), findsOneWidget);
+    expect(find.textContaining('comments'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

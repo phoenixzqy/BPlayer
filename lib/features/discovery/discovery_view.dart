@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../core/catalog.dart';
+import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../library/library_controller.dart';
@@ -27,6 +29,29 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     query.dispose();
     creator.dispose();
     super.dispose();
+  }
+
+  List<String> _popularity(BuildContext context, Track track) {
+    final popularity = track.popularity;
+    if (track.duration <= Duration.zero &&
+        (popularity == null || popularity.isEmpty)) {
+      return const [];
+    }
+    final format = NumberFormat.compact(
+      locale: Localizations.localeOf(context).toLanguageTag(),
+    );
+    return [
+      if (track.duration > Duration.zero)
+        context.l10n.searchDuration(clock(track.duration)),
+      if (popularity?.plays case final value?)
+        context.l10n.searchPlayCount(format.format(value)),
+      if (popularity?.favorites case final value?)
+        context.l10n.searchFavoriteCount(format.format(value)),
+      if (popularity?.danmaku case final value?)
+        context.l10n.searchDanmakuCount(format.format(value)),
+      if (popularity?.comments case final value?)
+        context.l10n.searchCommentCount(format.format(value)),
+    ];
   }
 
   @override
@@ -351,6 +376,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
             itemCount: controller.results.length,
             itemBuilder: (context, i) {
               final track = controller.results[i];
+              final popularity = _popularity(context, track);
               return ListTile(
                 leading: AlbumArtwork(cover: track.cover, size: 48),
                 title: Text(
@@ -358,7 +384,20 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text(context.trackAuthor(track)),
+                subtitle: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(context.trackAuthor(track)),
+                    if (popularity.isNotEmpty)
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 2,
+                        children: popularity.map(Text.new).toList(),
+                      ),
+                  ],
+                ),
+                isThreeLine: popularity.isNotEmpty,
                 trailing: const Icon(Icons.chevron_right),
                 onTap: controller.busy
                     ? null

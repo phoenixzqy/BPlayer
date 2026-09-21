@@ -72,7 +72,17 @@ void main() {
                 : response({
                     'numPages': 2,
                     'result': [
-                      {'type': 'video', 'bvid': bv, 'title': 'A public video'},
+                      {
+                        'type': 'video',
+                        'bvid': bv,
+                        'title': 'A public video',
+                        'author': 'Reader',
+                        'duration': '1:02:03',
+                        'play': 1234567,
+                        'favorites': '4321',
+                        'video_review': 321,
+                        'review': 45,
+                      },
                       {
                         'type': malformedVideo ? 'video' : 'ketang',
                         'bvid': '',
@@ -84,7 +94,13 @@ void main() {
       );
       final catalog = BilibiliCatalog(api, WbiSigner(api));
       final page = await catalog.search('audio');
-      expect(page.tracks.single.source, bv);
+      final result = page.tracks.single;
+      expect(result.source, bv);
+      expect(result.duration, const Duration(hours: 1, minutes: 2, seconds: 3));
+      expect(result.popularity?.plays, 1234567);
+      expect(result.popularity?.favorites, 4321);
+      expect(result.popularity?.danmaku, 321);
+      expect(result.popularity?.comments, 45);
       expect(page.hasMore, isTrue);
       malformedVideo = true;
       await expectLater(catalog.search('audio'), throwsA(isA<AppFailure>()));
