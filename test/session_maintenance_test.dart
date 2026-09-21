@@ -1,16 +1,13 @@
 import 'dart:async';
 
 import 'package:bplayer/app/bplayer_app.dart';
-import 'package:bplayer/core/backup.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/session.dart';
-import 'package:bplayer/features/backup/backup_controller.dart';
 import 'package:bplayer/features/session/session_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'responsive_widget_test.dart' show fixture;
-import 'support/backup_fixture.dart';
 
 class _Gateway implements SessionGateway {
   int checks = 0;
@@ -36,18 +33,6 @@ class _Gateway implements SessionGateway {
       const QrChallenge('https://account.bilibili.com/fixture', 'fixture');
   @override
   Future<LoginState> poll(String key) async => LoginState.waiting;
-}
-
-class _Cloud extends MemoryCloudBackup {
-  _Cloud() : super(CloudDrive.oneDrive);
-  int checks = 0;
-  Object? sessionError;
-  @override
-  Future<bool> isConnected() async {
-    checks++;
-    if (sessionError != null) throw sessionError!;
-    return connected;
-  }
 }
 
 void main() {
@@ -143,46 +128,4 @@ void main() {
     await controller.maintain();
     expect(gateway.checks, 1);
   });
-
-  test(
-    'cloud maintenance is bounded, never transfers files, preserves offline state',
-    () async {
-      var now = DateTime.utc(2026);
-      final cloud = _Cloud()..connected = true;
-      final controller = BackupController(
-        store: MemoryBackupStore(),
-        files: MemoryBackupFiles(),
-        providers: [cloud],
-        persistPlayback: () async {},
-        now: () => now,
-      );
-      addTearDown(controller.dispose);
-      await controller.select(cloud);
-      controller.useFolder();
-      final before = cloud.checks;
-      await Future.wait([
-        controller.maintainSessions(),
-        controller.maintainSessions(),
-      ]);
-      await controller.maintainSessions();
-      expect(cloud.checks, before + 1);
-      expect(cloud.uploads, 0);
-      cloud.sessionError = const AppFailure.localized(
-        MessageKey.cloudRequestFailed,
-      );
-      now = now.add(const Duration(minutes: 15));
-      await controller.maintainSessions();
-      expect(controller.connected, isTrue);
-      expect(controller.destination, isNotNull);
-      expect(controller.message!.key, MessageKey.cloudRequestFailed);
-      cloud.sessionError = const AppFailure.localized(
-        MessageKey.cloudSessionExpired,
-      );
-      now = now.add(const Duration(minutes: 15));
-      await controller.maintainSessions();
-      expect(controller.connected, isFalse);
-      expect(controller.destination, isNull);
-      expect(controller.listing.backups, isEmpty);
-    },
-  );
 }

@@ -268,21 +268,17 @@ force-stop, process termination and OS battery restrictions are not bypassed.
 See the [mobile release checklist](plan/initial-prototype.md#mobile-media-session-implementation-and-release-gate)
 before distributing a mobile release.
 
-## Manual cloud backup and restore
+## JSON backup and restore
 
-Open **Settings -> Backup and restore**. There is no automatic synchronization,
-background polling, or conflict merging. Each upload creates a separate
-`.bplayer-backup` file. Connect a provider, browse a folder (one bounded page at
-a time), optionally create a folder, select **Use this folder**, then **Back up
-now**. On another device, connect the same account, browse to that folder and
-select a backup to download, validate and preview before confirming restoration.
-Changing the cloud account clears the previous folder selection.
+Open **Settings -> Backup and restore**. BPlayer exports a versioned `.json`
+backup and imports it through the platform file picker on Windows, macOS,
+Android, and iOS. The picker starts in the user's Downloads folder by default;
+the user can select another location. Older `.bplayer-backup` files remain
+importable for compatibility.
 
-**Export backup file / Restore from file** work without cloud configuration.
-They also support Quark and other drives through their official apps or OS file
-providers: export locally, upload using the official app, then download on the
-other device and restore. There is no built-in Quark/private-API or cookie-login
-integration. A supported public Quark API was not verified.
+There is no automatic synchronization, background polling, account connection,
+or conflict merging. To move a backup through a cloud drive, export the JSON
+file and use the provider's official app or OS file provider.
 
 The versioned JSON archive contains albums and chapter order, source-sync
 baselines and exclusions, creator favorites, bookmarks, album-specific resume
@@ -307,69 +303,11 @@ recovery** exports the previous library as a portable archive. Original media
 files are never deleted; restored libraries do not inherit old download-path
 associations. Only the latest pre-restore recovery copy is retained.
 
-### Cloud provider configuration
-
-The adapters use official OAuth/file APIs; registration is required before a
-release can offer built-in login. Builds without client IDs show an explicit
-configuration notice and still support local backup files. No live cloud account
-is accessed by automated tests.
-
-Provide the appropriate **platform-specific** public OAuth client identifiers
-through Flutter `--dart-define` arguments:
-
-| Provider | Build configuration | Authorization and folder scope |
-| --- | --- | --- |
-| Google Drive | `BPLAYER_GOOGLE_CLIENT_ID`; Android additionally uses `BPLAYER_GOOGLE_SERVER_CLIENT_ID` for its registered Web/server client ID | Native Google SDK on Android/iOS/macOS; external browser + PKCE on Windows/Linux. `drive.file` shows files/folders created or granted to this app, not arbitrary Drive contents. Use client IDs in the same Google Cloud project across devices. |
-| OneDrive | `BPLAYER_ONEDRIVE_CLIENT_ID` | Personal Microsoft accounts, public-client authorization-code + PKCE. `Files.ReadWrite offline_access` enables user-selected folder browsing. Microsoft work/school and sovereign-cloud accounts are not included in this initial adapter. |
-| Baidu Netdisk | `BPLAYER_BAIDU_CLIENT_ID` (AppKey), `BPLAYER_BAIDU_APP_NAME` (exact approved app name) | Official serverless implicit flow, `basic,netdisk`; no app SecretKey is shipped. Tokens expire and require reauthorization. All paths stay under `/apps/{appname}`. |
-
-Desktop browser callbacks use `http://127.0.0.1:43827/oauth/google`,
-`http://127.0.0.1:43827/oauth/oneDrive`, and
-`http://127.0.0.1:43827/oauth/baidu`, respectively. OneDrive/Baidu native-mobile
-callbacks use `bplayer-backup://oauth/oneDrive` and
-`bplayer-backup://oauth/baidu`; register these with the provider. Confirm that
-your approved Baidu application accepts its platform's callback before enabling
-it. The ephemeral desktop listener is loopback-only, state-validated, timed out,
-and closed after completion/cancellation. Baidu's implicit fragment is forwarded
-only by the local callback page; no external token broker is used.
-
-Google requires native platform registration: Android signing fingerprints and
-package name, and the reversed iOS/macOS client-ID URL scheme in the platform
-Info.plist files. Follow the Google plugin setup instructions linked below.
-Some Google **Desktop app** clients require their issued non-confidential
-installed-app `client_secret` parameter during token exchange; supply it as
-`BPLAYER_GOOGLE_DESKTOP_SECRET` only for that client type. Never substitute a
-confidential Web application secret or commit any credential/configuration file.
-User access/refresh tokens are stored in platform secure storage, separately for
-demo and production, never in the library or archive.
-
-Baidu requires developer identity verification and application approval before
-production use. Its documented unapproved limit is 10 users and 10 API calls/hour,
-which can be insufficient even for a multipart backup. The adapter requests an
-upload host per operation, uploads 4 MB chunks and respects folder restrictions;
-permission/quota failures are shown rather than worked around. Download limits,
-regional reachability and provider terms still apply. No provider is guaranteed
-free or reachable forever.
-
-Official references checked on 2026-09-21 (live OAuth/upload/download still
-requires registered application credentials and account-owner authorization):
-[Google native OAuth](https://developers.google.com/identity/protocols/oauth2/native-app),
-[Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth),
-[Google Flutter SDK setup](https://pub.dev/packages/google_sign_in),
-[Microsoft native OAuth](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow),
-[OneDrive file API](https://learn.microsoft.com/en-us/graph/api/resources/driveitem),
-[Baidu authorization](https://pan.baidu.com/union/doc/使用入门/接入授权/授权介绍/),
-[Baidu permissions](https://pan.baidu.com/union/doc/使用入门/权限与配额/),
-[Baidu upload host discovery](https://pan.baidu.com/union/doc/基础网盘服务/上传/获取上传域名/).
-
 For deterministic native UI evidence, build the isolated fixture with
 `flutter build windows --flavor demo -t tool/backup_fixture.dart` in the
-Windows-local workspace. It uses fake cloud data and no live credentials.
-Add `--dart-define=BPLAYER_BACKUP_LIST_ERROR=true` to inspect the initial
-folder-listing failure state. A failed listing keeps the current account's root
-available for **Refresh**, without requiring another authorization.
+Windows-local workspace. It uses an in-memory backup and never reads user data.
 
-### Keeping connected accounts signed in
+### Keeping the Bilibili account signed in
 
 Session maintenance runs after the first frame, on foreground resume, and before
 authenticated Bilibili API use. It is single-flight and throttled to one attempt
@@ -386,35 +324,15 @@ login; unresolved confirmation failures require retry or reauthorization.
 Legacy saved sessions without a refresh token can be validated but need a fresh
 QR login to enable renewal.
 
-Google/OneDrive credentials are renewed on use and during lifecycle maintenance.
-OAuth response expiry is honored with a 60-second safety margin. Native Google
-authorization on Android/iOS/macOS is obtained silently through the SDK rather
-than assuming a lifetime for a cached token. An authenticated Drive/OneDrive GET
-may invalidate/refresh a rejected token and retry once. Folder creation and
-uploads are not automatically replayed. Refreshes are serialized, rotated tokens
-are saved securely, and logout prevents a late renewal from restoring credentials.
-Credential writes and logout cleanup are ordered; a subsequent login waits for
-older cleanup, and automatic maintenance does not interrupt an explicit logout.
-The connected state now checks expiry and attempts silent renewal, rather than
-only checking for a vault entry.
-
 This is best-effort sign-in continuity, not a promise of permanent authorization.
-Provider revocation, security policy, and long inactivity can require login again.
-Google external OAuth applications in Testing generally issue seven-day refresh
-tokens for Drive scopes. Baidu's implicit flow has a 30-day, **non-refreshable**
-access token, so it still requires explicit reconnection. Quark authentication is
-owned by its official app. Each device keeps independent credentials; backups
-never transfer them. Maintenance cannot run while the OS suspends or terminates
-the app.
+Provider revocation, security policy, and long inactivity can require login
+again. Each device keeps independent credentials; JSON backups never transfer
+them. Maintenance cannot run while the OS suspends or terminates the app.
 
 Protocol references checked 2026-09-21:
-[Bilibili cookie refresh (community documentation, not an official API contract)](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/login/cookie_refresh.md),
-[Google expiry](https://developers.google.com/identity/protocols/oauth2#expiration),
-[Microsoft refresh tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens),
-[Baidu authorization modes](https://pan.baidu.com/union/doc/使用入门/接入授权/授权介绍/).
-Automated fixtures do not exercise real account renewal; the authenticated live
-probe remains read-only. Android/iOS/macOS native SDK behavior still requires
-device validation before release.
+[Bilibili cookie refresh (community documentation, not an official API contract)](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/login/cookie_refresh.md).
+The authenticated live probe remains read-only. Android/iOS/macOS native SDK
+behavior still requires device validation before release.
 
 ## Language
 
