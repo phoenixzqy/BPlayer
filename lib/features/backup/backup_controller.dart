@@ -10,7 +10,12 @@ class BackupController extends ChangeNotifier {
     required this.providers,
     required this.persistPlayback,
     this.startupRestoreFailed = false,
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+  final DateTime Function() _now;
+  DateTime? _lastMaintenance;
+  Future<void>? _maintenance;
+  final _sessionFailures = <CloudDrive, AppMessage>{};
   final BackupStore store;
   final BackupFilePicker files;
   final List<CloudBackupProvider> providers;
@@ -74,10 +79,74 @@ class BackupController extends ChangeNotifier {
     }
   }
 
+  Future<void> maintainSessions() {
+    if (_closed || busy) return Future.value();
+    final pending = _maintenance;
+    if (pending != null) return pending;
+    final now = _now();
+    final last = _lastMaintenance;
+    if (last != null &&
+        !now.isBefore(last) &&
+        now.difference(last) < const Duration(minutes: 15)) {
+      return Future.value();
+    }
+    _lastMaintenance = now;
+    final operation = _maintainSessions();
+    _maintenance = operation;
+    return operation.whenComplete(() {
+      if (identical(_maintenance, operation)) _maintenance = null;
+    });
+  }
+
+  Future<void> _maintainSessions() async {
+    for (final value in providers) {
+      if (_closed || busy) return;
+      if (!value.configured) continue;
+      try {
+        final valid = await value.isConnected();
+        if (_closed) return;
+        final previousFailure = _sessionFailures.remove(value.drive);
+        if (!busy && provider == value) {
+          connected = valid;
+          if (!valid) {
+            folder = null;
+            destination = null;
+            listing = const CloudListing();
+          }
+          if (previousFailure != null && identical(message, previousFailure)) {
+            message = null;
+            failed = false;
+          }
+        }
+      } catch (error) {
+        if (_closed) return;
+        final failure = error is AppFailure
+            ? error.presentation
+            : const AppMessage(MessageKey.backupFailed);
+        if (failure.key == MessageKey.backupCancelled) continue;
+        _sessionFailures[value.drive] = failure;
+        if (!busy && provider == value) {
+          if (failure.key == MessageKey.cloudSessionExpired) {
+            connected = false;
+            folder = null;
+            destination = null;
+            listing = const CloudListing();
+          }
+          message = failure;
+          failed = true;
+        }
+      }
+    }
+    if (!_closed) notifyListeners();
+  }
+
   Future<void> load() => _run(() async {
     pendingRestore = await store.hasPendingRestore();
     if (startupRestoreFailed && pendingRestore) {
       message = const AppMessage(MessageKey.backupRestoreFailed);
+      failed = true;
+    } else if (_sessionFailures.isNotEmpty) {
+      message = _sessionFailures.values.first;
       failed = true;
     }
   });

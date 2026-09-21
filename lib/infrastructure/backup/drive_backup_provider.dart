@@ -63,6 +63,17 @@ class DriveBackupProvider implements CloudBackupProvider {
     return {'Authorization': 'Bearer ${await auth.token()}'};
   }
 
+  Future<T> _read<T>(Future<T> Function(Map<String, String>) request) async {
+    final headers = await _headers();
+    try {
+      return await request(headers);
+    } on AppFailure catch (error) {
+      if (error.presentation.key != MessageKey.cloudSessionExpired) rethrow;
+      final token = await auth.token(forceRefresh: true);
+      return request({'Authorization': 'Bearer $token'});
+    }
+  }
+
   Uri _uri(String path, [Map<String, String>? query]) => Uri.https(
     _google ? 'www.googleapis.com' : 'graph.microsoft.com',
     '${_google ? '/drive/v3' : '/v1.0/me/drive'}$path',
@@ -106,7 +117,7 @@ class DriveBackupProvider implements CloudBackupProvider {
             uri.path != '/v1.0/me/drive${_item(id)}/children')) {
       throw const AppFailure.localized(MessageKey.cloudProtocol);
     }
-    final data = await http.json(uri, headers: await _headers());
+    final data = await _read((headers) => http.json(uri, headers: headers));
     final rows = cloudRows(data, _google ? 'files' : 'value');
     final folders = <CloudFolder>[];
     final backups = <CloudBackupFile>[];
@@ -204,14 +215,20 @@ class DriveBackupProvider implements CloudBackupProvider {
     if (backup.size > maxBackupBytes) {
       throw const AppFailure.localized(MessageKey.backupTooLarge);
     }
-    final headers = await _headers();
     final id = _id(backup.id);
     if (_google) {
-      return http.bytes(_uri('/files/$id', {'alt': 'media'}), headers: headers);
+      return _read(
+        (headers) =>
+            http.bytes(_uri('/files/$id', {'alt': 'media'}), headers: headers),
+      );
     }
-    final metadata = await http.json(
-      _uri('/items/$id', {r'$select': 'id,size,@microsoft.graph.downloadUrl'}),
-      headers: headers,
+    final metadata = await _read(
+      (headers) => http.json(
+        _uri('/items/$id', {
+          r'$select': 'id,size,@microsoft.graph.downloadUrl',
+        }),
+        headers: headers,
+      ),
     );
     final url = Uri.parse(cloudText(metadata, '@microsoft.graph.downloadUrl'));
     if (!microsoftDownloadHost(url)) {

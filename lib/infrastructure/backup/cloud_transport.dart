@@ -39,6 +39,7 @@ class CloudTransport {
     int limit = maxBackupBytes,
     bool Function(Uri)? allowRedirect,
     String? contentType,
+    bool oauthTokenResponse = false,
   }) async {
     if (uri.scheme != 'https' || uri.userInfo.isNotEmpty || uri.port != 443) {
       throw const AppFailure.localized(MessageKey.cloudProtocol);
@@ -78,7 +79,9 @@ class CloudTransport {
           uri = next;
           continue;
         }
-        if (status < 200 || status >= 300) {
+        final oauthError =
+            oauthTokenResponse && (status == 400 || status == 401);
+        if ((status < 200 || status >= 300) && !oauthError) {
           await body.stream.listen(null).cancel();
           throw AppFailure.localized(switch (status) {
             401 => MessageKey.cloudSessionExpired,
@@ -102,7 +105,19 @@ class CloudTransport {
           }
           buffer.add(chunk);
         }
-        return buffer.takeBytes();
+        final bytes = buffer.takeBytes();
+        if (oauthError) {
+          final data = await _decodeObject(bytes);
+          throw AppFailure.localized(switch (data['error']) {
+            'invalid_grant' ||
+            'interaction_required' ||
+            'login_required' => MessageKey.cloudSessionExpired,
+            'invalid_client' ||
+            'unauthorized_client' => MessageKey.cloudNotConfigured,
+            _ => MessageKey.cloudAuthorizationFailed,
+          });
+        }
+        return bytes;
       }
       throw const AppFailure.localized(MessageKey.cloudProtocol);
     } on DioException catch (error) {
@@ -120,6 +135,7 @@ class CloudTransport {
     Object? data,
     Map<String, String> headers = const {},
     String? contentType,
+    bool oauthTokenResponse = false,
   }) async {
     final result = await bytes(
       uri,
@@ -128,7 +144,12 @@ class CloudTransport {
       headers: headers,
       limit: 2 * 1024 * 1024,
       contentType: contentType,
+      oauthTokenResponse: oauthTokenResponse,
     );
+    return _decodeObject(result);
+  }
+
+  static Future<Map<String, dynamic>> _decodeObject(Uint8List result) async {
     try {
       final decoded = await Isolate.run(() => jsonDecode(utf8.decode(result)));
       if (decoded is! Map<String, dynamic>) {

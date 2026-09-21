@@ -2,20 +2,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/backup.dart';
 import '../../core/models.dart';
+import '../../core/session.dart';
+import '../auth/secure_session_vault.dart';
 import 'browser_oauth.dart';
 import 'cloud_transport.dart';
+import 'google_cloud_authorization.dart';
 
 abstract interface class CloudAuth {
   bool get configured;
   Future<bool> isConnected();
   Future<void> connect();
   Future<void> disconnect();
-  Future<String> token();
+  Future<String> token({bool forceRefresh = false});
   void cancel();
 }
 
@@ -28,7 +29,21 @@ class OAuthCloudAuth implements CloudAuth {
     this.googleDesktopSecret = '',
     this.googleServerClientId = '',
     this.namespace = 'production',
-  });
+    SessionVault? vault,
+    NativeGoogleAuthorization? nativeGoogle,
+    DateTime Function()? now,
+  }) : _vault =
+           vault ??
+           SecureSessionVault(
+             key: 'bplayer.$namespace.cloud.${drive.name}.$clientId',
+           ),
+       _google =
+           nativeGoogle ??
+           (drive == CloudDrive.google &&
+                   (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)
+               ? GoogleCloudAuthorization(clientId, googleServerClientId)
+               : null),
+       _now = now ?? DateTime.now;
   final CloudDrive drive;
   final String clientId;
   final String googleDesktopSecret;
@@ -37,9 +52,13 @@ class OAuthCloudAuth implements CloudAuth {
   final String Function() completedText;
   final CloudTransport transport;
   final BrowserOAuth _browser = BrowserOAuth();
-  final FlutterSecureStorage _vault = const FlutterSecureStorage();
-  Future<void>? _googleInitialization;
-  GoogleSignInAccount? _googleAccount;
+  final SessionVault _vault;
+  final NativeGoogleAuthorization? _google;
+  final DateTime Function() _now;
+  Future<String>? _renewing;
+  bool _renewingForced = false;
+  Future<void> _write = Future.value();
+  bool _reauthorizationRequired = false;
   int _generation = 0;
   void _active(int generation) {
     if (generation != _generation) {
@@ -47,24 +66,15 @@ class OAuthCloudAuth implements CloudAuth {
     }
   }
 
-  bool get _nativeGoogle =>
-      drive == CloudDrive.google &&
-      (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
-  String get _key => 'bplayer.$namespace.cloud.${drive.name}.$clientId';
   static const _googleScope = 'https://www.googleapis.com/auth/drive.file';
   @override
   bool get configured => clientId.isNotEmpty;
   @override
-  Future<bool> isConnected() async =>
-      configured && await _vault.read(key: _key) != null;
-
-  Future<void> _initializeGoogle() =>
-      _googleInitialization ??= GoogleSignIn.instance.initialize(
-        clientId: Platform.isAndroid ? null : clientId,
-        serverClientId: googleServerClientId.isEmpty
-            ? null
-            : googleServerClientId,
-      );
+  Future<bool> isConnected() async {
+    if (!configured || await _vault.read() == null) return false;
+    await token();
+    return true;
+  }
 
   Uri get _tokenUri => drive == CloudDrive.google
       ? Uri.https('oauth2.googleapis.com', '/token')
@@ -77,19 +87,15 @@ class OAuthCloudAuth implements CloudAuth {
       throw const AppFailure.localized(MessageKey.cloudNotConfigured);
     }
     transport.begin();
-    if (_nativeGoogle) {
-      await _initializeGoogle();
-      _active(generation);
-      _googleAccount = await GoogleSignIn.instance.authenticate(
-        scopeHint: const [_googleScope],
-      );
-      final authorization = await _googleAccount!.authorizationClient
-          .authorizeScopes(const [_googleScope]);
+    if (_google case final google?) {
+      final token = await google.token(interactive: true);
       _active(generation);
       await _save({
-        'access_token': authorization.accessToken,
-        'expires_in': 3500,
-      });
+        'access_token': token,
+        // Reacquire through the SDK on use; do not invent a token lifetime.
+        'expires_in': 1,
+      }, generation: generation);
+      _reauthorizationRequired = false;
       return;
     }
     final state = oauthRandom();
@@ -146,7 +152,7 @@ class OAuthCloudAuth implements CloudAuth {
       await _save({
         'access_token': values['access_token'],
         'expires_in': int.tryParse(values['expires_in'] ?? ''),
-      });
+      }, generation: generation);
     } else {
       final code = result.queryParameters['code'];
       if (code == null || code.isEmpty) {
@@ -157,6 +163,7 @@ class OAuthCloudAuth implements CloudAuth {
           _tokenUri,
           method: 'POST',
           contentType: 'application/x-www-form-urlencoded',
+          oauthTokenResponse: true,
           data: {
             'grant_type': 'authorization_code',
             'code': code,
@@ -167,86 +174,153 @@ class OAuthCloudAuth implements CloudAuth {
               'client_secret': googleDesktopSecret,
           },
         ),
+        generation: generation,
       );
     }
+    _reauthorizationRequired = false;
   }
 
-  Future<void> _save(Map<String, dynamic> data, {String? oldRefresh}) async {
+  Future<void> _save(
+    Map<String, dynamic> data, {
+    String? oldRefresh,
+    required int generation,
+  }) async {
     final token = cloudText(data, 'access_token');
     final expiry = data['expires_in'];
     if (expiry is! int || expiry <= 0) {
       throw const AppFailure.localized(MessageKey.cloudProtocol);
     }
-    await _vault.write(
-      key: _key,
-      value: jsonEncode({
-        'access_token': token,
-        'refresh_token': data['refresh_token'] ?? oldRefresh,
-        'expires_at': DateTime.now()
-            .toUtc()
-            .add(Duration(seconds: expiry - 60))
-            .millisecondsSinceEpoch,
-      }),
-    );
+    final previous = _write;
+    final writing = previous.then((_) async {
+      _active(generation);
+      await _vault.write(
+        jsonEncode({
+          'access_token': token,
+          'refresh_token': data['refresh_token'] ?? oldRefresh,
+          'expires_at': _now()
+              .toUtc()
+              .add(Duration(seconds: expiry - 60))
+              .millisecondsSinceEpoch,
+        }),
+      );
+    });
+    _write = writing;
+    try {
+      await writing;
+      _active(generation);
+    } finally {
+      if (identical(_write, writing)) _write = Future.value();
+    }
   }
 
   @override
-  Future<String> token() async {
-    final saved = await _vault.read(key: _key);
+  Future<String> token({bool forceRefresh = false}) {
+    final active = _renewing;
+    if (active != null) {
+      if (forceRefresh && !_renewingForced) {
+        return active.then((_) => token(forceRefresh: true));
+      }
+      return active;
+    }
+    final generation = _generation;
+    _renewingForced = forceRefresh;
+    final renewing = _token(generation, forceRefresh);
+    _renewing = renewing;
+    return renewing.whenComplete(() {
+      if (identical(_renewing, renewing)) _renewing = null;
+    });
+  }
+
+  Future<String> _token(int generation, bool forceRefresh) async {
+    final saved = await _vault.read();
+    _active(generation);
     if (saved == null) {
       throw const AppFailure.localized(MessageKey.cloudSessionExpired);
     }
-    final data = jsonDecode(saved) as Map<String, dynamic>;
-    if ((data['expires_at'] as int) > DateTime.now().millisecondsSinceEpoch) {
-      return cloudText(data, 'access_token');
+    final Map<String, dynamic> data;
+    try {
+      data = jsonDecode(saved) as Map<String, dynamic>;
+      if (data['expires_at'] is! int) throw const FormatException();
+      cloudText(data, 'access_token');
+    } on FormatException {
+      throw const AppFailure.localized(MessageKey.cloudProtocol);
+    } on TypeError {
+      throw const AppFailure.localized(MessageKey.cloudProtocol);
     }
-    if (_nativeGoogle) {
-      await _initializeGoogle();
-      _googleAccount ??= await GoogleSignIn.instance
-          .attemptLightweightAuthentication();
-      final authorization = await _googleAccount?.authorizationClient
-          .authorizationForScopes(const [_googleScope]);
-      if (authorization == null) {
+    if (_reauthorizationRequired) {
+      throw const AppFailure.localized(MessageKey.cloudSessionExpired);
+    }
+    transport.begin();
+    if (_google case final google?) {
+      if (forceRefresh) {
+        await google.invalidate(cloudText(data, 'access_token'));
+      }
+      _active(generation);
+      final token = await google.token();
+      _active(generation);
+      if (token == null) {
+        _reauthorizationRequired = true;
         throw const AppFailure.localized(MessageKey.cloudSessionExpired);
       }
-      await _save({
-        'access_token': authorization.accessToken,
-        'expires_in': 3500,
-      });
-      return authorization.accessToken;
+      if (token != data['access_token']) {
+        await _save({
+          'access_token': token,
+          'expires_in': 1,
+        }, generation: generation);
+      }
+      return token;
+    }
+    if (!forceRefresh &&
+        (data['expires_at'] as int) > _now().millisecondsSinceEpoch) {
+      return cloudText(data, 'access_token');
     }
     final refresh = data['refresh_token'];
     if (drive == CloudDrive.baidu || refresh is! String) {
+      _reauthorizationRequired = true;
       throw const AppFailure.localized(MessageKey.cloudSessionExpired);
     }
-    final renewed = await transport.json(
-      _tokenUri,
-      method: 'POST',
-      contentType: 'application/x-www-form-urlencoded',
-      data: {
-        'grant_type': 'refresh_token',
-        'refresh_token': refresh,
-        'client_id': clientId,
-        if (drive == CloudDrive.google && googleDesktopSecret.isNotEmpty)
-          'client_secret': googleDesktopSecret,
-      },
-    );
-    await _save(renewed, oldRefresh: refresh);
+    final Map<String, dynamic> renewed;
+    try {
+      renewed = await transport.json(
+        _tokenUri,
+        method: 'POST',
+        contentType: 'application/x-www-form-urlencoded',
+        oauthTokenResponse: true,
+        data: {
+          'grant_type': 'refresh_token',
+          'refresh_token': refresh,
+          'client_id': clientId,
+          if (drive == CloudDrive.google && googleDesktopSecret.isNotEmpty)
+            'client_secret': googleDesktopSecret,
+        },
+      );
+    } on AppFailure catch (error) {
+      _active(generation);
+      if (error.presentation.key == MessageKey.cloudSessionExpired) {
+        _reauthorizationRequired = true;
+      }
+      rethrow;
+    }
+    await _save(renewed, oldRefresh: refresh, generation: generation);
     return cloudText(renewed, 'access_token');
   }
 
   @override
   Future<void> disconnect() async {
-    if (_nativeGoogle && _googleInitialization != null) {
-      await GoogleSignIn.instance.signOut();
-      _googleAccount = null;
+    cancel();
+    try {
+      await _write;
+      await _google?.signOut();
+    } finally {
+      await _vault.clear();
     }
-    await _vault.delete(key: _key);
+    _reauthorizationRequired = false;
   }
 
   @override
   void cancel() {
     _generation++;
     _browser.cancel();
+    transport.cancel();
   }
 }

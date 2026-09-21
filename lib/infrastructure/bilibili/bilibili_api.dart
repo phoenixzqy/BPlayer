@@ -1,36 +1,28 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/models.dart';
-
-abstract interface class SessionVault {
-  Future<String?> read();
-  Future<void> write(String value);
-  Future<void> clear();
-}
-
-class SecureSessionVault implements SessionVault {
-  SecureSessionVault({this.key = 'bplayer.bilibili.session'});
-  final String key;
-  final FlutterSecureStorage storage = const FlutterSecureStorage();
-  @override
-  Future<String?> read() => storage.read(key: key);
-  @override
-  Future<void> write(String value) => storage.write(key: key, value: value);
-  @override
-  Future<void> clear() => storage.delete(key: key);
-}
+export '../../core/session.dart' show SessionVault;
+export '../auth/secure_session_vault.dart';
 
 class BilibiliApi {
   BilibiliApi(this.dio);
   final Dio dio;
+  Future<void> Function()? beforeAuthenticatedRequest;
   List<Cookie> _cookies = [];
   static const hosts = {'api.bilibili.com', 'passport.bilibili.com'};
   static const userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
   String cookieHeader(Uri uri) {
-    if (uri.scheme != 'https' || !hosts.contains(uri.host)) return '';
+    final correspond =
+        uri.host == 'www.bilibili.com' &&
+        RegExp(r'^/correspond/1/[0-9a-f]{256}$').hasMatch(uri.path);
+    if (uri.scheme != 'https' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        (!hosts.contains(uri.host) && !correspond)) {
+      return '';
+    }
     final now = DateTime.now();
     return _cookies
         .where((c) {
@@ -59,22 +51,38 @@ class BilibiliApi {
   }
 
   void clearCookies() => _cookies = [];
+  String? cookieValue(String name) {
+    final header = cookieHeader(Uri.https('passport.bilibili.com', '/'));
+    for (final pair in header.split('; ')) {
+      if (pair.startsWith('$name=')) return pair.substring(name.length + 1);
+    }
+    return null;
+  }
+
   Future<Response<dynamic>> request(
     String path, {
     Map<String, dynamic> query = const {},
     bool passport = false,
     CancelToken? cancelToken,
+    String method = 'GET',
+    Object? body,
   }) async {
+    if (!passport && path != '/x/web-interface/nav' && _cookies.isNotEmpty) {
+      await beforeAuthenticatedRequest?.call();
+    }
     final uri = Uri.https(
       passport ? 'passport.bilibili.com' : 'api.bilibili.com',
       path,
       query.map((k, v) => MapEntry(k, '$v')),
     );
     try {
-      return await dio.getUri<dynamic>(
+      return await dio.requestUri<dynamic>(
         uri,
+        data: body,
         cancelToken: cancelToken,
         options: Options(
+          method: method,
+          contentType: body == null ? null : Headers.formUrlEncodedContentType,
           followRedirects: false,
           sendTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 20),
@@ -96,6 +104,7 @@ class BilibiliApi {
   Map<String, dynamic> data(
     Response<dynamic> response, {
     bool allowAnonymous = false,
+    bool allowEmptyData = false,
   }) {
     final dynamic body = response.data is String
         ? jsonDecode(response.data as String)
@@ -117,6 +126,7 @@ class BilibiliApi {
       );
     }
     final data = body['data'];
+    if (data == null && code == 0 && allowEmptyData) return {};
     if (data is! Map) {
       throw const AppFailure.localized(MessageKey.missingData);
     }

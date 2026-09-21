@@ -206,6 +206,51 @@ For deterministic native UI evidence, build the isolated fixture with
 `flutter build windows --flavor demo -t tool/backup_fixture.dart` in the
 Windows-local workspace. It uses fake cloud data and no live credentials.
 
+### Keeping connected accounts signed in
+
+Session maintenance runs after the first frame, on foreground resume, and before
+authenticated Bilibili API use. It is single-flight and throttled to one attempt
+per 15 minutes while the app runs; there are no periodic/background keepalive
+timers, automatic file transfers, or automatic login dialogs. Local playback and
+the library do not wait for startup network checks.
+
+Bilibili checks cookie-refresh eligibility at most once per 24 hours after a
+successful check (persisted across restarts), and rotates only when requested by
+the server. Replacement cookies and the refresh token are saved to secure storage
+before confirming invalidation of the old session. Pending confirmation survives
+restart. Network/storage failures remain visible without discarding a validated
+login; unresolved confirmation failures require retry or reauthorization.
+Legacy saved sessions without a refresh token can be validated but need a fresh
+QR login to enable renewal.
+
+Google/OneDrive credentials are renewed on use and during lifecycle maintenance.
+OAuth response expiry is honored with a 60-second safety margin. Native Google
+authorization on Android/iOS/macOS is obtained silently through the SDK rather
+than assuming a lifetime for a cached token. An authenticated Drive/OneDrive GET
+may invalidate/refresh a rejected token and retry once. Folder creation and
+uploads are not automatically replayed. Refreshes are serialized, rotated tokens
+are saved securely, and logout prevents a late renewal from restoring credentials.
+The connected state now checks expiry and attempts silent renewal, rather than
+only checking for a vault entry.
+
+This is best-effort sign-in continuity, not a promise of permanent authorization.
+Provider revocation, security policy, and long inactivity can require login again.
+Google external OAuth applications in Testing generally issue seven-day refresh
+tokens for Drive scopes. Baidu's implicit flow has a 30-day, **non-refreshable**
+access token, so it still requires explicit reconnection. Quark authentication is
+owned by its official app. Each device keeps independent credentials; backups
+never transfer them. Maintenance cannot run while the OS suspends or terminates
+the app.
+
+Protocol references checked 2026-09-21:
+[Bilibili cookie refresh (community documentation, not an official API contract)](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/login/cookie_refresh.md),
+[Google expiry](https://developers.google.com/identity/protocols/oauth2#expiration),
+[Microsoft refresh tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens),
+[Baidu authorization modes](https://pan.baidu.com/union/doc/使用入门/接入授权/授权介绍/).
+Automated fixtures do not exercise real account renewal; the authenticated live
+probe remains read-only. Android/iOS/macOS native SDK behavior still requires
+device validation before release.
+
 ## Language
 
 English is the default, including on Chinese-language systems. Choose
@@ -381,11 +426,11 @@ The media library comes from `media_kit_libs_audio`.
 | History | Album-owned resume and playback modes; chronological session snapshots; paged local history, remove/clear controls |
 | Offline | Authorized local/demo copies and explicitly granted HTTPS downloads; one active job, 200-item / 1 GB limits, recoverable partials, validator-aware range resume, SHA-256/container checks, atomic publication |
 | Discovery | Video keyword search, linked collections, creator collection browsing, BV/video/page import, accessible favorites/seasons/series |
-| Account | QR generation, bounded polling, scan/confirm/expiry states, secure session storage, automatic startup restore, explicit check and local logout |
+| Account | QR generation, bounded polling, secure session storage, throttled startup/resume maintenance, daily conditional cookie renewal, explicit check and local logout |
 | UI | Responsive navigation/player panes, bounded cover artwork, keyboard and 200% text coverage |
 | Language | English default, persisted English/Simplified Chinese selection, localized UI and typed failures |
 
-**Not implemented:** arbitrary download-URL import, automatic cookie refresh,
+**Not implemented:** arbitrary download-URL import,
 background mobile playback/interruption handling,
 lock-screen/headset integration, arbitrary short-link redirects, automatic
 upstream album refresh, or remote queue synchronization. Importing a source
@@ -467,9 +512,10 @@ this does not extend the API cookie allowlist. The opt-in native Windows probe
 generation and the unscanned waiting state. It does not confirm account login.
 Credentials go only into platform secure storage, never SQLite or application
 logs. Requests do not follow API redirects. Cookies are restricted by their
-domain/path and to HTTPS API/passport hosts; media CDN requests carry only
-Referer/User-Agent, never account cookies. Refresh tokens are retained securely
-but automatic refresh is deliberately not invented: expired sessions require
+domain/path and to HTTPS API/passport hosts, plus the exact bounded
+`www.bilibili.com/correspond/1/{ciphertext}` renewal route; media CDN requests carry
+only Referer/User-Agent, never account cookies. Refresh tokens are retained and
+conditionally renewed as described above; expired/revoked sessions may require
 a fresh QR. Logout clears this application's local session, not every other
 device's Bilibili session.
 

@@ -25,6 +25,7 @@ AppServices fixture({
   SettingsController? settings,
   BilibiliArtwork? artwork,
   FakeResolver? playbackResolver,
+  SessionController? session,
 }) {
   final repo = MemoryLibrary();
   final resolver = playbackResolver ?? FakeResolver();
@@ -37,9 +38,9 @@ AppServices fixture({
       resolver,
       Directory('.scratch/widget-unused'),
     ),
-    session: SessionController(
-      BilibiliSession(BilibiliApi(Dio()), MemoryVault()),
-    ),
+    session:
+        session ??
+        SessionController(BilibiliSession(BilibiliApi(Dio()), MemoryVault())),
     repository: repo,
     settings: settings,
     artwork: artwork,

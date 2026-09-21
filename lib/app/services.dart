@@ -135,6 +135,7 @@ class AppServices {
     final session = SessionController(
       BilibiliSession(api, sessionVault ?? SecureSessionVault()),
     );
+    api.beforeAuthenticatedRequest = session.maintain;
     final activeSettings = settings;
     String authorizationComplete() =>
         lookupAppLocalizations(activeSettings.locale).cloudBrowserComplete;
@@ -201,6 +202,14 @@ class AppServices {
   }
 
   Future<void>? _shutdown;
+  Future<void> maintainSessions() async {
+    if (_shutdown != null) return;
+    await Future.wait([
+      session.maintain(),
+      if (backup != null) backup!.maintainSessions(),
+    ]);
+  }
+
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
     backup?.dispose();

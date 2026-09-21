@@ -21,7 +21,7 @@ class _Auth implements CloudAuth {
   @override
   Future<void> disconnect() async {}
   @override
-  Future<String> token() async => 'test-token';
+  Future<String> token({bool forceRefresh = false}) async => 'test-token';
   @override
   void cancel() {}
 }

@@ -12,6 +12,10 @@ class DelayedLogout implements SessionGateway {
   @override
   Future<LoginState> restore() async => LoginState.signedIn;
   @override
+  Future<LoginState> maintain() => restore();
+  @override
+  void cancelMaintenance() {}
+  @override
   Future<void> logout() => loggedOut.future;
   @override
   Future<QrChallenge> generate() async =>

@@ -94,7 +94,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     section = playerVisible ? 0 : widget.initialDestination.index;
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(widget.services.session.restore());
+      if (mounted) unawaited(widget.services.maintainSessions());
       if (mounted && widget.services.backup?.startupRestoreFailed == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -118,6 +118,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.services.maintainSessions());
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       unawaited(widget.services.player.persist());
