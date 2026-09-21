@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/library/library_controller.dart';
@@ -7,6 +8,7 @@ import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fakes.dart';
 
 const videoExtensions = [
@@ -197,6 +199,18 @@ void main() {
           await tester.pumpAndSettle();
           final l10n = AppLocalizations.of(
             tester.element(find.byType(AlbumView)),
+          );
+          expect(
+            find.widgetWithText(OutlinedButton, l10n.downloadAlbum),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .widget<OutlinedButton>(
+                  find.widgetWithText(OutlinedButton, l10n.downloadAlbum),
+                )
+                .onPressed,
+            isNotNull,
           );
           await tester.tap(find.byTooltip(l10n.chapterOptions).first);
           await tester.pumpAndSettle();

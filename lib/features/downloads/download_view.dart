@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../shared/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../cache/cache_controller.dart';
@@ -83,11 +84,11 @@ class DownloadView extends StatelessWidget {
             itemBuilder: (context, i) {
               final item = items[i];
               return ListTile(
-                leading: Icon(
-                  item.state == DownloadState.ready
-                      ? Icons.offline_pin
-                      : Icons.downloading,
-                ),
+                leading: Icon(switch (item.state) {
+                  DownloadState.ready => Icons.offline_pin,
+                  DownloadState.queued => Icons.schedule,
+                  _ => Icons.downloading,
+                }),
                 title: Text(
                   item.orphan
                       ? context.l10n.orphanAudio
@@ -97,6 +98,7 @@ class DownloadView extends StatelessWidget {
                   item.errorMessage != null
                       ? context.message(item.errorMessage!)
                       : context.l10n.downloadStatus(switch (item.state) {
+                          DownloadState.queued => context.l10n.queued,
                           DownloadState.copying => context.l10n.copying,
                           DownloadState.ready => context.l10n.ready,
                           DownloadState.cancelled => context.l10n.cancelled,
@@ -104,7 +106,9 @@ class DownloadView extends StatelessWidget {
                           DownloadState.paused => context.l10n.paused,
                         }, item.bytes / 1024 / 1024),
                 ),
-                trailing: item.state != DownloadState.copying
+                trailing:
+                    item.state != DownloadState.copying &&
+                        item.state != DownloadState.queued
                     ? Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
