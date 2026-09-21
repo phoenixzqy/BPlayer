@@ -38,6 +38,8 @@ const browsingDestinations = [
   AppDestination.settings,
 ];
 
+const _desktopHeaderBottomSpacing = 12.0;
+
 class BPlayerApp extends StatelessWidget {
   const BPlayerApp({
     super.key,
@@ -299,6 +301,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   width: double.infinity,
                   child: Scaffold(
                     appBar: AppBar(
+                      bottom: compact || playerVisible
+                          ? null
+                          : const PreferredSize(
+                              preferredSize: Size.fromHeight(
+                                _desktopHeaderBottomSpacing,
+                              ),
+                              child: SizedBox(
+                                key: ValueKey('desktop-header-bottom'),
+                                height: _desktopHeaderBottomSpacing,
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Divider(height: 1, thickness: 1),
+                                ),
+                              ),
+                            ),
                       title: playerVisible
                           ? Text(
                               queueVisible

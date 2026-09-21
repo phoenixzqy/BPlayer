@@ -426,6 +426,22 @@ void main() {
             tester.widget<BrandMark>(brand).variant,
             size.width < 600 ? BrandVariant.symbol : BrandVariant.television,
           );
+          final desktopHeaderBottom = find.byKey(
+            const ValueKey('desktop-header-bottom'),
+          );
+          if (size.width < 600) {
+            expect(desktopHeaderBottom, findsNothing);
+          } else {
+            expect(desktopHeaderBottom, findsOneWidget);
+            expect(tester.getSize(desktopHeaderBottom).height, 12);
+            expect(
+              find.descendant(
+                of: desktopHeaderBottom,
+                matching: find.byType(Divider),
+              ),
+              findsOneWidget,
+            );
+          }
           expect(tester.takeException(), isNull);
           await services.library.create(
             '我的有声书 · A very long English audiobook title',
