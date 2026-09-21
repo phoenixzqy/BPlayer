@@ -29,7 +29,7 @@ foreach ($required in @("flutter_windows.dll", "data\icudtl.dat", "data\flutter_
     }
     $assets = Join-Path $source "data\flutter_assets"
     if ($BundleKind -eq "production") {
-        foreach ($forbidden in @("assets\audio", "assets\demo", "tool", "integration_test", "test")) {
+        foreach ($forbidden in @("assets\audio", "assets\demo", "assets\video", "tool", "integration_test", "test")) {
             $path = Join-Path $assets $forbidden
             if ((Test-Path -LiteralPath $path) -and
                 @(Get-ChildItem -LiteralPath $path -File -Recurse).Count -gt 0) {

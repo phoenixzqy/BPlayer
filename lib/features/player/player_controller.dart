@@ -5,6 +5,8 @@ import '../../core/contracts.dart';
 import '../../core/history.dart';
 import '../../core/models.dart';
 import '../../core/mobile_audio.dart';
+import '../../core/media.dart';
+import '../../core/video_output.dart';
 
 class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   PlayerController(
@@ -15,6 +17,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     Random? random,
     DateTime Function()? clock,
     this.audioFocus,
+    this.videoOutput,
   }) : history =
            history ??
            (repository is HistoryRepository
@@ -51,6 +54,67 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   }
   final AudioEngine engine;
   final PlaybackAudioFocus? audioFocus;
+  final VideoOutput? videoOutput;
+  final _videoFullscreen = ValueNotifier(false);
+  ValueListenable<bool> get videoFullscreen => _videoFullscreen;
+  void markVideoFullscreen(bool value) {
+    if (!_closed) _videoFullscreen.value = value;
+  }
+
+  MediaMode _mediaMode = MediaMode.audio;
+  MediaMode get mediaMode => _mediaMode;
+  double volume = 1;
+  double _unmutedVolume = 1;
+  int _mediaModeRequest = 0;
+  MediaMode? _requestedMediaMode;
+  bool get supportsVideo =>
+      engine is VideoPlaybackEngine && resolver is ModePlaybackResolver;
+
+  Future<void> setMediaMode(MediaMode value) async {
+    if (value == _mediaMode && _requestedMediaMode == null) return;
+    final request = ++_mediaModeRequest;
+    _requestedMediaMode = value;
+    try {
+      while (_transitionDone != null) {
+        await _transitionDone!.future;
+      }
+      if (_closed || request != _mediaModeRequest || value == _mediaMode) {
+        return;
+      }
+      if (value == MediaMode.video && !supportsVideo) {
+        throw const AppFailure.localized(MessageKey.videoUnavailable);
+      }
+      await _transition(() async {
+        final track = current;
+        if (track == null) return;
+        final saved = position.value;
+        final resume = _loaded && _lastPlayPauseGeneration == _pauseGeneration;
+        await persist();
+        if (_closed || request != _mediaModeRequest) return;
+        _mediaMode = value;
+        _pendingSeek = (albumId: albumId, track: track, position: saved);
+        _expiryRetryUsed = false;
+        await _open(retry: true, playAfter: resume, preservePosition: true);
+      });
+    } finally {
+      if (request == _mediaModeRequest) _requestedMediaMode = null;
+    }
+  }
+
+  Future<void> setVolume(double value) async {
+    if (_closed || !value.isFinite) return;
+    final output = engine;
+    if (output is! VideoPlaybackEngine) return;
+    final bounded = value.clamp(0.0, 1.0);
+    await output.setVolume(bounded);
+    if (_closed) return;
+    volume = bounded;
+    if (bounded > 0) _unmutedVolume = bounded;
+    notifyListeners();
+  }
+
+  Future<void> toggleMute() => setVolume(volume == 0 ? _unmutedVolume : 0);
+
   int _playbackRevision = 0;
   @override
   int get playbackRevision => _playbackRevision;
@@ -397,6 +461,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     queue = List.unmodifiable(tracks);
     index = at;
     _album = album;
+    _mediaMode = MediaMode.audio;
     _retainingAlbumSnapshot = false;
     _mode = mode;
     _resumeOverride = resume;
@@ -647,7 +712,11 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     if (_openFailed) throw const _EngineOpenFailed();
   }
 
-  Future<void> _open({bool retry = false, bool playAfter = true}) async {
+  Future<void> _open({
+    bool retry = false,
+    bool playAfter = true,
+    bool preservePosition = false,
+  }) async {
     final track = current;
     if (track == null || _closed) return;
     if (!retry) {
@@ -673,6 +742,11 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     try {
       await engine.pause();
       _checkOpen(generation);
+      final output = engine;
+      if (output is VideoPlaybackEngine) {
+        await output.setMediaMode(_mediaMode);
+        _checkOpen(generation);
+      }
       final saved =
           (pendingSeek?.albumId == albumId &&
                   pendingSeek != null &&
@@ -685,7 +759,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
               : await history?.loadAlbumPosition(albumId!, track) ??
                     Duration.zero);
       _checkOpen(generation);
-      final resume = resumablePosition(saved, track.duration);
+      final resume = preservePosition
+          ? saved
+          : resumablePosition(saved, track.duration);
       _positionTrackId = track.id;
       _historyOwner = (
         albumId: albumId,
@@ -699,7 +775,10 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
             : null,
       );
       position.value = resume;
-      final source = await resolver.resolve(track);
+      final provider = resolver;
+      final source = provider is ModePlaybackResolver
+          ? await provider.resolveForMode(track, _mediaMode)
+          : await resolver.resolve(track);
       _checkOpen(generation);
       await engine.open(source, initialPosition: resume);
       _checkOpen(generation);
@@ -738,6 +817,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
       await _open(
         retry: true,
         playAfter: playAfter && pauseGeneration == _pauseGeneration,
+        preservePosition: preservePosition,
       );
     }
     if (!_retryAfterOpen) _heardTarget = null;
@@ -1063,6 +1143,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     position.dispose();
     duration.dispose();
     historyRevision.dispose();
+    _videoFullscreen.dispose();
     super.dispose();
   }
 }

@@ -41,7 +41,9 @@ void main() {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final demos = manifest.listAssets().where(
         (path) =>
-            path.startsWith('assets/demo/') || path.startsWith('assets/audio/'),
+            path.startsWith('assets/demo/') ||
+            path.startsWith('assets/audio/') ||
+            path.startsWith('assets/video/'),
       );
       expect(demos.isNotEmpty, appFlavor == 'demo');
     },

@@ -378,9 +378,17 @@ class AlbumView extends StatelessWidget {
                         itemBuilder: (_) => [
                           PopupMenuItem(
                             value: 'save',
+                            enabled:
+                                track.kind != SourceKind.local ||
+                                downloads.canSaveAudio(track),
                             child: Text(
-                              track.kind == SourceKind.bilibili
-                                  ? context.l10n.offlineRights
+                              track.kind == SourceKind.local &&
+                                      !downloads.canSaveAudio(track)
+                                  ? context.l10n.localAudioExtractionUnavailable
+                                  : track.kind == SourceKind.bilibili
+                                  ? downloads.canSaveAudio(track)
+                                        ? context.l10n.saveAudioOffline
+                                        : context.l10n.offlineRights
                                   : context.l10n.saveOffline,
                             ),
                           ),

@@ -272,11 +272,11 @@ void main() {
             'audio': [
               {
                 'bandwidth': 200000,
-                'baseUrl': 'https://media.example/audio-high.m4s',
+                'baseUrl': 'https://upos-fixture.bilivideo.com/audio-high.m4s',
               },
               {
                 'bandwidth': 64000,
-                'base_url': 'https://media.example/audio-low.m4s',
+                'base_url': 'https://upos-fixture.bilivideo.com/audio-low.m4s',
               },
             ],
           },
@@ -299,7 +299,7 @@ void main() {
       expect(source.uri, contains('audio-low'));
       expect(source.headers.containsKey('Cookie'), isFalse);
       expect(
-        api.cookieHeader(Uri.parse('https://media.example/audio')),
+        api.cookieHeader(Uri.parse('https://upos-fixture.bilivideo.com/audio')),
         isEmpty,
       );
       expect(

@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][int]$ProcessId,
     [Parameter(Mandatory = $true)][string]$OutputPath,
     [int]$Width = 390,
-    [int]$Height = 844
+    [int]$Height = 844,
+    [switch]$PreserveGeometry
 )
 
 $ErrorActionPreference = "Stop"
@@ -37,7 +38,9 @@ public static class BPlayerWindowCapture {
 $process = Get-Process -Id $ProcessId
 $window = $process.MainWindowHandle
 if ($window -eq [IntPtr]::Zero) { throw "Process $ProcessId has no visible top-level window." }
-[void][BPlayerWindowCapture]::ShowWindow($window, 9)
+if (-not $PreserveGeometry) {
+    [void][BPlayerWindowCapture]::ShowWindow($window, 9)
+}
 $client = New-Object BPlayerWindowCapture+Rect
 $frame = New-Object BPlayerWindowCapture+Rect
 if (-not [BPlayerWindowCapture]::GetClientRect($window, [ref]$client) -or
@@ -46,13 +49,25 @@ if (-not [BPlayerWindowCapture]::GetClientRect($window, [ref]$client) -or
 }
 $dpi = [BPlayerWindowCapture]::GetDpiForWindow($window)
 if ($dpi -eq 0) { throw "Cannot read window DPI." }
-$pixelWidth = [int][Math]::Round($Width * $dpi / 96)
-$pixelHeight = [int][Math]::Round($Height * $dpi / 96)
-$borderWidth = ($frame.Right - $frame.Left) - ($client.Right - $client.Left)
-$borderHeight = ($frame.Bottom - $frame.Top) - ($client.Bottom - $client.Top)
-if (-not [BPlayerWindowCapture]::SetWindowPos($window, [IntPtr]::Zero, 30, 30,
-    $pixelWidth + $borderWidth, $pixelHeight + $borderHeight, 0x0040)) {
-    throw "Cannot resize window."
+if ($PreserveGeometry) {
+    $pixelWidth = $client.Right - $client.Left
+    $pixelHeight = $client.Bottom - $client.Top
+    if ($pixelWidth -le 0 -or $pixelHeight -le 0) {
+        throw "The existing client viewport is empty."
+    }
+    $logicalWidth = $pixelWidth * 96.0 / $dpi
+    $logicalHeight = $pixelHeight * 96.0 / $dpi
+} else {
+    $pixelWidth = [int][Math]::Round($Width * $dpi / 96)
+    $pixelHeight = [int][Math]::Round($Height * $dpi / 96)
+    $logicalWidth = $Width
+    $logicalHeight = $Height
+    $borderWidth = ($frame.Right - $frame.Left) - ($client.Right - $client.Left)
+    $borderHeight = ($frame.Bottom - $frame.Top) - ($client.Bottom - $client.Top)
+    if (-not [BPlayerWindowCapture]::SetWindowPos($window, [IntPtr]::Zero, 30, 30,
+        $pixelWidth + $borderWidth, $pixelHeight + $borderHeight, 0x0040)) {
+        throw "Cannot resize window."
+    }
 }
 [void][BPlayerWindowCapture]::SetForegroundWindow($window)
 Start-Sleep -Seconds 2
@@ -100,11 +115,12 @@ try {
     processId = $ProcessId
     processStartedUtc = $process.StartTime.ToUniversalTime().ToString("o")
     capturedUtc = [DateTime]::UtcNow.ToString("o")
-    logicalWidth = $Width
-    logicalHeight = $Height
+    logicalWidth = $logicalWidth
+    logicalHeight = $logicalHeight
     pixelWidth = $pixelWidth
     pixelHeight = $pixelHeight
     dpi = $dpi
     captureMethod = $method
+    geometryPreserved = [bool]$PreserveGeometry
 } | ConvertTo-Json | Set-Content -LiteralPath "$OutputPath.json"
 Write-Output $OutputPath

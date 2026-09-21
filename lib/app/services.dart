@@ -24,6 +24,7 @@ import '../infrastructure/bilibili/wbi_signer.dart';
 import '../infrastructure/artwork/bilibili_artwork.dart';
 import '../infrastructure/persistence/sqlite_library.dart';
 import '../infrastructure/playback/media_kit_engine.dart';
+import '../infrastructure/playback/media_kit_video_output.dart';
 import '../infrastructure/playback/mobile_audio_service.dart';
 import '../infrastructure/playback/mobile_audio_session.dart';
 import '../l10n/l10n.dart';
@@ -122,12 +123,14 @@ class AppServices {
       resolver,
       repository,
       audioFocus: mobileAudioSession,
+      videoOutput: MediaKitVideoOutput(engine),
     );
     library.onSourceSyncApplied = player.retainAlbumSnapshot;
     final downloads = DownloadController(
       repository,
       resolver,
       Directory(p.join(directory.path, 'offline')),
+      downloadResolver: catalog,
       isInUse: (id) => player.current?.id == id,
       remoteStore: ResumableHttpDownloads(
         Directory(p.join(directory.path, 'offline')),

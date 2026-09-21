@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "streaming", "live", "frames", "build", "demo", "profile", "verify", "path")]
+    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "streaming", "video", "live", "frames", "build", "demo", "profile", "verify", "path")]
     [string]$Action = "verify",
     [string]$SourceRoot = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
 )
@@ -126,7 +126,7 @@ function Invoke-Tests {
 
 function Assert-ProductionAssets {
     $assets = "build\windows\x64\runner\Release\data\flutter_assets"
-    foreach ($forbidden in @("assets\audio", "assets\demo", "tool", "integration_test", "test")) {
+    foreach ($forbidden in @("assets\audio", "assets\demo", "assets\video", "tool", "integration_test", "test")) {
         $path = Join-Path $assets $forbidden
         if (Test-Path -LiteralPath $path) {
             if (@(Get-ChildItem -LiteralPath $path -File -Recurse).Count -gt 0) {
@@ -158,6 +158,7 @@ switch ($Action) {
     "integration" { Invoke-Integration }
     "decode" { Invoke-Checked $flutter @("test", "integration_test/native_decode_test.dart", "-d", "windows", "--flavor", "demo") }
     "streaming" { Invoke-Checked $flutter @("test", "integration_test/native_streaming_test.dart", "-d", "windows") }
+    "video" { Invoke-Checked $flutter @("test", "integration_test/native_video_test.dart", "-d", "windows", "--flavor", "demo") }
     "live" { Invoke-Checked $flutter @("test", "integration_test/live/authenticated_probe.dart", "-d", "windows") }
     "frames" { Invoke-Checked $flutter @("drive", "--profile", "-d", "windows", "--flavor", "demo", "--driver=test_driver/integration_driver.dart", "--target=integration_test/native_rendering_test.dart") }
     "build" {

@@ -3,10 +3,14 @@ import 'dart:io';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/video_output.dart';
 import 'package:bplayer/features/discovery/discovery_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
+import 'package:bplayer/features/following/following_controller.dart';
+import 'package:bplayer/features/following/following_view.dart';
 import 'package:bplayer/features/library/library_controller.dart';
+import 'package:bplayer/features/library/library_view.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/session/session_controller.dart';
@@ -20,17 +24,26 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
+import 'support/following_fixture.dart';
 
 AppServices fixture({
   SettingsController? settings,
   BilibiliArtwork? artwork,
   FakeResolver? playbackResolver,
+  FollowingController? following,
+  FakeEngine? engine,
+  VideoOutput? videoOutput,
 }) {
   final repo = MemoryLibrary();
   final resolver = playbackResolver ?? FakeResolver();
   return AppServices(
     library: LibraryController(repo, FakePicker(), DemoCatalog()),
-    player: PlayerController(FakeEngine(), resolver, repo),
+    player: PlayerController(
+      engine ?? FakeEngine(),
+      resolver,
+      repo,
+      videoOutput: videoOutput,
+    ),
     discovery: DiscoveryController(live: DemoCatalog(), demo: DemoCatalog()),
     downloads: DownloadController(
       repo,
@@ -43,6 +56,7 @@ AppServices fixture({
     repository: repo,
     settings: settings,
     artwork: artwork,
+    following: following,
   );
 }
 
@@ -53,6 +67,99 @@ class _PendingResolver extends FakeResolver {
 }
 
 void main() {
+  testWidgets('following keeps bounded rows when resizing at 200% text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    final account = FixtureAccount();
+    final catalog = FollowingFixtureCatalog();
+    final following = FollowingController(
+      following: catalog,
+      creators: catalog,
+      account: account,
+    );
+    final services = fixture(following: following);
+    await following.loadFollowing();
+    tester.view.physicalSize = const Size(3440, 1440);
+    await tester.pumpWidget(
+      BPlayerApp(
+        services: services,
+        initialDestination: AppDestination.discover,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Following'));
+    await tester.pumpAndSettle();
+    for (final size in [
+      const Size(3440, 1440),
+      const Size(390, 844),
+      const Size(1280, 800),
+      const Size(700, 900),
+      const Size(390, 844),
+      const Size(360, 800),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final scrollable = find
+          .descendant(
+            of: find.byType(FollowingView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Reader 1 · 原创有声读物'),
+        120,
+        scrollable: scrollable,
+      );
+      expect(find.text('Reader 1 · 原创有声读物'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(FollowingView)).width,
+        lessThanOrEqualTo(1000),
+      );
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+    account.dispose();
+  });
+  testWidgets('ultrawide shell and main content stay centered and bounded', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final services = fixture();
+    for (final width in [1920.0, 3440.0]) {
+      tester.view.physicalSize = Size(width, 1440);
+      await tester.pumpWidget(BPlayerApp(services: services));
+      await tester.pumpAndSettle();
+      final shell = tester.getRect(find.byType(Scaffold).first);
+      expect(shell.width, lessThanOrEqualTo(1600));
+      expect(shell.center.dx, closeTo(width / 2, 0.1));
+      expect(
+        tester.getSize(find.byType(LibraryView)).width,
+        lessThanOrEqualTo(1000),
+      );
+      final rail = tester.getRect(find.byType(NavigationRail));
+      final player = tester.getRect(find.byType(PlayerView));
+      expect(rail.left, greaterThanOrEqualTo(shell.left));
+      expect(player.right, lessThanOrEqualTo(shell.right));
+      expect(player.width, 350);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+  });
   testWidgets(
     'interrupted seek gestures cannot pin progress after playback transitions',
     (tester) async {
@@ -217,6 +324,7 @@ void main() {
     const Size(360, 800),
     const Size(700, 900),
     const Size(1280, 800),
+    const Size(3440, 1440),
   ]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(

@@ -63,6 +63,7 @@ Use narrower actions while iterating:
 .github/scripts/flutter-win.sh integration
 .github/scripts/flutter-win.sh decode
 .github/scripts/flutter-win.sh streaming
+.github/scripts/flutter-win.sh video
 .github/scripts/flutter-win.sh frames
 .github/scripts/flutter-win.sh profile
 ```
@@ -72,7 +73,8 @@ hardware. It must validate decoded non-silent audio, not merely use a null sink.
 It does not replace the speaker-backed integration test in `verify`: when a
 disconnected RDP session removes audio endpoints, report that gate as blocked.
 `streaming` verifies native resume and uncached range seeks against a bounded
-local HTTP fixture. Unit/native fixture checks use the explicit `demo` flavor;
+local HTTP fixture. `video` exercises paired video/audio streams and mode
+switching on the real native engine. Unit/native fixture checks use the explicit `demo` flavor;
 the bridge also checks the production asset manifest without that flavor.
 `build` always builds production. `demo` builds the separate demo entry point
 and assets under `build/windows/x64/demo/runner/Release/`.

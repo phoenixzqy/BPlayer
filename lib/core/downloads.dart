@@ -1,5 +1,13 @@
 import 'models.dart';
 
+abstract interface class AuthorizedAudioDownloadResolver {
+  bool supportsAudioDownload(Track track);
+  Future<PlaybackSource> resolveAudioDownload(
+    Track track, {
+    DownloadCancellation? cancellation,
+  });
+}
+
 class DownloadCancellation {
   bool cancelled = false;
   void Function()? _abort;
@@ -53,8 +61,9 @@ abstract interface class RemoteDownloadStore {
     Track track,
     PlaybackSource source,
     DownloadCancellation cancellation,
-    void Function(int bytes, int total) onProgress,
-  );
+    void Function(int bytes, int total) onProgress, {
+    Future<PlaybackSource> Function()? refreshSource,
+  });
   Future<void> acknowledge(String trackId);
   Future<void> remove(String trackId);
 }

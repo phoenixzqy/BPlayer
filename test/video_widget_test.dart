@@ -1,0 +1,229 @@
+import 'package:bplayer/core/media.dart';
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/features/player/player_controller.dart';
+import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/l10n/l10n.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'support/fakes.dart';
+import 'support/video_fakes.dart';
+
+const videoTrack = Track(
+  id: 'video',
+  title:
+      '原创视频 · A deliberately long original chapter title for accessible video playback',
+  kind: SourceKind.local,
+  source: 'original-fixture.mp4',
+  duration: Duration(minutes: 2),
+);
+
+Widget videoApp(PlayerController player, {String language = 'en'}) =>
+    MaterialApp(
+      locale: Locale(language),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: PlayerView(player: player)),
+    );
+
+void main() {
+  for (final size in const [
+    Size(390, 844),
+    Size(360, 800),
+    Size(700, 900),
+    Size(1280, 800),
+  ]) {
+    for (final language in ['en', 'zh']) {
+      testWidgets(
+        'video fullscreen fits $size $language at 200% with one surface',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+            tester.platformDispatcher.clearTextScaleFactorTestValue();
+          });
+          final output = FakeVideoOutput();
+          final player = PlayerController(
+            FakeVideoEngine(),
+            FakeModeResolver(),
+            MemoryLibrary(),
+            videoOutput: output,
+          );
+          await player.start([videoTrack], 0);
+          await player.setMediaMode(MediaMode.video);
+          await tester.pumpWidget(videoApp(player, language: language));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await tester.ensureVisible(
+            find.byKey(const ValueKey('video-fullscreen')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+          await tester.pumpAndSettle();
+          expect(output.enters, 1);
+          expect(output.surfaces, 1);
+          expect(output.maxSurfaces, 1);
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.byKey(const ValueKey('video-rotation-lock')));
+          await tester.pumpAndSettle();
+          expect(output.locks, [true]);
+          await tester.ensureVisible(
+            find.byKey(const ValueKey('video-toggle')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('video-toggle')));
+          await tester.pumpAndSettle();
+          expect(player.isPlaying, isFalse);
+          await tester.tap(find.byKey(const ValueKey('video-toggle')));
+          await tester.pumpAndSettle();
+          expect(player.isPlaying, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(output.exits, 1);
+          expect(player.videoFullscreen.value, isFalse);
+          expect(output.maxSurfaces, 1);
+          expect(
+            player.isPlaying,
+            isTrue,
+            reason: 'closing surface must not pause audio',
+          );
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(player.shutdown);
+          player.dispose();
+        },
+      );
+    }
+  }
+
+  testWidgets(
+    'double taps seek precisely 15 seconds and fullscreen can return to audio',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final engine = FakeVideoEngine();
+      final output = FakeVideoOutput();
+      final player = PlayerController(
+        engine,
+        FakeModeResolver(),
+        MemoryLibrary(),
+        videoOutput: output,
+      );
+      await player.start([videoTrack], 0);
+      await player.setMediaMode(MediaMode.video);
+      await player.seek(const Duration(seconds: 40));
+      await tester.pumpWidget(videoApp(player));
+      await tester.pumpAndSettle();
+      for (final delta in [-15, 15]) {
+        final target = find.byKey(ValueKey('video-double-tap-$delta'));
+        await tester.tap(target);
+        await tester.pump(const Duration(milliseconds: 80));
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(player.position.value, Duration(seconds: delta < 0 ? 25 : 40));
+      }
+      await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('video-to-audio')));
+      await tester.pumpAndSettle();
+      expect(player.mediaMode, MediaMode.audio);
+      expect(player.videoFullscreen.value, isFalse);
+      expect(output.exits, 1);
+      expect(output.surfaces, 0);
+      expect(engine.active, isTrue);
+      expect(player.position.value, const Duration(seconds: 40));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(player.shutdown);
+      player.dispose();
+    },
+  );
+
+  testWidgets(
+    'route removal restores display policy without stopping playback',
+    (tester) async {
+      final output = FakeVideoOutput();
+      final engine = FakeVideoEngine();
+      final player = PlayerController(
+        engine,
+        FakeModeResolver(),
+        MemoryLibrary(),
+        videoOutput: output,
+      );
+      await player.start([videoTrack], 0);
+      await player.setMediaMode(MediaMode.video);
+      await tester.pumpWidget(videoApp(player));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('video-fullscreen')),
+      );
+      await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+      await tester.pumpAndSettle();
+      await player.setMediaMode(MediaMode.audio);
+      await tester.pumpAndSettle();
+      expect(output.exits, 1);
+      expect(engine.active, isTrue);
+      expect(player.videoFullscreen.value, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(player.shutdown);
+      player.dispose();
+    },
+  );
+
+  testWidgets(
+    'fullscreen survives replacing the inline shell at a breakpoint',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final output = FakeVideoOutput();
+      final player = PlayerController(
+        FakeVideoEngine(),
+        FakeModeResolver(),
+        MemoryLibrary(),
+        videoOutput: output,
+      );
+      await player.start([videoTrack], 0);
+      await player.setMediaMode(MediaMode.video);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: LayoutBuilder(
+              builder: (context, constraints) => constraints.maxWidth < 600
+                  ? Column(
+                      children: [Expanded(child: PlayerView(player: player))],
+                    )
+                  : Row(
+                      children: [Expanded(child: PlayerView(player: player))],
+                    ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      expect(player.videoFullscreen.value, isTrue);
+      expect(output.exits, 0);
+      expect(output.surfaces, 1);
+      expect(output.maxSurfaces, 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(output.exits, 1);
+      expect(output.surfaces, 1);
+      expect(output.maxSurfaces, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(player.shutdown);
+      player.dispose();
+    },
+  );
+}

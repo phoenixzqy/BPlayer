@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/media.dart';
 import '../features/discovery/discovery_hub.dart';
 import '../features/downloads/download_view.dart';
 import '../features/history/history_view.dart';
@@ -10,6 +11,7 @@ import '../features/player/player_view.dart';
 import '../features/player/car_player_view.dart';
 import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
+import '../shared/widgets/content_width.dart';
 import '../l10n/l10n.dart';
 import 'services.dart';
 import 'player_theme.dart';
@@ -150,7 +152,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (accepted == true && mounted) setState(() => carMode = enabled);
+    if (accepted == true && mounted) {
+      await perform(context, () async {
+        if (enabled) await widget.services.player.setMediaMode(MediaMode.audio);
+        if (mounted) setState(() => carMode = enabled);
+      });
+    }
   }
 
   @override
@@ -225,95 +232,105 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 settings: services.settings,
               ),
             };
-            return Scaffold(
-              appBar: AppBar(
-                title: Text(
-                  playerVisible
-                      ? context.l10n.nowPlaying
-                      : context.l10n.appTitle,
-                ),
-                leading: playerVisible
-                    ? IconButton(
-                        tooltip: context.l10n.closePlayer,
-                        onPressed: () => setState(() => playerVisible = false),
-                        icon: const Icon(Icons.keyboard_arrow_down),
-                      )
-                    : null,
-                actions: [
-                  IconButton(
-                    tooltip: context.l10n.carModeEnter,
-                    onPressed: () => changeCarMode(true),
-                    icon: const Icon(Icons.directions_car_outlined),
-                  ),
-                  if (!compact)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 20),
-                      child: Center(
-                        child: Text(
-                          context.l10n.tagline,
-                          style: Theme.of(context).textTheme.labelSmall,
+            return ColoredBox(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: ContentWidth(
+                maxWidth: 1600,
+                child: Scaffold(
+                  appBar: AppBar(
+                    title: Text(
+                      playerVisible
+                          ? context.l10n.nowPlaying
+                          : context.l10n.appTitle,
+                    ),
+                    leading: playerVisible
+                        ? IconButton(
+                            tooltip: context.l10n.closePlayer,
+                            onPressed: () =>
+                                setState(() => playerVisible = false),
+                            icon: const Icon(Icons.keyboard_arrow_down),
+                          )
+                        : null,
+                    actions: [
+                      IconButton(
+                        tooltip: context.l10n.carModeEnter,
+                        onPressed: () => changeCarMode(true),
+                        icon: const Icon(Icons.directions_car_outlined),
+                      ),
+                      if (!compact)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 20),
+                          child: Center(
+                            child: Text(
+                              context.l10n.tagline,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
-              body: SafeArea(
-                child: Row(
-                  children: [
-                    if (!compact)
-                      NavigationRail(
-                        selectedIndex: section,
-                        onDestinationSelected: navigate,
-                        labelType: NavigationRailLabelType.all,
-                        destinations: [
-                          for (var i = 0; i < labels.length; i++)
-                            NavigationRailDestination(
-                              icon: Icon(icons[i]),
-                              label: Text(labels[i]),
-                            ),
-                        ],
-                      ),
-                    if (!compact) const VerticalDivider(width: 1),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: playerVisible && !expanded
-                                ? PlayerView(player: services.player)
-                                : content,
-                          ),
-                          if (!expanded && !playerVisible)
-                            MiniPlayer(
-                              player: services.player,
-                              onExpand: () =>
-                                  setState(() => playerVisible = true),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (expanded) ...[
-                      const VerticalDivider(width: 1),
-                      SizedBox(
-                        width: 350,
-                        child: PlayerView(player: services.player),
-                      ),
                     ],
-                  ],
+                  ),
+                  body: SafeArea(
+                    child: Row(
+                      children: [
+                        if (!compact)
+                          NavigationRail(
+                            selectedIndex: section,
+                            onDestinationSelected: navigate,
+                            labelType: NavigationRailLabelType.all,
+                            destinations: [
+                              for (var i = 0; i < labels.length; i++)
+                                NavigationRailDestination(
+                                  icon: Icon(icons[i]),
+                                  label: Text(labels[i]),
+                                ),
+                            ],
+                          ),
+                        if (!compact) const VerticalDivider(width: 1),
+                        Expanded(
+                          key: const ValueKey('main-content'),
+                          child: ContentWidth(
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: playerVisible && !expanded
+                                      ? PlayerView(player: services.player)
+                                      : content,
+                                ),
+                                if (!expanded && !playerVisible)
+                                  MiniPlayer(
+                                    player: services.player,
+                                    onExpand: () =>
+                                        setState(() => playerVisible = true),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (expanded) ...[
+                          const VerticalDivider(width: 1),
+                          SizedBox(
+                            width: 350,
+                            child: PlayerView(player: services.player),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  bottomNavigationBar: compact
+                      ? NavigationBar(
+                          selectedIndex: section,
+                          onDestinationSelected: navigate,
+                          destinations: [
+                            for (var i = 0; i < labels.length; i++)
+                              NavigationDestination(
+                                icon: Icon(icons[i]),
+                                label: labels[i],
+                              ),
+                          ],
+                        )
+                      : null,
                 ),
               ),
-              bottomNavigationBar: compact
-                  ? NavigationBar(
-                      selectedIndex: section,
-                      onDestinationSelected: navigate,
-                      destinations: [
-                        for (var i = 0; i < labels.length; i++)
-                          NavigationDestination(
-                            icon: Icon(icons[i]),
-                            label: labels[i],
-                          ),
-                      ],
-                    )
-                  : null,
             );
           },
         ),

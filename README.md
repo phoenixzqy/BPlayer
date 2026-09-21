@@ -6,24 +6,25 @@ verification host; Android, iOS, and macOS projects are scaffolded, not certifie
 for release.
 
 The current production Windows package is
-`%USERPROFILE%\Downloads\BPlayer-0.5.0-windows-x64-selfsigned.zip`.
+`%USERPROFILE%\Downloads\BPlayer-0.6.0-windows-x64-selfsigned.zip`.
 Its extracted executable is
-`%USERPROFILE%\Downloads\BPlayer-0.5.0-windows-x64-selfsigned\Release\bplayer.exe`.
+`%USERPROFILE%\Downloads\BPlayer-0.6.0-windows-x64-selfsigned\Release\bplayer.exe`.
 Close older versions before starting it. This package excludes demonstration
 assets and controls; the signature is development-only, not public Windows trust.
-The 0.5.0 Windows verification cycle passed, including native speaker-backed
-playback, repeated streaming seeks, and the production build. Real Windows
-screenshots and the authorized read-only Bilibili probe also passed. Mobile
-background/headset/vehicle integration is implemented but still needs native
-builds and physical-device validation. See the
-[0.5.0 delivery notes](plan/initial-prototype.md#follow-up-050-local-curation-synchronization-and-mobile-listening).
+This release adds bounded ultrawide layouts, permission-checked offline audio,
+and audio/video switching. The clean production build and 493 Windows
+unit/widget tests passed. Earlier native video/speaker checks passed, but final
+interactive rechecks and OS screenshots are blocked by a disconnected Windows
+desktop; those gates are not claimed complete. Mobile background/headset/vehicle
+integration still needs native builds and physical-device validation. See the
+[0.6.0 delivery notes](plan/initial-prototype.md#follow-up-060-bounded-desktop-layout-and-dual-mode-playback).
 
 ## Listen without an account
 
 1. Extract the Windows ZIP and launch `Release\bplayer.exe`. Keep the complete
    bundle together, not an EXE copied alone. Windows machines without the
    Microsoft Visual C++ x64 runtime need the supported Microsoft redistributable.
-2. Use **Import audio** for your own WAV, MP3, M4A, FLAC, OGG, AAC, or Opus files.
+2. Use **Import audio or video** for your own supported media files.
    Local imports reference the selected files; moving a file makes it unavailable.
 3. Open a chapter menu → **Save offline** to copy authorized local audio
    into app-private storage. **Offline** shows state and removes copies.
@@ -100,6 +101,13 @@ position, and seeking while paused does not start playback.
 
 ## Followed creators
 
+The desktop shell is centered and capped at 1,600 logical pixels; its main
+reading/browsing column is capped at 1,000 pixels. The navigation rail and
+350-pixel player pane stay within that shell rather than moving to opposite
+edges of an ultrawide monitor. Compact layouts still use the available width.
+The browsing pane keeps its state when resizing directly between desktop and
+phone-shaped windows, including the selected Following tab.
+
 Open **Discover -> Following** and sync your existing Bilibili following list.
 The signed-in account is identified automatically; no own-account UID is needed.
 Select a creator to browse **Videos** or **Playlists**, then preview/import into
@@ -166,6 +174,12 @@ then evicts cached artwork and discards incomplete download files and recovery
 records. An interrupted download must start again after clearing. Visible covers
 can reload; the native player's active streaming buffer is deliberately left
 alone so listening is not interrupted.
+
+Native streaming uses bounded RAM caching, not libmpv's default append-only
+disk cache: up to 16 MiB forward and 4 MiB backward per demuxer, with a
+30-second read-ahead target. Video with separate audio has two demuxers;
+these limits are not a total-process memory cap. HTTP range seeks still fetch
+uncached positions on demand.
 
 Clearing does not delete saved audio, original imported files, albums, local
 favorites, history, or credentials. Saved audio keeps its existing 1 GB quota and
@@ -300,7 +314,7 @@ flutter build windows --release
 ### Production and demo builds
 
 The default entry point is `lib/main.dart`; a normal release excludes the
-`demo`-flavored `assets/audio/` and `assets/demo/` directories. Demo providers
+`demo`-flavored `assets/audio/`, `assets/demo/`, and `assets/video/` directories. Demo providers
 are injected only by tooling outside the production import graph.
 The separate demo build uses `tool/demo_main.dart` and `--flavor demo`:
 
@@ -361,6 +375,7 @@ Additional native evidence commands:
 ```sh
 .github/scripts/flutter-win.sh decode
 .github/scripts/flutter-win.sh streaming
+.github/scripts/flutter-win.sh video
 .github/scripts/flutter-win.sh frames
 ```
 
@@ -386,7 +401,8 @@ compositor screenshots; neither should be confused with synthetic mockups.
 The release directory must retain all DLLs, Flutter `data/`, plugin/native
 assets, and the executable. SQLite uses `sqflite_common_ffi` on Windows and
 Linux, with the `sqlite3` package's native asset; mobile/macOS use `sqflite`.
-The media library comes from `media_kit_libs_audio`.
+The media library comes from `media_kit_libs_video`; audio-only playback does
+not allocate a video controller or surface.
 
 ## Features and boundaries
 
@@ -407,8 +423,8 @@ background mobile playback/interruption handling,
 lock-screen/headset integration, arbitrary short-link redirects, automatic
 upstream album refresh, or remote queue synchronization. Source refresh is
 deliberate and previewed for albums with provenance, not automatic.
-Bilibili downloads remain **unsupported** unless content
-rights can actually be established; no download bypass is attempted.
+Bilibili **audio** downloads require fresh affirmative download permission.
+Unknown or restricted cases remain unsupported; no download bypass is attempted.
 
 The queue follows local album order; edit that order in the album. Bookmarks
 are available from the now-playing panel. Space toggles playback outside text
@@ -493,15 +509,37 @@ device's Bilibili session.
 ### Authorized remote downloads
 
 Remote offline storage is a separate capability, never inferred from a playable
-URL. A provider must attach a `RemoteDownloadGrant` to its ephemeral
-`PlaybackSource`, supplying established permission, expected byte count,
-SHA-256 digest, and an allowed audio extension. Bilibili is rejected even if
-an adapter accidentally supplies a grant. The separately built demo works
-entirely offline; this prototype does not invite arbitrary URL downloads.
+URL. `AuthorizedAudioDownloadResolver` performs a fresh permission check before
+issuing an ephemeral `RemoteDownloadGrant`; ordinary playback grants no offline
+rights. Bilibili requires matching BV/CID identity, normal publication state,
+`rights.download == 1`, explicit cache permission (`no_cache == false`), and
+explicitly inactive paid/exclusive flags. Missing required fields, protected or
+preview media, paid seasons, foreign chapters, and unknown representations are
+rejected. Only returned standard AAC DASH audio is saved, not video. Saved audio
+works in audio mode; video mode still resolves online video and its audio track.
+The separately built demo works entirely offline; arbitrary URL import is not
+supported.
 
-`ResumableHttpDownloads` uses credential-free HTTPS with redirects disabled.
-Plain HTTP is permitted only for explicitly enabled loopback tests. It sends
-`Range`/`If-Range` with a strong ETag, or a valid Last-Modified fallback, and
+Imported local videos reference their original files; keep those files available.
+Audio extraction and offline video copies are not implemented. Their chapter
+menu shows a disabled **Audio extraction unavailable** entry rather than offering
+an unsupported save. Existing supported local audio files can still be copied
+without transcoding.
+
+Permission and integrity are separate. An upstream SHA-256 or byte count is
+optional; no provider digest is invented. A bounded one-byte range probe
+establishes the exact length before bulk transfer. Completed M4A files undergo
+bounded audio-only ISO BMFF structure validation and streaming SHA-256 in an
+isolate. The locally computed hash protects crash recovery, not provider
+authenticity; its recovery record is removed after SQLite publication. Structural
+validation is not a full AAC decode test.
+
+`ResumableHttpDownloads` uses credential-free HTTPS with redirects disabled and
+DNS-pinned public destinations. Only Referer/User-Agent headers can be forwarded;
+Bilibili also restricts media to observed CDN families. Plain HTTP is permitted
+only for explicitly enabled loopback tests. It sends
+`Range`/`If-Range` with a strong ETag (Last-Modified is allowed only when an
+upstream checksum is available), and
 verifies 206 start/end/total and response lengths. A 200 fallback truncates the
 old prefix; changed validators trigger at most one fresh request. Changed
 authorized hashes restart rather than append. Unknown or malformed ranges,
@@ -511,6 +549,9 @@ Cancellation and interruptions retain validated `.part` files and bounded
 recovery records. **Offline → Resume download** resolves the stable track again
 and obtains a fresh grant/URL. Recovery records contain no playback URLs,
 cookies, or authorization headers. Unresumable/orphaned partials are removed.
+A transfer URL expiry retries once after fresh permission and URL resolution;
+an initial range-probe failure requires deliberate retry. Unknown-size transfers
+retain the same single-job, 200-item and 1 GB limits.
 A final file is hash/container-verified and renamed before SQLite publication;
 recovery metadata remains until that database update succeeds, covering a
 crash between the two. Removing a download removes its partial state too.
@@ -520,6 +561,27 @@ and original generated PCM bytes to test broken connections, process-style
 recovery, ETag/Last-Modified resume, 200 fallback, resource changes, malformed
 ranges, cancellation, quota, integrity, credential isolation, and controller
 state. These tests do not imply authorization to download Bilibili media.
+`test/bilibili_media_download_test.dart` and
+`test/authorized_audio_download_test.dart` additionally cover the permission
+matrix, mode selection, unknown upstream hashes/sizes, audio-only structure,
+permission revocation, public-address checks, and cache clearing.
+
+**Research checked 2026-09-21:** the [official documentation landing page](https://open.bilibili.com/doc)
+does not establish a consumer-web offline contract. The community
+[metadata notes](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/video/info.md)
+describe `rights.download` as “whether download is permitted”; their `no_cache`
+description is uncertain, so this adapter requires explicit false rather than
+assuming consent. The community
+[playback notes](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/video/videostream_url.md)
+document DASH representations and account entitlements. These are observed
+unofficial behavior, not a content license. Public yt-dlp
+[extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/bilibili.py)
+and [HTTP downloader](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/downloader/http.py)
+patterns were reviewed under its [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE):
+separate DASH streams, URL aliases, identity encoding, and validator-aware
+range resumption. No implementation code, fingerprint tricks, access workarounds,
+app secrets, Python runtime, or yt-dlp executable were incorporated. A tool's
+license never grants permission to download someone else's content.
 
 ## Source map and performance constraints
 

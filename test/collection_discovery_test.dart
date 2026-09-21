@@ -304,7 +304,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Open demo album'), findsNothing);
       expect(find.text('Try the original audio demo'), findsNothing);
-      expect(find.text('Import audio'), findsOneWidget);
+      expect(find.text('Import audio or video'), findsOneWidget);
       expect(find.text('Discover'), findsOneWidget);
       expect(find.text('New album'), findsOneWidget);
     },

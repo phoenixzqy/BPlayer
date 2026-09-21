@@ -39,6 +39,18 @@ void main() {
       await native.setProperty('ao-pcm-waveheader', 'yes');
       await native.setProperty('audio-format', 's16');
       await engine.open(PlaybackSource(input.path));
+      expect(await native.getProperty('options/cache'), 'yes');
+      expect(await native.getProperty('options/cache-on-disk'), 'no');
+      expect(
+        num.parse(await native.getProperty('options/demuxer-max-bytes')),
+        16777216,
+      );
+      expect(
+        num.parse(await native.getProperty('options/demuxer-max-back-bytes')),
+        4194304,
+      );
+      expect(num.parse(await native.getProperty('options/cache-secs')), 30);
+      expect(engine.videoController.value, isNull);
       final completed = engine.completed.firstWhere((value) => value);
       await engine.play();
       await completed.timeout(const Duration(seconds: 90));

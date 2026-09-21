@@ -7,6 +7,7 @@ import '../../core/downloads.dart';
 import '../../core/models.dart';
 import 'audio_integrity.dart';
 import 'download_record.dart';
+import 'download_transport.dart';
 
 class ResumableHttpDownloads implements RemoteDownloadStore {
   ResumableHttpDownloads(
@@ -128,10 +129,13 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         }
       } else if (await _final(record).exists()) {
         try {
+          if (record.digest == null && record.localDigest == null) {
+            throw const AppFailure.localized(MessageKey.integrityFailed);
+          }
           await verifyAudioFile(
             _final(record),
             record.total,
-            record.digest,
+            record.digest ?? record.localDigest,
             record.extension,
           );
           recovered.add(
@@ -159,54 +163,209 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     return recovered;
   }
 
+  Uri _authorizedUri(Track track, PlaybackSource source) {
+    final uri = Uri.tryParse(source.uri);
+    final stable = Uri.tryParse(track.source);
+    final grant = source.downloadGrant;
+    final fixture =
+        uri != null &&
+        allowLoopbackHttp &&
+        uri.scheme == 'http' &&
+        {'127.0.0.1', '::1'}.contains(uri.host);
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.fragment.isNotEmpty ||
+        !(fixture ||
+            (uri.scheme == 'https' && (!uri.hasPort || uri.port == 443))) ||
+        stable?.scheme == 'https' ||
+        stable?.scheme == 'http' ||
+        source.externalAudioUri != null ||
+        grant == null ||
+        grant.permission.trim().isEmpty ||
+        (grant.bytes != null && grant.bytes! <= 0) ||
+        (grant.sha256 != null &&
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(grant.sha256!)) ||
+        !audioExtensions.contains(grant.extension) ||
+        (grant.representation != null &&
+            !RegExp(
+              r'^[A-Za-z0-9:._-]{1,200}$',
+            ).hasMatch(grant.representation!)) ||
+        (grant.sha256 == null &&
+            (grant.extension != '.m4a' || grant.representation == null)) ||
+        (track.kind == SourceKind.bilibili &&
+            (grant.representation == null ||
+                !RegExp(r'^BV[0-9A-Za-z]{10}$').hasMatch(track.source) ||
+                track.cid == null ||
+                track.cid! <= 0))) {
+      throw const AppFailure.localized(MessageKey.invalidAuthorization);
+    }
+    final literal = InternetAddress.tryParse(uri.host);
+    if (!fixture &&
+        (uri.host == 'localhost' ||
+            uri.host.endsWith('.localhost') ||
+            (literal != null && !publicDownloadAddress(literal)))) {
+      throw const AppFailure.localized(MessageKey.invalidAuthorization);
+    }
+    return uri;
+  }
+
+  Future<(int, String?, bool)> _probe(
+    Uri uri,
+    Map<String, String> headers,
+    DownloadCancellation cancellation, {
+    bool allowModified = true,
+  }) async {
+    final client = downloadHttpClient(
+      timeout,
+      allowLoopbackHttp: allowLoopbackHttp,
+    );
+    cancellation.attach(() => client.close(force: true));
+    try {
+      final request = await client.getUrl(uri).timeout(timeout);
+      request.followRedirects = false;
+      downloadHeaders(request.headers, headers);
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
+      final response = await request.close().timeout(timeout);
+      final match = RegExp(r'^bytes 0-0/([1-9]\d*)$').firstMatch(
+        response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
+      );
+      final total = match == null ? null : int.tryParse(match[1]!);
+      if (response.statusCode != HttpStatus.partialContent ||
+          total == null ||
+          (response.contentLength >= 0 && response.contentLength != 1) ||
+          (response.headers.value(HttpHeaders.contentEncodingHeader) ??
+                  'identity') !=
+              'identity') {
+        throw const _InvalidTransfer(MessageKey.invalidRange);
+      }
+      if (total > quotaBytes) {
+        throw const AppFailure.localized(MessageKey.quotaExceeded);
+      }
+      var received = 0;
+      await for (final chunk in response.timeout(timeout)) {
+        received += chunk.length;
+        if (received > 1) {
+          throw const _InvalidTransfer(MessageKey.responseTooLarge);
+        }
+      }
+      if (received != 1) {
+        throw const AppFailure.localized(MessageKey.transferIncomplete);
+      }
+      final validator = _validator(
+        response.headers,
+        allowModified: allowModified,
+      );
+      return (total, validator.$1, validator.$2);
+    } finally {
+      client.close(force: true);
+      cancellation.detach();
+    }
+  }
+
+  Future<PlaybackSource> _refresh(
+    Track track,
+    PlaybackSource source,
+    DownloadRecord record,
+    Future<PlaybackSource> Function()? refresh,
+    DownloadCancellation cancellation,
+  ) async {
+    if (refresh == null) {
+      if (track.kind == SourceKind.bilibili) {
+        throw const AppFailure.localized(MessageKey.downloadUnauthorized);
+      }
+      return source;
+    }
+    if (cancellation.cancelled) return source;
+    final fresh = await refresh();
+    final uri = _authorizedUri(track, fresh);
+    final grant = fresh.downloadGrant!;
+    if (grant.sha256 != record.digest ||
+        grant.extension != record.extension ||
+        grant.representation != record.representation ||
+        (grant.bytes != null && grant.bytes != record.total)) {
+      throw const _InvalidTransfer(MessageKey.resourceChanged);
+    }
+    if (grant.bytes == null || track.kind == SourceKind.bilibili) {
+      final probe = await _probe(
+        uri,
+        fresh.headers,
+        cancellation,
+        allowModified: record.digest != null,
+      );
+      if (probe.$1 != record.total) {
+        throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
+      }
+    }
+    return fresh;
+  }
+
   @override
   Future<RecoveredDownload> download(
     Track track,
     PlaybackSource source,
     DownloadCancellation cancellation,
-    void Function(int, int) onProgress,
-  ) async {
+    void Function(int, int) onProgress, {
+    Future<PlaybackSource> Function()? refreshSource,
+  }) async {
     if (_busy) throw const AppFailure.localized(MessageKey.remoteBusy);
-    final uri = Uri.tryParse(source.uri);
-    final stableUri = Uri.tryParse(track.source);
-    final grant = source.downloadGrant;
-    final loopback =
-        uri != null &&
-        allowLoopbackHttp &&
-        uri.scheme == 'http' &&
-        {'127.0.0.1', '::1'}.contains(uri.host);
-    if (track.kind == SourceKind.bilibili ||
-        stableUri?.scheme == 'http' ||
-        stableUri?.scheme == 'https' ||
-        grant == null ||
-        grant.permission.trim().isEmpty ||
-        grant.bytes <= 0 ||
-        !RegExp(r'^[a-f0-9]{64}$').hasMatch(grant.sha256) ||
-        !audioExtensions.contains(grant.extension) ||
-        uri == null ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        !(uri.scheme == 'https' || loopback)) {
-      throw const AppFailure.localized(MessageKey.invalidAuthorization);
-    }
+    var uri = _authorizedUri(track, source);
+    final grant = source.downloadGrant!;
     _busy = true;
     var record = DownloadRecord(
       track,
       grant.sha256,
-      grant.bytes,
+      grant.bytes ?? 0,
       grant.extension,
+      representation: grant.representation,
     );
     try {
       await directory.create(recursive: true);
       final previous = await _read(_metadata(track.id));
       if (previous != null) {
         if (previous.digest == record.digest &&
-            previous.total == record.total &&
-            previous.extension == record.extension) {
+            (record.total == 0 || previous.total == record.total) &&
+            previous.extension == record.extension &&
+            previous.representation == record.representation) {
           record = previous;
         } else {
           await _discard(previous);
         }
+      }
+      if (grant.bytes == null || track.kind == SourceKind.bilibili) {
+        final probe = await _probe(
+          uri,
+          source.headers,
+          cancellation,
+          allowModified: grant.sha256 != null,
+        );
+        if (grant.bytes != null && grant.bytes != probe.$1) {
+          throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
+        }
+        if (record.total != 0 &&
+            (record.total != probe.$1 ||
+                (record.validator != null &&
+                    (record.validator != probe.$2 ||
+                        record.modifiedValidator != probe.$3)))) {
+          await _discard(record);
+          record = DownloadRecord(
+            track,
+            grant.sha256,
+            probe.$1,
+            grant.extension,
+            representation: grant.representation,
+          );
+        }
+        record = DownloadRecord(
+          track,
+          grant.sha256,
+          probe.$1,
+          grant.extension,
+          representation: grant.representation,
+          localDigest: record.localDigest,
+          validator: probe.$2,
+          modifiedValidator: probe.$3,
+        );
       }
       var used = 0;
       var jobs = 0;
@@ -237,6 +396,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             bytes,
             cancellation,
             onProgress,
+            source.headers,
           );
           bytes = await partial.exists() ? await partial.length() : 0;
           break;
@@ -247,6 +407,26 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           if (attempt == 1) {
             throw const _InvalidTransfer(MessageKey.resourceChanged);
           }
+          source = await _refresh(
+            track,
+            source,
+            record,
+            refreshSource,
+            cancellation,
+          );
+          uri = _authorizedUri(track, source);
+        } on _RefreshTransfer {
+          if (attempt == 1) {
+            throw const AppFailure.localized(MessageKey.serverRejected);
+          }
+          source = await _refresh(
+            track,
+            source,
+            record,
+            refreshSource,
+            cancellation,
+          );
+          uri = _authorizedUri(track, source);
         }
       }
       bytes = await partial.exists() ? await partial.length() : 0;
@@ -257,12 +437,17 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         }
         return RecoveredDownload(track, bytes, record.total);
       }
-      await verifyAudioFile(
+      final localDigest = await verifyAudioFile(
         partial,
         record.total,
-        record.digest,
+        record.digest ?? record.localDigest,
         record.extension,
       );
+      record = record.verified(localDigest);
+      await _write(record);
+      if (cancellation.cancelled) {
+        return RecoveredDownload(track, record.total, record.total);
+      }
       await partial.rename(_final(record).path);
       // Recovery metadata stays until the caller commits the SQLite reference.
       return RecoveredDownload(
@@ -281,6 +466,8 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
               {
                 MessageKey.integrityFailed,
                 MessageKey.containerMismatch,
+                MessageKey.bilibiliDownloadNotPermitted,
+                MessageKey.invalidAuthorization,
               }.contains(error.presentation.key));
       final resumable =
           !invalid &&
@@ -316,25 +503,27 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     int offset,
     DownloadCancellation cancellation,
     void Function(int, int) onProgress,
+    Map<String, String> headers,
   ) async {
-    final client = HttpClient()
-      ..connectionTimeout = timeout
-      ..autoUncompress = false;
+    final client = downloadHttpClient(
+      timeout,
+      allowLoopbackHttp: allowLoopbackHttp,
+    );
     cancellation.attach(() => client.close(force: true));
     RandomAccessFile? output;
     try {
       final request = await client.getUrl(uri).timeout(timeout);
       request.followRedirects = false;
-      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      request.headers.set(
-        HttpHeaders.userAgentHeader,
-        'BPlayer/0.1 authorized-download',
-      );
+      downloadHeaders(request.headers, headers);
       if (offset > 0) {
         request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
         request.headers.set(HttpHeaders.ifRangeHeader, record.validator!);
       }
       final response = await request.close().timeout(timeout);
+      if (response.statusCode == HttpStatus.forbidden ||
+          response.statusCode == HttpStatus.gone) {
+        throw const _RefreshTransfer();
+      }
       if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
           offset > 0) {
         throw const _RestartTransfer();
@@ -348,7 +537,10 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           'identity') {
         throw const _InvalidTransfer(MessageKey.encodedRange);
       }
-      final validator = _validator(response.headers);
+      final validator = _validator(
+        response.headers,
+        allowModified: record.digest != null,
+      );
       if (response.statusCode == HttpStatus.partialContent) {
         final match = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(
           response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
@@ -411,12 +603,14 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     }
   }
 
-  (String?, bool) _validator(HttpHeaders headers) {
+  (String?, bool) _validator(HttpHeaders headers, {bool allowModified = true}) {
     final etag = headers.value(HttpHeaders.etagHeader);
-    if (etag != null && RegExp(r'^"[^"\r\n]{1,200}"$').hasMatch(etag)) {
+    if (etag != null && RegExp(r'^"[A-Za-z0-9._:-]{1,200}"$').hasMatch(etag)) {
       return (etag, false);
     }
-    final modified = headers.value(HttpHeaders.lastModifiedHeader);
+    final modified = allowModified
+        ? headers.value(HttpHeaders.lastModifiedHeader)
+        : null;
     if (modified != null) {
       try {
         return (HttpDate.format(HttpDate.parse(modified)), true);
@@ -430,6 +624,10 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
 
 class _RestartTransfer implements Exception {
   const _RestartTransfer();
+}
+
+class _RefreshTransfer implements Exception {
+  const _RefreshTransfer();
 }
 
 class _InvalidTransfer implements Exception {

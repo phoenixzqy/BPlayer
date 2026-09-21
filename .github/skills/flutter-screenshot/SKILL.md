@@ -94,6 +94,11 @@ manufacture app state or prove that the frame is correct: inspect the PNG.
 Never resize a PNG
 after capture and label it as an app rendered at a different logical viewport.
 
+For real native fullscreen evidence, add `-PreserveGeometry` instead of resizing
+the window. It captures the current client bounds and records their actual
+logical dimensions without restoring, moving, or shrinking the fullscreen app.
+Do not label that monitor-sized capture as a compact viewport.
+
 Disconnected Remote Desktop can make the OS compositor return black images.
 Reject those captures. For additional evidence, the opt-in
 `tool/demo_fixture.dart` native app exports its real Flutter framebuffer when

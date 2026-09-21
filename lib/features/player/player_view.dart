@@ -5,6 +5,8 @@ import 'player_controller.dart';
 import 'playback_mode_button.dart';
 import 'seek_control.dart';
 import 'player_queue.dart';
+import '../../core/media.dart';
+import 'video_panel.dart';
 
 class CoverPlaybackButton extends StatelessWidget {
   const CoverPlaybackButton({
@@ -74,9 +76,13 @@ class MiniPlayer extends StatelessWidget {
             player.errorMessage != null
                 ? context.message(player.errorMessage!)
                 : player.loading
-                ? context.l10n.preparingAudio
+                ? player.mediaMode == MediaMode.video
+                      ? context.l10n.videoLoading
+                      : context.l10n.preparingAudio
                 : player.buffering
-                ? context.l10n.bufferingAudio
+                ? player.mediaMode == MediaMode.video
+                      ? context.l10n.videoBuffering
+                      : context.l10n.bufferingAudio
                 : context.l10n.playingRate(player.rate),
             maxLines: player.errorMessage == null ? 1 : 2,
             overflow: TextOverflow.ellipsis,
@@ -101,9 +107,15 @@ class MiniPlayer extends StatelessWidget {
 }
 
 class PlayerView extends StatelessWidget {
-  const PlayerView({super.key, required this.player, this.showArtwork = true});
+  const PlayerView({
+    super.key,
+    required this.player,
+    this.showArtwork = true,
+    this.initialVideoFullscreen = false,
+  });
   final PlayerController player;
   final bool showArtwork;
+  final bool initialVideoFullscreen;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: player,
@@ -124,7 +136,18 @@ class PlayerView extends StatelessWidget {
             style: Theme.of(context).textTheme.labelLarge,
           ),
           const SizedBox(height: 20),
-          if (showArtwork) ...[
+          if (player.supportsVideo && player.videoOutput != null) ...[
+            MediaModeControl(player: player),
+            const SizedBox(height: 12),
+          ],
+          if (player.mediaMode == MediaMode.video &&
+              player.videoOutput != null) ...[
+            VideoPanel(
+              player: player,
+              initiallyFullscreen: initialVideoFullscreen,
+            ),
+            const SizedBox(height: 16),
+          ] else if (showArtwork) ...[
             Center(
               child: MediaQuery.sizeOf(context).width < 600
                   ? CoverPlaybackButton(player: player, size: 160)
@@ -149,7 +172,11 @@ class PlayerView extends StatelessWidget {
           if (player.loading || player.buffering)
             LinearProgressIndicator(
               semanticsLabel: player.loading
-                  ? context.l10n.preparingAudio
+                  ? player.mediaMode == MediaMode.video
+                        ? context.l10n.videoLoading
+                        : context.l10n.preparingAudio
+                  : player.mediaMode == MediaMode.video
+                  ? context.l10n.videoBuffering
                   : context.l10n.bufferingAudio,
             ),
           if (player.errorMessage != null)

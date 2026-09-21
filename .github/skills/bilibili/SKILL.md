@@ -50,6 +50,18 @@ depends on it.
   response. Do not assume requested quality, availability, or entitlement.
 - Download support must not bypass DRM, payment, geographic, account, or
   provider download restrictions.
+- Audio saving uses a separate `AuthorizedAudioDownloadResolver`, not playback
+  availability. Community video `info.md`/`videostream_url.md` reviewed
+  2026-09-21 describe `rights.download` as download permission; `no_cache` is
+  uncertain, so require explicit false. Require fresh matching BV/CID,
+  `state == 0`, `rights.download == 1`, explicit inactive paid/exclusive fields,
+  and unprotected standard AAC DASH audio. Missing required fields fail closed.
+  Recheck permission and resolve a new URL on every retry/resume; never persist
+  capabilities or cookies. Do not add rights-zero overrides, fingerprint tricks,
+  app secrets, scraping fallbacks, or external downloader runtimes.
+- Playback mode resolution keeps audio as the default. Video selects only
+  returned AVC, at most 720p/30fps, preferring baseline profile, plus audio from
+  the same response. A saved audio copy must never satisfy video mode.
 - Followed creators are read-only, account-scoped data, never a second local
   follow/unfollow system. Derive the owner from authenticated `/x/web-interface/nav`,
   then page `/x/relation/followings` (50/page). Creator videos use WBI-signed
@@ -122,6 +134,12 @@ Import rules:
   then atomically publish it to app-private storage.
 - Make cancellation, resume, quota, partial-file cleanup, and checksum/container
   failures explicit.
+- Do not invent a provider checksum. Missing length requires a bounded range
+  probe; missing checksum requires audio-only MP4 structure validation and a
+  locally computed recovery hash. Resume without a provider checksum requires
+  a strong ETag. Local hashing is integrity evidence, not content authenticity
+  or permission. Keep DNS-pinned public destinations, safe CDN headers, redirects
+  disabled, and the one-job / 200-item / 1 GB limits.
 - If authorization to download cannot be established, return `unsupported`;
   never silently switch to scraping or a bypass.
 

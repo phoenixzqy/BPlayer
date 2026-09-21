@@ -1,5 +1,14 @@
 /// Stable presentation identities. Domain code never depends on a UI locale.
 enum MessageKey {
+  bilibiliDownloadNotPermitted(
+    'Bilibili has not affirmatively authorized offline audio for this item. Paid, restricted, protected, and cache-disabled items are not downloaded.',
+  ),
+  bilibiliVideoUnavailable(
+    'No permitted compatible AVC video up to 720p is available.',
+  ),
+  bilibiliProtectedMedia('Protected or restricted media is not supported.'),
+  videoUnavailable('No playable video is available for this chapter.'),
+  videoPresentationFailed('The video display setting could not be changed.'),
   sourceSyncHistoryLimit(
     'Source sync history reached its safety limit. Create a new album to sync this source.',
   ),
@@ -154,11 +163,11 @@ enum MessageKey {
     'No audio output device is available. Connect speakers or enable audio in your remote desktop session, then try again.',
   ),
   decodeFailed(
-    'Audio could not be decoded or the stream is unavailable. Try this chapter again.',
+    'Media could not be decoded or the stream is unavailable. Try this chapter again.',
   ),
   progressSaveFailed('Listening progress could not be saved.'),
   playbackTimedOut(
-    'Audio loading timed out. Check the connection and try this chapter again.',
+    'Media loading timed out. Check the connection and try this chapter again.',
   ),
   playbackFailed(
     'Unable to play this chapter. Check the source or your connection.',

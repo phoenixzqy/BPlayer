@@ -214,22 +214,36 @@ class Album {
 /// Issued only when the provider has established offline rights for this media.
 class RemoteDownloadGrant {
   const RemoteDownloadGrant({
-    required this.sha256,
-    required this.bytes,
+    this.sha256,
+    this.bytes,
     required this.extension,
     required this.permission,
+    this.representation,
   });
-  final String sha256;
-  final int bytes;
+
+  /// Optional provider digest, never fabricated from an unrelated response.
+  final String? sha256;
+
+  /// Optional provider length; otherwise transport must establish an exact bound.
+  final int? bytes;
   final String extension;
   final String permission;
+
+  /// Stable representation identity without a URL, credential or signature.
+  final String? representation;
 }
 
 class PlaybackSource {
-  const PlaybackSource(this.uri, {this.headers = const {}, this.downloadGrant});
+  const PlaybackSource(
+    this.uri, {
+    this.headers = const {},
+    this.downloadGrant,
+    this.externalAudioUri,
+  });
   final String uri;
   final Map<String, String> headers;
   final RemoteDownloadGrant? downloadGrant;
+  final String? externalAudioUri;
 }
 
 class SearchPage {

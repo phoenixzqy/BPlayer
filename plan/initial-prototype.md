@@ -620,3 +620,95 @@ Official references consulted 2026-09-21:
 [audio_session](https://pub.dev/packages/audio_session),
 [Android anticipated media routing](https://developer.android.com/reference/android/media/AudioManager#getAudioDevicesForAttributes(android.media.AudioAttributes)),
 [Android per-player routing](https://developer.android.com/reference/android/media/AudioRouting#getRoutedDevice()).
+
+## Follow-up 0.6.0: bounded desktop layout and dual-mode playback
+
+The completed 0.5.0 changes were committed as `6997fb9` and pushed to `main`
+before starting this follow-up.
+
+- Center the application shell within 1,600 logical pixels and constrain the
+  main reading/browsing column to 1,000 pixels. Preserve compact navigation
+  and the expanded 350-pixel player pane. Car mode and fullscreen video use
+  their own full-viewport surfaces.
+- Keep audio as the default. Add explicit audio/video selection using one
+  native playback owner, preserving position, rate, accepted play/pause intent,
+  album history and cancellation semantics. Resolve separate DASH audio/video
+  representations late, without persisting their signed URLs.
+- Provide fullscreen, orientation locking where supported, and double-tap
+  left/right 15-second seeking with visible accessible alternatives.
+- Research permitted offline audio downloads. A playable CDN URL is not a
+  download grant: require fresh positive provider permission and reject
+  restricted, unavailable or ambiguous content. Keep saved audio distinct from
+  video playback; an audio-only saved copy must not masquerade as offline video.
+- Preserve bounded transfers, quotas, cancellation/resume, atomic publication
+  and integrity checks. Do not invent an upstream checksum, forward account
+  cookies to CDNs, or adopt third-party DRM/payment/download bypasses.
+
+Performance budgets: no layout polling or startup metadata calls, no video
+decoder/surface until explicitly requested, modest default video resolution,
+one clock/native player, granular progress updates, one bounded download at a
+time, and no interruption of audio when browsing or resizing. Measure the
+existing profile scenario and the native video transition path.
+
+Validation must include the four existing viewports, 200% text, 3440x1440
+ultrawide layout assertions, localized video controls, paused/playing switching,
+seek/retry/cancellation races, separated audio/video synchronization, permitted
+versus denied downloads, and production/demo asset boundaries. Run the full
+Windows cycle, inspect real compact/expanded/ultrawide Windows screenshots,
+then clean-build and package production. Android/iOS orientation, background
+video/audio, Bluetooth and real vehicle behavior still require native devices.
+
+### Implementation and verification evidence
+
+- Added a stable main-pane identity after a regression test reproduced Following
+  resetting to Search during a direct expanded-to-compact resize. Width limits
+  and browsing state now survive the same transition at 200% text scale.
+- One native player owns both modes. Audio-only startup does not initialize
+  video output. Paired AVC/AAC playback, mode transitions, actual decoded frames,
+  and corrupt-media rejection passed the three native Windows video cases.
+- Permission-backed Bilibili audio downloads use fresh authorization, bounded
+  range probes, strong-validator resume, structural audio-only validation, and
+  atomic publication. Unsupported local-video extraction is explicitly disabled.
+- Disabled libmpv's implicit append-only disk cache. Forward/backward limits are
+  16 MiB/4 MiB per demuxer with a 30-second read-ahead target. Exact native property
+  assertions and all five uncached-range/streaming cases passed with this policy.
+- An earlier full Windows cycle passed 493 unit/widget tests, three production
+  boundaries, PCM, speaker playback, rendering, five streaming cases, three video
+  cases, and a clean production build. After the final cache/state fixes,
+  formatting, analysis, 493 tests, three boundaries, and non-silent native PCM
+  passed again; the full cycle then stopped at the unavailable speaker endpoint.
+- The authorized read-only live probe established fresh offline permission,
+  exact one-byte/4096-byte range responses, middle seek/resume, actual AVC/AAC
+  frames and non-silent PCM twice. Its old unclocked PCM controller stress
+  exceeded the harness's artifact bound; the replacement muted WASAPI stress
+  has not completed and is not claimed as passing.
+- Profiled the same 500-chapter/six-fling scenario: 227 frames, UI p95 2.093 ms,
+  raster p95 4.812 ms, UI maximum 36.439 ms, raster maximum 14.513 ms, and one
+  frame above 16.67 ms. This is not a matched-baseline improvement claim.
+- Inspected synthetic Following and offline/cache native Flutter framebuffers,
+  including compact and ultrawide layouts. These are not OS-compositor evidence.
+  Black OS captures and failed-video-state resource samples were rejected.
+
+**Final interactive gates are blocked:** the current Windows process's own
+session reports WTS state 4 (disconnected). Audio endpoints and EGL surface
+creation are unavailable, so the final speaker/video/fullscreen OS-capture
+rechecks must wait for an active desktop. No RDP/security policy was changed,
+no EGL error was suppressed, and no null sink replaced the speaker gate.
+Native mobile orientation, lifecycle, headset and vehicle behavior also remain
+unverified.
+
+### Production artifact
+
+- Final clean Windows production build and asset audit passed. The last
+  localized-caption regeneration also passed all 493 Windows unit/widget tests
+  and three unflavored production-boundary cases.
+- `%USERPROFILE%\Downloads\BPlayer-0.6.0-windows-x64-selfsigned.zip`, with
+  `BPlayer-0.6.0-windows-x64-selfsigned\Release\bplayer.exe`.
+- Executable version `0.6.0+6`; 34,285,333 archive bytes, all 26 files checked
+  against the signed directory by SHA-256. No demo audio/video or test assets.
+- Archive SHA-256:
+  `588f6ab521de8dd93f118c380abb3023a2e085496f8535b67735ef864bfb7d95`.
+- Reused the existing non-exportable development certificate. The self-signed
+  chain remains untrusted (`UnknownError`); no trust roots or security settings
+  were changed. The production executable was not automatically launched
+  against the owner's library. Close older versions before upgrading.

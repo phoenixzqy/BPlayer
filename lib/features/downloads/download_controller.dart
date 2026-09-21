@@ -38,12 +38,40 @@ class DownloadController extends ChangeNotifier {
     this.directory, {
     this.remoteStore,
     this.isInUse,
+    this.downloadResolver,
   });
   final LibraryRepository repository;
   final PlaybackResolver resolver;
   final Directory directory;
   final RemoteDownloadStore? remoteStore;
   final bool Function(String trackId)? isInUse;
+  final AuthorizedAudioDownloadResolver? downloadResolver;
+  static const _localAudioExtensions = {
+    '.wav',
+    '.mp3',
+    '.m4a',
+    '.flac',
+    '.ogg',
+    '.aac',
+    '.opus',
+  };
+  static bool _supportsLocalAudio(String path) =>
+      _localAudioExtensions.contains(p.extension(path).toLowerCase());
+  bool canSaveAudio(Track track) => switch (track.kind) {
+    SourceKind.local => _supportsLocalAudio(track.source),
+    SourceKind.demo => true,
+    SourceKind.bilibili =>
+      remoteStore != null &&
+          (downloadResolver?.supportsAudioDownload(track) ?? false),
+  };
+
+  Future<PlaybackSource> _resolveDownload(Track track) =>
+      track.kind == SourceKind.bilibili
+      ? downloadResolver!.resolveAudioDownload(
+          track,
+          cancellation: _remoteCancellation,
+        )
+      : resolver.resolve(track);
   static const quota = 1024 * 1024 * 1024;
   final Map<String, DownloadItem> items = {};
   bool _busy = false;
@@ -109,8 +137,12 @@ class DownloadController extends ChangeNotifier {
     if (!items.containsKey(track.id) && items.length >= 200) {
       throw const AppFailure.localized(MessageKey.offlineListLimit);
     }
-    if (track.downloadPermission != DownloadPermission.allowed) {
-      throw const AppFailure.localized(MessageKey.offlineUnsupported);
+    if (!canSaveAudio(track)) {
+      throw AppFailure.localized(
+        track.kind == SourceKind.local
+            ? MessageKey.unsupportedContainer
+            : MessageKey.offlineUnsupported,
+      );
     }
     if (busy || _closing) {
       throw const AppFailure.localized(MessageKey.downloadBusy);
@@ -121,7 +153,18 @@ class DownloadController extends ChangeNotifier {
     _remoteCancellation = DownloadCancellation();
     File? partial;
     try {
-      final source = await resolver.resolve(track);
+      final source = await _resolveDownload(track);
+      if (_cancelled) {
+        final previous = items[track.id];
+        items[track.id] = DownloadItem(
+          track,
+          DownloadState.cancelled,
+          bytes: previous?.bytes ?? 0,
+          total: previous?.total ?? 0,
+          resumable: previous?.resumable ?? false,
+        );
+        return;
+      }
       final uri = Uri.tryParse(source.uri);
       if (uri?.scheme == 'https' || uri?.scheme == 'http') {
         await _saveRemote(track, source);
@@ -138,15 +181,7 @@ class DownloadController extends ChangeNotifier {
         throw const AppFailure.localized(MessageKey.storageLimit);
       }
       final extension = p.extension(input.path).toLowerCase();
-      if (!{
-        '.wav',
-        '.mp3',
-        '.m4a',
-        '.flac',
-        '.ogg',
-        '.aac',
-        '.opus',
-      }.contains(extension)) {
+      if (!_supportsLocalAudio(input.path)) {
         throw const AppFailure.localized(MessageKey.unsupportedContainer);
       }
       final name = sha256.convert(utf8.encode(track.id)).toString();
@@ -204,8 +239,10 @@ class DownloadController extends ChangeNotifier {
       if (partial != null && await partial.exists()) await partial.delete();
       items[track.id] = DownloadItem(
         track,
-        DownloadState.failed,
-        errorMessage: e is AppFailure
+        _cancelled ? DownloadState.cancelled : DownloadState.failed,
+        errorMessage: _cancelled
+            ? null
+            : e is AppFailure
             ? e.presentation
             : const AppMessage(MessageKey.saveAudioFailed),
         resumable: e is DownloadTransferFailure && e.resumable,
@@ -229,7 +266,7 @@ class DownloadController extends ChangeNotifier {
     items[track.id] = DownloadItem(
       track,
       DownloadState.copying,
-      total: source.downloadGrant!.bytes,
+      total: source.downloadGrant!.bytes ?? 0,
     );
     notifyListeners();
     final result = await store.download(track, source, _remoteCancellation!, (
@@ -243,7 +280,7 @@ class DownloadController extends ChangeNotifier {
         total: total,
       );
       notifyListeners();
-    });
+    }, refreshSource: () => _resolveDownload(track));
     if (result.completedPath != null) {
       await repository.setOfflinePath(track.id, result.completedPath);
       await store.acknowledge(track.id);

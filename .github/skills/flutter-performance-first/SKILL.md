@@ -43,6 +43,9 @@ For each feature, state the affected budgets:
   queue state. Throttle visual progress to what a human can observe while
   preserving precise player state internally.
 - Use lazy builders for lists and grids. Paginate search and collections.
+- Explicitly disable libmpv `cache-on-disk` before opening media. With disk
+  caching enabled, demuxer byte limits bound metadata, not the append-only disk
+  payload. Set forward/backward RAM limits per demuxer, including external audio.
 - Decode and cache artwork at its rendered size. Avoid retaining original-size
   images when thumbnails suffice.
 - Parse large responses and perform expensive transformations in an isolate

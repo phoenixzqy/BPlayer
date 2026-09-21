@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:flutter/widgets.dart';
 import '../../core/contracts.dart';
+import '../../core/media.dart';
 import '../../core/models.dart';
 
-class MediaKitEngine implements AudioEngine {
+class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   MediaKitEngine()
     : player = Player(
         configuration: const PlayerConfiguration(
@@ -13,6 +16,8 @@ class MediaKitEngine implements AudioEngine {
         ),
       );
   final Player player;
+  final videoController = ValueNotifier<VideoController?>(null);
+  MediaMode _mediaMode = MediaMode.audio;
   Completer<AppFailure?>? _pending;
   bool _disposed = false;
   bool _configured = false;
@@ -28,18 +33,63 @@ class MediaKitEngine implements AudioEngine {
   @override
   Stream<bool> get buffering => player.stream.buffering;
   @override
-  Stream<String> get errors => player.stream.error;
+  Stream<String> get errors => player.stream.error.where(
+    // libmpv's automatic decoder negotiation can reject a hardware device and
+    // then decode successfully in software. media_kit forwards this diagnostic
+    // from the vd log as an error; it is not a failed media decode. All actual
+    // format/codec/network errors remain fatal, and native readiness still has
+    // to complete within the operation deadline.
+    (message) => message != 'Failed to allocate AVHWDeviceContext.',
+  );
   @override
   Future<void> open(
     PlaybackSource source, {
     Duration initialPosition = Duration.zero,
-  }) => _atPosition(
-    initialPosition,
-    () => player.open(
-      Media(source.uri, httpHeaders: source.headers, start: initialPosition),
-      play: false,
-    ),
-  );
+  }) async {
+    await player.setAudioTrack(AudioTrack.auto());
+    await _atPosition(
+      initialPosition,
+      () => player.open(
+        Media(source.uri, httpHeaders: source.headers, start: initialPosition),
+        play: false,
+      ),
+    );
+    if (_mediaMode == MediaMode.video) {
+      final native = player.platform as NativePlayer;
+      final videoId = await native.getProperty('vid');
+      if (videoId == 'no' || videoId == '0') {
+        await player.stop();
+        throw const AppFailure.localized(MessageKey.videoUnavailable);
+      }
+      final audio = source.externalAudioUri;
+      if (audio != null) {
+        // audio-add is a real native track in the SAME player. Current Media's
+        // HTTP headers remain installed for this external stream, including
+        // subsequent range requests. No URL is executed or placed in a shell.
+        await _atPosition(initialPosition, () async {
+          await player.setAudioTrack(AudioTrack.uri(audio));
+          await player.seek(initialPosition);
+        });
+      }
+    }
+  }
+
+  @override
+  Future<void> setMediaMode(MediaMode mode) async {
+    if (mode == MediaMode.video && videoController.value == null) {
+      final controller = VideoController(player);
+      videoController.value = controller;
+      WidgetsBinding.instance.ensureVisualUpdate();
+      await controller.platform.future.timeout(_operationTimeout);
+    }
+    await player.setVideoTrack(
+      mode == MediaMode.video ? VideoTrack.auto() : VideoTrack.no(),
+    );
+    _mediaMode = mode;
+  }
+
+  @override
+  Future<void> setVolume(double volume) => player.setVolume(volume * 100);
   @override
   Future<void> play() => player.play();
   @override
@@ -72,7 +122,7 @@ class MediaKitEngine implements AudioEngine {
     double? seconds;
     var seeking = true;
     final observed = <String>[];
-    final errors = player.stream.error.listen((_) {
+    final errorSubscription = errors.listen((_) {
       if (!pending.isCompleted) {
         pending.complete(const AppFailure.localized(MessageKey.playbackFailed));
       }
@@ -89,6 +139,14 @@ class MediaKitEngine implements AudioEngine {
     try {
       await (() async {
         if (!_configured) {
+          // media_kit enables append-only disk caching outside our managed
+          // storage. Override before any load/audio-add: RAM packet budgets
+          // are per demuxer, and uncached seeks still use HTTP ranges.
+          await native.setProperty('cache', 'yes');
+          await native.setProperty('cache-on-disk', 'no');
+          await native.setProperty('demuxer-max-bytes', '16777216');
+          await native.setProperty('demuxer-max-back-bytes', '4194304');
+          await native.setProperty('cache-secs', '30');
           // media_kit defaults to 5s; keep the network budget consistent with
           // our operation deadline instead of reporting a premature decode error.
           await native.setProperty(
@@ -145,7 +203,7 @@ class MediaKitEngine implements AudioEngine {
     } finally {
       active = false;
       armed = false;
-      await errors.cancel();
+      await errorSubscription.cancel();
       if (!_disposed) {
         for (final property in observed) {
           await native.unobserveProperty(property);
@@ -165,5 +223,6 @@ class MediaKitEngine implements AudioEngine {
       pending.complete(const AppFailure.localized(MessageKey.playbackFailed));
     }
     await player.dispose();
+    videoController.dispose();
   }
 }

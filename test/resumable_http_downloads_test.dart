@@ -458,7 +458,7 @@ void main() {
   );
 
   test(
-    'remote rights are explicit, Bilibili stays blocked, and redirects are not followed',
+    'remote rights are explicit, Bilibili without a representation grant stays blocked, and redirects are not followed',
     () async {
       final downloader = store();
       await expectLater(

@@ -56,6 +56,8 @@ class DownloadView extends StatelessWidget {
                   Text(context.l10n.offlineDescription),
                   const SizedBox(height: 12),
                   Text(context.l10n.offlineNotice),
+                  const SizedBox(height: 12),
+                  Text(context.l10n.downloadAudioOnly),
                   if (downloads.transferring)
                     TextButton.icon(
                       onPressed: downloads.cancel,

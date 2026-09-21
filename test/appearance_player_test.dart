@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/car_player_view.dart';
 import 'package:bplayer/features/player/player_view.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'responsive_widget_test.dart' show fixture;
 import 'support/fakes.dart';
+import 'support/video_fakes.dart';
 
 class _PendingResolver extends FakeResolver {
   final pending = Completer<PlaybackSource>();
@@ -18,6 +20,73 @@ class _PendingResolver extends FakeResolver {
 }
 
 void main() {
+  testWidgets('car entry cancels a pending video selection', (tester) async {
+    final resolver = FakeModeResolver();
+    final output = FakeVideoOutput();
+    final services = fixture(
+      engine: FakeVideoEngine(),
+      playbackResolver: resolver,
+      videoOutput: output,
+    );
+    await services.player.start(DemoCatalog.decoderTracks, 0);
+    resolver.videoPending = Completer<PlaybackSource>();
+    final switching = services.player.setMediaMode(MediaMode.video);
+    await tester.pumpWidget(
+      BPlayerApp(services: services, initialDestination: AppDestination.player),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Enter simple car mode'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text("I'm parked — enter"));
+    await tester.pump(const Duration(milliseconds: 400));
+    resolver.videoPending!.complete(
+      const PlaybackSource('fixture-video', externalAudioUri: 'fixture-audio'),
+    );
+    await switching;
+    await tester.pumpAndSettle();
+    expect(find.byType(CarPlayerView), findsOneWidget);
+    expect(services.player.mediaMode, MediaMode.audio);
+    expect(output.surfaces, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+  });
+  for (final playing in [true, false]) {
+    testWidgets('car entry changes video to audio with playing=$playing', (
+      tester,
+    ) async {
+      final output = FakeVideoOutput();
+      final services = fixture(
+        engine: FakeVideoEngine(),
+        playbackResolver: FakeModeResolver(),
+        videoOutput: output,
+      );
+      await services.player.start(DemoCatalog.decoderTracks, 0);
+      await services.player.seek(const Duration(seconds: 10));
+      if (!playing) await services.player.pause();
+      await services.player.setMediaMode(MediaMode.video);
+      await tester.pumpWidget(
+        BPlayerApp(
+          services: services,
+          initialDestination: AppDestination.player,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(output.surfaces, 1);
+      await tester.tap(find.byTooltip('Enter simple car mode'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("I'm parked — enter"));
+      await tester.pumpAndSettle();
+      expect(find.byType(CarPlayerView), findsOneWidget);
+      expect(services.player.mediaMode, MediaMode.audio);
+      expect(services.player.isPlaying, playing);
+      expect(services.player.position.value, const Duration(seconds: 10));
+      expect(output.surfaces, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+  }
   testWidgets('compact cover toggles without expanding mini player', (
     tester,
   ) async {

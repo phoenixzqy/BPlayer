@@ -3,16 +3,21 @@ import '../../core/artwork.dart';
 import '../../core/catalog.dart';
 import '../../core/models.dart';
 import '../../core/catalog_request.dart';
+import '../../core/downloads.dart';
+import '../../core/media.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'bilibili_api.dart';
 import 'bilibili_creator_catalog.dart';
 import 'wbi_signer.dart';
 import 'catalog_request.dart';
+import 'bilibili_media.dart';
 
 class BilibiliCatalog
     implements
         Catalog,
         PlaybackResolver,
+        ModePlaybackResolver,
+        AuthorizedAudioDownloadResolver,
         CollectionCatalog,
         RelatedCollectionCatalog,
         CancellableSourcePreviewCatalog {
@@ -385,45 +390,101 @@ class BilibiliCatalog
   }
 
   @override
-  Future<PlaybackSource> resolve(Track track) async {
+  Future<PlaybackSource> resolve(Track track) =>
+      resolveForMode(track, MediaMode.audio);
+
+  @override
+  Future<PlaybackSource> resolveForMode(Track track, MediaMode mode) async {
+    if (track.kind != SourceKind.bilibili ||
+        !_bv.hasMatch(track.source) ||
+        (track.cid != null && track.cid! <= 0)) {
+      throw const AppFailure.localized(MessageKey.invalidVideo);
+    }
     final selected = track.cid == null
         ? (await video(track.source, page: track.page)).first
         : track;
-    final data = await api.get(
-      '/x/player/wbi/playurl',
-      query: await signer.sign({
-        'bvid': selected.source,
-        'cid': selected.cid,
-        'fnval': 16,
-        'fnver': 0,
-        'fourk': 0,
-      }),
-    );
-    final audio =
-        ((data['dash'] as Map?)?['audio'] as List?)
-            ?.whereType<Map>()
-            .toList() ??
-        [];
-    if (audio.isEmpty) {
-      throw const AppFailure.localized(MessageKey.noAudio);
+    return selectBilibiliMedia(
+      await _playData(selected.source, selected.cid!),
+      mode,
+    ).source;
+  }
+
+  Future<Map<String, dynamic>> _playData(
+    String bvid,
+    int cid, {
+    CancelToken? cancelToken,
+  }) async => api.get(
+    '/x/player/wbi/playurl',
+    cancelToken: cancelToken,
+    query: await signer.sign({
+      'bvid': bvid,
+      'cid': cid,
+      'fnval': 16,
+      'fnver': 0,
+      'fourk': 0,
+      'qn': 64,
+    }),
+  );
+
+  @override
+  bool supportsAudioDownload(Track track) =>
+      track.kind == SourceKind.bilibili && track.cid != null && track.cid! > 0;
+
+  @override
+  Future<PlaybackSource> resolveAudioDownload(
+    Track track, {
+    DownloadCancellation? cancellation,
+  }) async {
+    if (!supportsAudioDownload(track) || !_bv.hasMatch(track.source)) {
+      throw const AppFailure.localized(MessageKey.bilibiliDownloadNotPermitted);
     }
-    audio.sort(
-      (a, b) => ((a['bandwidth'] as num?) ?? 0).compareTo(
-        (b['bandwidth'] as num?) ?? 0,
-      ),
-    );
-    final item = audio.first;
-    final uri = Uri.tryParse('${item['baseUrl'] ?? item['base_url']}');
-    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty) {
-      throw const AppFailure.localized(MessageKey.unsafeMedia);
+    final token = CancelToken();
+    cancellation?.attach(token.cancel);
+    try {
+      final data = await api.get(
+        '/x/web-interface/view',
+        query: {'bvid': track.source},
+        cancelToken: token,
+      );
+      requireBilibiliDownloadPermission(data, track);
+      final pages = data['pages'];
+      if (pages is! List) {
+        throw const AppFailure.localized(
+          MessageKey.bilibiliDownloadNotPermitted,
+        );
+      }
+      final selected = pages
+          .whereType<Map>()
+          .where((page) => page['cid'] == track.cid)
+          .toList();
+      if (selected.length != 1 || selected.single['from'] != 'vupload') {
+        throw const AppFailure.localized(
+          MessageKey.bilibiliDownloadNotPermitted,
+        );
+      }
+      final media = selectBilibiliMedia(
+        await _playData(track.source, track.cid!, cancelToken: token),
+        MediaMode.audio,
+        downloadableAudio: true,
+      );
+      final audio = media.audio;
+      final size = audio['size'];
+      if (size != null && (size is! int || size <= 0)) {
+        throw const AppFailure.localized(MessageKey.unexpectedResponse);
+      }
+      return PlaybackSource(
+        media.source.uri,
+        headers: media.source.headers,
+        downloadGrant: RemoteDownloadGrant(
+          extension: '.m4a',
+          permission: 'bilibili.web.rights.download.v1',
+          bytes: size is int && size > 0 ? size : null,
+          representation:
+              '${track.source}:${track.cid}:audio:${audio['id']}:${audio['codecs']}:${audio['bandwidth']}',
+        ),
+      );
+    } finally {
+      cancellation?.detach();
     }
-    // CDN requests intentionally carry no account cookies or refresh token.
-    return PlaybackSource(
-      uri.toString(),
-      headers: {
-        'Referer': 'https://www.bilibili.com/',
-        'User-Agent': BilibiliApi.userAgent,
-      },
-    );
   }
 }
