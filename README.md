@@ -206,7 +206,7 @@ and asynchronous, not periodic or part of widget rendering.
 
 ## Appearance and compact playback
 
-Choose **Account -> Appearance** for Spotify-inspired green or Bilibili-inspired
+Choose **Settings -> Appearance** for Spotify-inspired green or Bilibili-inspired
 pink/blue, plus system, light, or dark brightness. Both choices are saved locally.
 The palettes seed accessible Material color schemes rather than placing low
 contrast brand colors directly behind text. These are independent color
@@ -224,11 +224,16 @@ Palette research checked on 2026-09-21:
 
 On compact now-playing screens, the cover is a labeled play/pause button and
 is disabled during playback transitions. The normal transport controls remain.
-The car icon opens an explicit **Simple car mode** confirmation: set up while
-parked. Its full-screen, high-contrast controls expose play/pause, 15-second
-rewind/forward, previous/next chapter, and exit, without library browsing or
-editing. It does not auto-open, detect driving, keep the screen awake, or claim
-vehicle certification. Prefer headset/vehicle controls while driving.
+The car icon immediately opens **Simple car mode** without a dialog; its large
+exit icon and system Back leave immediately. Video switches safely to audio,
+including during a pending selection. A static circular cover, title and
+progress accompany large play/pause, previous/next and 15-second controls.
+Tap the cover or non-control background to toggle once; seek/transport/exit
+gestures never also toggle the page. Large text and landscape use a single
+fallback scroll. No library browsing, editing or video appears in this mode.
+Set up while parked and stop safely before browsing or editing. This manual
+screen does not detect driving, keep the screen awake, guarantee driving safety,
+or claim vehicle certification. Prefer headset/vehicle controls while driving.
 
 ## Mobile background audio and Bluetooth
 

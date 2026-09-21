@@ -95,8 +95,6 @@
   "carModeEnter": "进入简洁车载模式",
   "carModeExit": "退出车载模式",
   "carModeSafety": "请在驾驶前设置播放内容。驾驶时专注路况，安全停车后再浏览或编辑。这只是简化的应用界面，并非 Android Auto、CarPlay 或原生车机集成。",
-  "carModeReady": "已停车，进入",
-  "carModeParkFirst": "请安全停车后再退出车载模式，浏览或编辑内容。",
   "coverPlaybackPlay": "播放 — 专辑封面",
   "coverPlaybackPause": "暂停 — 专辑封面",
   "coverPlaybackHint": "轻点封面以播放或暂停",

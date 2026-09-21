@@ -123,11 +123,13 @@ class PlayerView extends StatelessWidget {
     this.showArtwork = true,
     this.initialVideoFullscreen = false,
     this.onQueue,
+    this.allowVideo = true,
   });
   final PlayerController player;
   final bool showArtwork;
   final bool initialVideoFullscreen;
   final VoidCallback? onQueue;
+  final bool allowVideo;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: player,
@@ -148,11 +150,14 @@ class PlayerView extends StatelessWidget {
             style: Theme.of(context).textTheme.labelLarge,
           ),
           const SizedBox(height: 20),
-          if (player.supportsVideo && player.videoOutput != null) ...[
+          if (allowVideo &&
+              player.supportsVideo &&
+              player.videoOutput != null) ...[
             MediaModeControl(player: player),
             const SizedBox(height: 12),
           ],
-          if (player.mediaMode == MediaMode.video &&
+          if (allowVideo &&
+              player.mediaMode == MediaMode.video &&
               player.videoOutput != null) ...[
             VideoPanel(
               player: player,

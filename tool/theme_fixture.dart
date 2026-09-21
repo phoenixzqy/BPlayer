@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
+import 'package:bplayer/app/player_theme.dart';
 import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/car_player_view.dart';
 import 'package:bplayer/l10n/l10n.dart';
@@ -89,6 +90,22 @@ class _FixtureState extends State<_Fixture> {
     if (widget.surface == 'car' && !exited) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
+        theme: playerTheme(widget.services.settings.palette, Brightness.light),
+        darkTheme: playerTheme(
+          widget.services.settings.palette,
+          Brightness.dark,
+        ),
+        highContrastTheme: playerTheme(
+          widget.services.settings.palette,
+          Brightness.light,
+          highContrast: true,
+        ),
+        highContrastDarkTheme: playerTheme(
+          widget.services.settings.palette,
+          Brightness.dark,
+          highContrast: true,
+        ),
+        themeMode: widget.services.settings.themeMode,
         locale: widget.services.settings.locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

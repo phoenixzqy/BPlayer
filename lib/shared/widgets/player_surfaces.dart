@@ -55,6 +55,7 @@ class SoftSurface extends StatelessWidget {
 }
 
 class ArtworkDisc extends StatelessWidget {
+  static const frameExtent = 18.0;
   const ArtworkDisc({super.key, required this.size, this.cover});
   final double size;
   final CoverUri? cover;

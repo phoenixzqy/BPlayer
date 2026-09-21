@@ -37,8 +37,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Enter simple car mode'));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text("I'm parked — enter"));
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CarPlayerView), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
     resolver.videoPending!.complete(
       const PlaybackSource('fixture-video', externalAudioUri: 'fixture-audio'),
     );
@@ -75,8 +75,7 @@ void main() {
       expect(output.surfaces, 1);
       await tester.tap(find.byTooltip('Enter simple car mode'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text("I'm parked — enter"));
-      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(CarPlayerView), findsOneWidget);
       expect(services.player.mediaMode, MediaMode.audio);
       expect(services.player.isPlaying, playing);
@@ -146,8 +145,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('Enter simple car mode'));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text("I'm parked — enter"));
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(CarPlayerView), findsOneWidget);
     for (final name in ['toggle', 'rewind', 'forward', 'previous', 'next']) {
       expect(
@@ -316,14 +314,12 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byIcon(Icons.directions_car_outlined));
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.text(language == 'en' ? "I'm parked — enter" : '已停车，进入'),
-        );
-        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
         expect(find.byType(CarPlayerView), findsOneWidget);
         expect(find.byType(NavigationBar), findsNothing);
         expect(find.byType(NavigationRail), findsNothing);
-        expect(find.byType(Slider), findsNothing);
+        expect(find.byType(Slider), findsOneWidget);
+        expect(find.byType(Scrollable), findsOneWidget);
         expect(find.text(longTitle), findsOneWidget);
         expect(services.player.isPlaying, isTrue);
         for (final name in [
@@ -335,8 +331,12 @@ void main() {
         ]) {
           final finder = find.byKey(ValueKey('car-$name'));
           expect(tester.getSize(finder).height, greaterThanOrEqualTo(72));
+          await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
           expect(finder.hitTestable(), findsOneWidget);
         }
+        await tester.ensureVisible(find.byKey(const ValueKey('car-toggle')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('car-toggle')));
         await tester.pumpAndSettle();
         expect(services.player.isPlaying, isFalse);
@@ -353,6 +353,8 @@ void main() {
           isTrue,
           reason: 'Car mode must not rebuild for progress ticks',
         );
+        await tester.ensureVisible(find.byKey(const ValueKey('car-forward')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('car-forward')));
         await tester.pumpAndSettle();
         expect(
@@ -361,13 +363,7 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('car-exit')));
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.widgetWithText(
-            FilledButton,
-            language == 'en' ? 'Exit car mode' : '退出车载模式',
-          ),
-        );
-        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
         expect(find.byType(CarPlayerView), findsNothing);
         expect(services.player.isPlaying, isTrue);
         expect(tester.takeException(), isNull);

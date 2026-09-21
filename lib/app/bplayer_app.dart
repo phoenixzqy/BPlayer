@@ -99,6 +99,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool playerVisible = false;
   bool queueVisible = false;
   bool carMode = false;
+  bool _carAudioPending = false;
+  int _carAudioRequest = 0;
   final _playerViewKey = GlobalKey();
   IconData icon(AppDestination destination) => switch (destination) {
     AppDestination.discover => Icons.explore_outlined,
@@ -177,37 +179,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   });
 
   Future<void> changeCarMode(bool enabled) async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(enabled ? context.l10n.carMode : context.l10n.carModeExit),
-        content: SingleChildScrollView(
-          child: Text(
-            enabled
-                ? context.l10n.carModeSafety
-                : context.l10n.carModeParkFirst,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              enabled ? context.l10n.carModeReady : context.l10n.carModeExit,
-            ),
-          ),
-        ],
-      ),
-    );
-    if (accepted == true && mounted) {
-      await perform(context, () async {
-        if (enabled) await widget.services.player.setMediaMode(MediaMode.audio);
-        if (mounted) setState(() => carMode = enabled);
-      });
-    }
+    setState(() => carMode = enabled);
+    if (!enabled) return;
+    final request = ++_carAudioRequest;
+    setState(() => _carAudioPending = true);
+    await perform(context, () async {
+      try {
+        await widget.services.player.setMediaMode(MediaMode.audio);
+      } finally {
+        if (mounted && request == _carAudioRequest) {
+          setState(() => _carAudioPending = false);
+        }
+      }
+    });
   }
 
   @override
@@ -245,6 +229,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 },
                 child: CarPlayerView(
                   player: services.player,
+                  busy: _carAudioPending,
                   onExit: () => changeCarMode(false),
                 ),
               );
@@ -340,6 +325,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         children: [
                           if (!compact && !immersive)
                             NavigationRail(
+                              scrollable: constraints.maxHeight < 600,
                               selectedIndex: browsingDestinations.indexOf(
                                 section,
                               ),
@@ -382,6 +368,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         : playerVisible && !expanded
                                         ? PlayerView(
                                             key: _playerViewKey,
+                                            allowVideo: !_carAudioPending,
                                             player: services.player,
                                             onQueue: openQueue,
                                           )
@@ -403,6 +390,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               width: 350,
                               child: PlayerView(
                                 key: _playerViewKey,
+                                allowVideo: !_carAudioPending,
                                 player: services.player,
                                 onQueue: openQueue,
                               ),

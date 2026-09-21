@@ -95,8 +95,6 @@
   "carModeEnter": "Enter simple car mode",
   "carModeExit": "Exit car mode",
   "carModeSafety": "Set up playback before driving. Keep your attention on the road; stop safely before browsing or editing. This is a simplified app screen, not Android Auto, CarPlay or a vehicle integration.",
-  "carModeReady": "I'm parked — enter",
-  "carModeParkFirst": "Park safely before leaving car mode to browse or edit.",
   "coverPlaybackPlay": "Play — album cover",
   "coverPlaybackPause": "Pause — album cover",
   "coverPlaybackHint": "Tap the cover to play or pause",

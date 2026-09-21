@@ -4,8 +4,9 @@ import '../../shared/widgets/common.dart';
 import 'player_controller.dart';
 
 class SeekControl extends StatefulWidget {
-  const SeekControl({super.key, required this.player});
+  const SeekControl({super.key, required this.player, this.enabled = true});
   final PlayerController player;
+  final bool enabled;
   @override
   State<SeekControl> createState() => _SeekControlState();
 }
@@ -66,10 +67,13 @@ class _SeekControlState extends State<SeekControl> {
                   clock(Duration(milliseconds: value.round())),
                   clock(duration),
                 ),
-                onChanged: !widget.player.loading && duration > Duration.zero
+                onChanged:
+                    widget.enabled &&
+                        !widget.player.loading &&
+                        duration > Duration.zero
                     ? (v) => setState(() => _dragPosition = v)
                     : null,
-                onChangeEnd: widget.player.loading
+                onChangeEnd: !widget.enabled || widget.player.loading
                     ? null
                     : (v) {
                         setState(() => _dragPosition = null);

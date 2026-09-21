@@ -120,6 +120,13 @@ class SessionView extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(context.l10n.themeNotice),
+                const SizedBox(height: 24),
+                Text(
+                  context.l10n.carMode,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(context.l10n.carModeSafety),
               ],
             ),
           ),
