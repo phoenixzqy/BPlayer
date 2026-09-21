@@ -15,6 +15,13 @@ class BaiduBackupProvider implements CloudBackupProvider {
   final CloudAuth auth;
   final CloudTransport http;
   final String appName;
+  int _generation = 0;
+  void _active(int generation) {
+    if (generation != _generation) {
+      throw const AppFailure.localized(MessageKey.backupCancelled);
+    }
+  }
+
   @override
   CloudDrive get drive => CloudDrive.baidu;
   @override
@@ -24,16 +31,21 @@ class BaiduBackupProvider implements CloudBackupProvider {
   @override
   Future<void> connect() => auth.connect();
   @override
-  Future<void> disconnect() => auth.disconnect();
+  Future<void> disconnect() {
+    cancel();
+    return auth.disconnect();
+  }
+
   @override
   void cancel() {
+    _generation++;
     http.cancel();
     auth.cancel();
   }
 
   @override
   void dispose() {
-    auth.cancel();
+    cancel();
     http.dispose();
   }
 
@@ -68,16 +80,20 @@ class BaiduBackupProvider implements CloudBackupProvider {
   }
 
   Future<Map<String, dynamic>> _api(
+    int generation,
     String method, {
     Map<String, String> query = const {},
     Map<String, Object?>? body,
     String endpoint = 'file',
   }) async {
-    return _check(
+    _active(generation);
+    final token = await auth.token();
+    _active(generation);
+    final result = _check(
       await http.json(
         Uri.https('pan.baidu.com', '/rest/2.0/xpan/$endpoint', {
           'method': method,
-          'access_token': await auth.token(),
+          'access_token': token,
           ...query,
         }),
         method: body == null ? 'GET' : 'POST',
@@ -86,6 +102,8 @@ class BaiduBackupProvider implements CloudBackupProvider {
         contentType: body == null ? null : 'application/x-www-form-urlencoded',
       ),
     );
+    _active(generation);
+    return result;
   }
 
   @override
@@ -98,6 +116,7 @@ class BaiduBackupProvider implements CloudBackupProvider {
       throw const AppFailure.localized(MessageKey.cloudProtocol);
     }
     final data = await _api(
+      _generation,
       'list',
       query: {
         'dir': _path(folder.id),
@@ -135,6 +154,7 @@ class BaiduBackupProvider implements CloudBackupProvider {
     name = folderName(name);
     final path = '${_path(parent.id)}/$name';
     final data = await _api(
+      _generation,
       'create',
       body: {'path': path, 'isdir': 1, 'rtype': 0},
     );
@@ -143,6 +163,7 @@ class BaiduBackupProvider implements CloudBackupProvider {
 
   @override
   Future<void> upload(CloudFolder folder, BackupArtifact backup) async {
+    final generation = _generation;
     http.begin();
     if (backup.bytes.length > maxBackupBytes) {
       throw const AppFailure.localized(MessageKey.backupTooLarge);
@@ -164,6 +185,7 @@ class BaiduBackupProvider implements CloudBackupProvider {
       ],
     );
     final prepared = await _api(
+      generation,
       'precreate',
       body: {
         'path': path,
@@ -182,7 +204,9 @@ class BaiduBackupProvider implements CloudBackupProvider {
         requested.any((i) => i is! int || i < 0 || i >= hashes.length)) {
       throw const AppFailure.localized(MessageKey.cloudProtocol);
     }
+    _active(generation);
     final token = await auth.token();
+    _active(generation);
     final located = _check(
       await http.json(
         Uri.https('d.pcs.baidu.com', '/rest/2.0/pcs/file', {
@@ -196,6 +220,7 @@ class BaiduBackupProvider implements CloudBackupProvider {
         headers: const {'User-Agent': 'pan.baidu.com'},
       ),
     );
+    _active(generation);
     final servers = cloudRows(located, 'servers');
     final hosts = servers
         .map((s) => Uri.parse(cloudText(s, 'server')))
@@ -235,11 +260,13 @@ class BaiduBackupProvider implements CloudBackupProvider {
           }),
         ),
       );
+      _active(generation);
       if (uploaded['md5'] != hashes[part]) {
         throw const AppFailure.localized(MessageKey.backupInvalid);
       }
     }
     final result = await _api(
+      generation,
       'create',
       body: {
         'path': path,
@@ -257,12 +284,14 @@ class BaiduBackupProvider implements CloudBackupProvider {
 
   @override
   Future<Uint8List> download(CloudBackupFile backup) async {
+    final generation = _generation;
     http.begin();
     if (backup.size > maxBackupBytes) {
       throw const AppFailure.localized(MessageKey.backupTooLarge);
     }
     final path = _path(backup.id);
     final data = await _api(
+      generation,
       'filemetas',
       body: {
         'target': jsonEncode([path]),
@@ -277,12 +306,12 @@ class BaiduBackupProvider implements CloudBackupProvider {
     if (!_baiduHost(url)) {
       throw const AppFailure.localized(MessageKey.cloudProtocol);
     }
+    _active(generation);
+    final token = await auth.token();
+    _active(generation);
     return http.bytes(
       url.replace(
-        queryParameters: {
-          ...url.queryParameters,
-          'access_token': await auth.token(),
-        },
+        queryParameters: {...url.queryParameters, 'access_token': token},
       ),
       headers: const {'User-Agent': 'pan.baidu.com'},
       allowRedirect: _baiduHost,

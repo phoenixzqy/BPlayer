@@ -7,6 +7,7 @@ import '../../core/backup.dart';
 import '../../core/models.dart';
 import '../../core/session.dart';
 import '../auth/secure_session_vault.dart';
+import '../auth/session_write_queue.dart';
 import 'browser_oauth.dart';
 import 'cloud_transport.dart';
 import 'google_cloud_authorization.dart';
@@ -57,7 +58,7 @@ class OAuthCloudAuth implements CloudAuth {
   final DateTime Function() _now;
   Future<String>? _renewing;
   bool _renewingForced = false;
-  Future<void> _write = Future.value();
+  final _writes = SessionWriteQueue();
   bool _reauthorizationRequired = false;
   int _generation = 0;
   void _active(int generation) {
@@ -71,7 +72,13 @@ class OAuthCloudAuth implements CloudAuth {
   bool get configured => clientId.isNotEmpty;
   @override
   Future<bool> isConnected() async {
-    if (!configured || await _vault.read() == null) return false;
+    if (!configured) return false;
+    final generation = _generation;
+    await _writes.idle;
+    _active(generation);
+    final saved = await _vault.read();
+    _active(generation);
+    if (saved == null) return false;
     await token();
     return true;
   }
@@ -86,6 +93,8 @@ class OAuthCloudAuth implements CloudAuth {
     if (!configured) {
       throw const AppFailure.localized(MessageKey.cloudNotConfigured);
     }
+    await _writes.idle;
+    _active(generation);
     transport.begin();
     if (_google case final google?) {
       final token = await google.token(interactive: true);
@@ -190,8 +199,7 @@ class OAuthCloudAuth implements CloudAuth {
     if (expiry is! int || expiry <= 0) {
       throw const AppFailure.localized(MessageKey.cloudProtocol);
     }
-    final previous = _write;
-    final writing = previous.then((_) async {
+    await _writes.run(() async {
       _active(generation);
       await _vault.write(
         jsonEncode({
@@ -204,13 +212,7 @@ class OAuthCloudAuth implements CloudAuth {
         }),
       );
     });
-    _write = writing;
-    try {
-      await writing;
-      _active(generation);
-    } finally {
-      if (identical(_write, writing)) _write = Future.value();
-    }
+    _active(generation);
   }
 
   @override
@@ -232,6 +234,8 @@ class OAuthCloudAuth implements CloudAuth {
   }
 
   Future<String> _token(int generation, bool forceRefresh) async {
+    await _writes.idle;
+    _active(generation);
     final saved = await _vault.read();
     _active(generation);
     if (saved == null) {
@@ -308,13 +312,14 @@ class OAuthCloudAuth implements CloudAuth {
   @override
   Future<void> disconnect() async {
     cancel();
-    try {
-      await _write;
-      await _google?.signOut();
-    } finally {
-      await _vault.clear();
-    }
-    _reauthorizationRequired = false;
+    await _writes.run(() async {
+      try {
+        await _google?.signOut();
+      } finally {
+        await _vault.clear();
+      }
+      _reauthorizationRequired = false;
+    });
   }
 
   @override

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:bplayer/core/backup.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/infrastructure/backup/baidu_backup_provider.dart';
 import 'package:bplayer/infrastructure/backup/cloud_auth.dart';
 import 'package:bplayer/infrastructure/backup/cloud_transport.dart';
 import 'package:bplayer/infrastructure/backup/drive_backup_provider.dart';
@@ -29,18 +30,40 @@ class _Adapter implements HttpClientAdapter {
 class _Google implements NativeGoogleAuthorization {
   String? value = 'sdk-fresh';
   int silent = 0;
+  int interactive = 0;
+  final signingOut = Completer<void>();
+  Completer<void>? releaseSignOut;
   final invalidated = <String>[];
   @override
   Future<String?> token({bool interactive = false}) async {
-    expect(interactive, isFalse);
-    silent++;
+    if (interactive) {
+      this.interactive++;
+      value = 'sdk-connected';
+    } else {
+      silent++;
+    }
     return value;
   }
 
   @override
   Future<void> invalidate(String token) async => invalidated.add(token);
   @override
-  Future<void> signOut() async {}
+  Future<void> signOut() async {
+    signingOut.complete();
+    await releaseSignOut?.future;
+    value = null;
+  }
+}
+
+class _HeldClearVault extends MemoryVault {
+  final clearing = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> clear() async {
+    clearing.complete();
+    await release.future;
+    await super.clear();
+  }
 }
 
 ResponseBody _json(Object data, [int status = 200]) => ResponseBody.fromString(
@@ -90,6 +113,104 @@ void main() {
     );
   });
   tearDown(() => transport.dispose());
+
+  for (final heldStage in ['sdk', 'vault']) {
+    test('new Google login waits for old $heldStage logout cleanup', () async {
+      final heldVault = _HeldClearVault()..value = vault.value;
+      final google = _Google();
+      if (heldStage == 'sdk') google.releaseSignOut = Completer<void>();
+      final native = OAuthCloudAuth(
+        drive: CloudDrive.google,
+        clientId: 'fixture',
+        transport: transport,
+        completedText: () => 'Done',
+        vault: heldStage == 'vault' ? heldVault : vault,
+        nativeGoogle: google,
+        now: () => now,
+      );
+      final disconnecting = native.disconnect();
+      await (heldStage == 'sdk'
+          ? google.signingOut.future
+          : heldVault.clearing.future);
+      final connecting = native.connect();
+      await Future<void>.delayed(Duration.zero);
+      final prematureLogins = google.interactive;
+      if (heldStage == 'sdk') {
+        google.releaseSignOut!.complete();
+      } else {
+        heldVault.release.complete();
+      }
+      await Future.wait([disconnecting, connecting]);
+      expect(prematureLogins, 0);
+      expect(google.value, 'sdk-connected');
+      expect(
+        jsonDecode(
+          (heldStage == 'vault' ? heldVault : vault).value!,
+        )['access_token'],
+        'sdk-connected',
+      );
+    });
+  }
+
+  test(
+    'Baidu cancellation during hashing never starts a network upload',
+    () async {
+      vault.value = jsonEncode({
+        'access_token': 'fixture-baidu',
+        'expires_at': now.add(const Duration(days: 1)).millisecondsSinceEpoch,
+      });
+      transport.client.httpClientAdapter = _Adapter((r) {
+        calls++;
+        return _json(switch (r.uri.queryParameters['method']) {
+          'precreate' => {'uploadid': 'fixture', 'block_list': []},
+          'locateupload' => {
+            'servers': [
+              {'server': 'https://pcs.baidu.com'},
+            ],
+          },
+          'create' => {'path': '/apps/BPlayer/test.bplayer-backup', 'size': 3},
+          _ => {},
+        });
+      });
+      final baidu = BaiduBackupProvider(
+        OAuthCloudAuth(
+          drive: CloudDrive.baidu,
+          clientId: 'fixture',
+          transport: transport,
+          completedText: () => 'Done',
+          vault: vault,
+          now: () => now,
+        ),
+        transport,
+        appName: 'BPlayer',
+      );
+      final pending = expectLater(
+        baidu.upload(
+          await baidu.root(),
+          BackupArtifact(
+            'test.bplayer-backup',
+            Uint8List.fromList([1, 2, 3]),
+            BackupPreview(
+              createdAt: now,
+              albums: 0,
+              chapters: 0,
+              localChapters: 0,
+            ),
+          ),
+        ),
+        throwsA(
+          isA<AppFailure>().having(
+            (e) => e.presentation.key,
+            'message',
+            MessageKey.backupCancelled,
+          ),
+        ),
+      );
+      baidu.cancel();
+      await pending;
+      expect(calls, 0);
+    },
+  );
 
   test(
     'forced refresh cannot be satisfied by a concurrent cached-token read',

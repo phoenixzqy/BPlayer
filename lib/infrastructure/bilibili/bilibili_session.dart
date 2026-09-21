@@ -1,6 +1,7 @@
 import 'dart:convert';
 import '../../core/models.dart';
 import '../../core/session.dart';
+import '../auth/session_write_queue.dart';
 import 'bilibili_api.dart';
 import 'bilibili_cookie_refresh.dart';
 
@@ -21,12 +22,14 @@ class BilibiliSession implements SessionGateway {
   // These are QR destinations, not hosts authorized to receive our cookies.
   static const _qrHosts = {'passport.bilibili.com', 'account.bilibili.com'};
   int _generation = 0;
-  Future<void> _write = Future.value();
+  final _writes = SessionWriteQueue();
   @override
   Future<LoginState> restore() => _maintenance ?? _restore();
 
   Future<LoginState> _restore() async {
     final generation = _generation;
+    await _writes.idle;
+    if (generation != _generation) return LoginState.signedOut;
     final value = await vault.read();
     if (value == null || generation != _generation) return LoginState.signedOut;
     try {
@@ -69,17 +72,11 @@ class BilibiliSession implements SessionGateway {
   }
 
   Future<void> _save(Map<String, dynamic> value, int generation) async {
-    final writing = _write.then((_) async {
+    await _writes.run(() async {
       _active(generation);
       await vault.write(jsonEncode(value));
     });
-    _write = writing;
-    try {
-      await writing;
-      _active(generation);
-    } finally {
-      if (identical(_write, writing)) _write = Future.value();
-    }
+    _active(generation);
   }
 
   Future<LoginState> _maintain() async {
@@ -211,12 +208,7 @@ class BilibiliSession implements SessionGateway {
   Future<void> logout() async {
     cancelMaintenance();
     api.clearCookies();
-    // An in-flight secure write must finish before deletion, or logout can resurrect it.
-    try {
-      await _write;
-    } finally {
-      await vault.clear();
-    }
+    await _writes.run(vault.clear);
   }
 
   @override

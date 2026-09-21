@@ -205,6 +205,9 @@ requires registered application credentials and account-owner authorization):
 For deterministic native UI evidence, build the isolated fixture with
 `flutter build windows --flavor demo -t tool/backup_fixture.dart` in the
 Windows-local workspace. It uses fake cloud data and no live credentials.
+Add `--dart-define=BPLAYER_BACKUP_LIST_ERROR=true` to inspect the initial
+folder-listing failure state. A failed listing keeps the current account's root
+available for **Refresh**, without requiring another authorization.
 
 ### Keeping connected accounts signed in
 
@@ -230,6 +233,8 @@ than assuming a lifetime for a cached token. An authenticated Drive/OneDrive GET
 may invalidate/refresh a rejected token and retry once. Folder creation and
 uploads are not automatically replayed. Refreshes are serialized, rotated tokens
 are saved securely, and logout prevents a late renewal from restoring credentials.
+Credential writes and logout cleanup are ordered; a subsequent login waits for
+older cleanup, and automatic maintenance does not interrupt an explicit logout.
 The connected state now checks expiry and attempts silent renewal, rather than
 only checking for a vault entry.
 

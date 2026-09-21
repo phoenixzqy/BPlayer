@@ -1,3 +1,4 @@
+import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/backup/backup_view.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -79,11 +80,29 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
+            final cloud = controller.providers.first as MemoryCloudBackup;
+            cloud.connected = true;
+            cloud.error = const AppFailure.localized(
+              MessageKey.cloudRequestFailed,
+            );
+            await controller.select(cloud);
+            await tester.pumpAndSettle();
+            final refresh = find.text(locale == 'en' ? 'Refresh' : '刷新');
+            await tester.scrollUntilVisible(refresh, 200);
+            await tester.pumpAndSettle();
+            expect(refresh.hitTestable(), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            cloud.error = null;
+            await tester.tap(refresh);
+            await tester.pumpAndSettle();
+            expect(controller.failed, isFalse);
+            expect(controller.listing.backups, isNotEmpty);
             expect(tester.takeException(), isNull);
             final export = find.text(
               locale == 'en' ? 'Export backup file' : '导出备份文件',
             );
-            await tester.scrollUntilVisible(export, 200);
+            await tester.scrollUntilVisible(export, -200);
+            await tester.pumpAndSettle();
             await tester.tap(export);
             await tester.pumpAndSettle();
             expect((controller.files as MemoryBackupFiles).saved, isNotNull);

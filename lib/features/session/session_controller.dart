@@ -12,6 +12,7 @@ class SessionController extends ChangeNotifier implements AccountScope {
   final DateTime Function() _now;
   DateTime? _lastMaintenance;
   Future<void>? _maintenance;
+  int _pendingLogouts = 0;
   bool _closed = false;
   LoginState state = LoginState.signedOut;
   String? qrUrl;
@@ -27,7 +28,10 @@ class SessionController extends ChangeNotifier implements AccountScope {
   bool get signedIn => state == LoginState.signedIn;
   int? _pollingGeneration;
   Future<void> maintain() {
-    if (_closed || state == LoginState.waiting || state == LoginState.scanned) {
+    if (_closed ||
+        _pendingLogouts > 0 ||
+        state == LoginState.waiting ||
+        state == LoginState.scanned) {
       return Future.value();
     }
     final pending = _maintenance;
@@ -189,10 +193,15 @@ class SessionController extends ChangeNotifier implements AccountScope {
   Future<void> logout() async {
     cancel();
     final generation = _generation;
+    _pendingLogouts++;
     state = LoginState.signedOut;
     statusMessage = null;
     notifyListeners();
-    await gateway.logout();
+    try {
+      await gateway.logout();
+    } finally {
+      _pendingLogouts--;
+    }
     if (generation != _generation) return;
     state = LoginState.signedOut;
     statusMessage = const AppMessage(MessageKey.loggedOut);

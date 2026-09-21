@@ -1,3 +1,4 @@
+import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/backup/backup_view.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -7,10 +8,13 @@ import 'native_capture.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final controller = backupFixture();
-  await controller.select(controller.providers[1]);
-  await controller.connect();
-  await controller.enter(controller.listing.folders.single);
-  controller.useFolder();
+  const listError = bool.fromEnvironment('BPLAYER_BACKUP_LIST_ERROR');
+  if (!listError) {
+    await controller.select(controller.providers[1]);
+    await controller.connect();
+    await controller.enter(controller.listing.folders.single);
+    controller.useFolder();
+  }
   runApp(
     NativeCapture(
       child: MaterialApp(
@@ -30,4 +34,12 @@ Future<void> main() async {
       ),
     ),
   );
+  if (listError) {
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(Duration.zero);
+    final cloud = controller.providers[1] as MemoryCloudBackup;
+    cloud.connected = true;
+    cloud.error = const AppFailure.localized(MessageKey.cloudRequestFailed);
+    await controller.select(cloud);
+  }
 }

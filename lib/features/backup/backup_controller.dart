@@ -170,13 +170,15 @@ class BackupController extends ChangeNotifier {
 
   Future<void> _openRoot() async {
     final root = await provider!.root();
-    final result = await provider!.list(root);
     _checkActive();
     folder = root;
-    listing = result;
+    listing = const CloudListing();
     _parents.clear();
     _pages.clear();
     _page = null;
+    final result = await provider!.list(root);
+    _checkActive();
+    listing = result;
   }
 
   Future<void> connect() => _run(() async {

@@ -17,6 +17,7 @@ class _Gateway implements SessionGateway {
   bool cancelled = false;
   Object? failure;
   Completer<LoginState>? held;
+  Completer<void>? heldLogout;
   @override
   Future<LoginState> maintain() async {
     checks++;
@@ -27,7 +28,7 @@ class _Gateway implements SessionGateway {
   @override
   Future<LoginState> restore() async => LoginState.signedIn;
   @override
-  Future<void> logout() async {}
+  Future<void> logout() async => heldLogout?.future;
   @override
   void cancelMaintenance() => cancelled = true;
   @override
@@ -50,6 +51,23 @@ class _Cloud extends MemoryCloudBackup {
 }
 
 void main() {
+  test(
+    'automatic maintenance stays asleep until explicit logout completes',
+    () async {
+      final gateway = _Gateway()..heldLogout = Completer<void>();
+      final controller = SessionController(gateway);
+      addTearDown(controller.dispose);
+      await controller.restore();
+      final loggingOut = controller.logout();
+      await controller.maintain();
+      final checksDuringLogout = gateway.checks;
+      gateway.heldLogout!.complete();
+      await loggingOut;
+      expect(checksDuringLogout, 0);
+      expect(controller.state, LoginState.signedOut);
+    },
+  );
+
   testWidgets('startup and resume maintenance is nonblocking and throttled', (
     tester,
   ) async {

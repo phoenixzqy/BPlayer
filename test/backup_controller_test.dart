@@ -9,6 +9,25 @@ import 'support/backup_fixture.dart';
 
 void main() {
   test(
+    'a failed initial folder listing can retry without authorizing again',
+    () async {
+      final c = backupFixture();
+      addTearDown(c.dispose);
+      final cloud = c.providers.first as MemoryCloudBackup;
+      cloud.connected = true;
+      cloud.error = const AppFailure.localized(MessageKey.cloudRequestFailed);
+      await c.select(cloud);
+      expect(c.failed, isTrue);
+      expect(c.connected, isTrue);
+      expect(c.folder?.id, 'root');
+      cloud.error = null;
+      await c.refresh();
+      expect(c.failed, isFalse);
+      expect(c.listing.backups, isNotEmpty);
+    },
+  );
+
+  test(
     'manual-only operations, selected destination, bounded pages and restore preview',
     () async {
       final c = backupFixture();
@@ -48,6 +67,7 @@ void main() {
       final cloud = c.providers.first as MemoryCloudBackup;
       await c.select(cloud);
       await c.connect();
+      await c.enter(c.listing.folders.single);
       c.useFolder();
       cloud.error = const AppFailure.localized(MessageKey.cloudRequestFailed);
       await c.page(forward: true);
@@ -55,9 +75,12 @@ void main() {
       expect(c.listing.backups.single.id, 'one');
       expect(c.canGoBack, isFalse);
       await c.connect();
-      expect(c.folder, isNull);
+      expect(c.folder?.id, 'root');
       expect(c.destination, isNull);
       expect(c.listing.backups, isEmpty);
+      expect(c.listing.folders, isEmpty);
+      expect(c.canGoUp, isFalse);
+      expect(c.canGoBack, isFalse);
       await c.select(c.providers[1]);
       expect(c.connected, isFalse);
     },

@@ -17,7 +17,115 @@ String get savedSession => jsonEncode({
   'cookies': ['SESSDATA=fixture-only; Domain=.bilibili.com; Path=/; Secure'],
 });
 
+class _HeldClearVault extends MemoryVault {
+  final clearing = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> clear() async {
+    clearing.complete();
+    await release.future;
+    await super.clear();
+  }
+}
+
+class _ObservedApi extends BilibiliApi {
+  _ObservedApi(super.dio);
+  final polled = Completer<void>();
+  @override
+  Map<String, dynamic> data(
+    Response<dynamic> response, {
+    bool allowAnonymous = false,
+    bool allowEmptyData = false,
+  }) {
+    final result = super.data(
+      response,
+      allowAnonymous: allowAnonymous,
+      allowEmptyData: allowEmptyData,
+    );
+    if (response.requestOptions.uri.path.endsWith('/poll')) polled.complete();
+    return result;
+  }
+}
+
 void main() {
+  test('restoration waits for logout to remove old credentials', () async {
+    final vault = _HeldClearVault()..value = savedSession;
+    final dio = Dio();
+    addTearDown(() => dio.close(force: true));
+    var requests = 0;
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (r, handler) {
+          requests++;
+          handler.resolve(
+            Response(
+              requestOptions: r,
+              data: {
+                'code': 0,
+                'data': {'isLogin': true},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final session = BilibiliSession(BilibiliApi(dio), vault);
+    final loggingOut = session.logout();
+    await vault.clearing.future;
+    final restoring = session.restore();
+    await Future<void>.delayed(Duration.zero);
+    vault.release.complete();
+    await loggingOut;
+    expect(await restoring, LoginState.signedOut);
+    expect(requests, 0);
+    expect(session.api.cookieValue('SESSDATA'), isNull);
+  });
+
+  test('a delayed logout cannot erase a newer QR login', () async {
+    final vault = _HeldClearVault()..value = savedSession;
+    final dio = Dio();
+    addTearDown(() => dio.close(force: true));
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (r, handler) {
+          final generating = r.uri.path.endsWith('/generate');
+          handler.resolve(
+            Response(
+              requestOptions: r,
+              data: {
+                'code': 0,
+                'data': generating
+                    ? {
+                        'url': 'https://account.bilibili.com/fixture',
+                        'qrcode_key': 'new',
+                      }
+                    : {'code': 0, 'refresh_token': 'new-refresh'},
+              },
+              headers: Headers.fromMap({
+                'set-cookie': [
+                  'SESSDATA=new-session; Domain=.bilibili.com; Path=/; Secure',
+                ],
+              }),
+            ),
+          );
+        },
+      ),
+    );
+    final api = _ObservedApi(dio);
+    final session = BilibiliSession(api, vault);
+    final loggingOut = session.logout();
+    await vault.clearing.future;
+    await session.generate();
+    final signingIn = session.poll('new');
+    await api.polled.future;
+    await Future<void>.delayed(Duration.zero);
+    vault.release.complete();
+    await loggingOut;
+    expect(await signingIn, LoginState.signedIn);
+    expect(jsonDecode(vault.value!)['refresh_token'], 'new-refresh');
+    expect(session.api.cookieValue('SESSDATA'), 'new-session');
+  });
+
   testWidgets('first frame restores saved login without blocking the library', (
     tester,
   ) async {
