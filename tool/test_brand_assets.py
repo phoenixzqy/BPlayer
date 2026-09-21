@@ -29,8 +29,7 @@ class BrandAssetsTest(unittest.TestCase):
                     self.assertLessEqual(bounds[3], image.height - 7)
                     if name == "icon-master":
                         self.assertEqual(image.size, (1024, 1024))
-                        self.assertGreaterEqual(bounds[0], 100)
-                        self.assertGreaterEqual(bounds[1], 100)
+                        self.assertEqual(bounds, (48, 48, 976, 976))
                         self.assertEqual(image.getpixel((512, 512))[3], 255)
                     if name in ("wordmark-tv", "wordmark-play"):
                         self.assertGreater(image.width / image.height, 2)

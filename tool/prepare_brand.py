@@ -78,15 +78,19 @@ def main():
     for name, mark in marks.items():
         mark.save(args.output / f"{name}.png", optimize=True)
     master = Image.new("RGBA", (1024, 1024))
-    symbol = marks["symbol"].copy()
-    symbol.thumbnail((800, 800), Image.Resampling.LANCZOS)
-    scale = min(800 / symbol.width, 800 / symbol.height)
-    symbol = symbol.resize(
-        (round(symbol.width * scale), round(symbol.height * scale)),
+    ImageDraw.Draw(master).rounded_rectangle(
+        (48, 48, 975, 975),
+        radius=144,
+        fill="#252b37",
+    )
+    wordmark = marks["wordmark-stacked"]
+    scale = min(720 / wordmark.width, 800 / wordmark.height)
+    wordmark = wordmark.resize(
+        (round(wordmark.width * scale), round(wordmark.height * scale)),
         Image.Resampling.LANCZOS,
     )
     master.alpha_composite(
-        symbol, ((1024 - symbol.width) // 2, (1024 - symbol.height) // 2)
+        wordmark, ((1024 - wordmark.width) // 2, (1024 - wordmark.height) // 2)
     )
     master.save(args.output / "icon-master.png", optimize=True)
     if args.preview:

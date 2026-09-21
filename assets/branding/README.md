@@ -7,7 +7,7 @@ No third-party background-removal service or artwork was used.
 - `wordmark-stacked.png`: selected bottom-left stacked TV wordmark.
 - `wordmark-play.png`: selected bottom-right triangular wordmark.
 - `symbol.png`: standalone TV symbol from the stacked variant.
-- `icon-master.png`: padded 1024px square master derived from that symbol.
+- `icon-master.png`: stacked wordmark on a rounded slate 1024px icon surface.
 
 The discarded top-left option and original reference sheet are not bundled.
 Transparency removes the exterior navy matte while retaining intended dark
@@ -46,7 +46,8 @@ launcher-icons 0.14.4 incorrectly blends background channels at alpha edges and
 rewrites unrelated `ASSETCATALOG_COMPILER` settings. Regression checks cover
 exact iOS compositing and preservation of those settings.
 
-Android's transparent foreground plus 16% inset stays in the 66dp safe zone;
-the OS controls its mask. iOS uses an opaque slate background; desktop symbols
-remain transparent. Bundle identifiers, executable names and data paths are
-unchanged. Platform resources are not proof of native mobile build/store approval.
+Android uses the transparent stacked wordmark as its foreground; its 20% inset
+stays in the 66dp safe zone while the OS controls the mask. iOS uses an opaque
+slate background; desktop icons retain transparent rounded corners. Bundle
+identifiers, executable names and data paths are unchanged. Platform resources
+are not proof of native mobile build/store approval.

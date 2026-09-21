@@ -58,8 +58,8 @@ flutter_launcher_icons:
   ios: false
   image_path: assets/branding/icon-master.png
   adaptive_icon_background: "#252b37"
-  adaptive_icon_foreground: assets/branding/icon-master.png
-  adaptive_icon_foreground_inset: 16
+  adaptive_icon_foreground: assets/branding/wordmark-stacked.png
+  adaptive_icon_foreground_inset: 20
   min_sdk_android: 21
   windows:
     generate: true
