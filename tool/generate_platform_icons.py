@@ -13,6 +13,9 @@ from PIL import Image
 def main():
     root = Path(__file__).resolve().parent.parent
     master = Image.open(root / "assets/branding/icon-master.png").convert("RGBA")
+    wordmark = Image.open(
+        root / "assets/branding/wordmark-stacked.png"
+    ).convert("RGBA")
     # Keep Xcode metadata intact; 0.14.4 rewrites unrelated ASSETCATALOG keys.
     ios = Image.new("RGB", master.size, "#252b37")
     ios.paste(master, (0, 0), master)
@@ -34,10 +37,14 @@ def main():
     master.resize((32, 32), Image.Resampling.LANCZOS).save(root / "web/favicon.png")
     # The launcher generator leaves maskable PNGs transparent and unpadded.
     for size in (192, 512):
-        mark = master.resize((round(size * .8),) * 2, Image.Resampling.LANCZOS)
+        scale = min(size * .56 / wordmark.width, size * .56 / wordmark.height)
+        mark = wordmark.resize(
+            (round(wordmark.width * scale), round(wordmark.height * scale)),
+            Image.Resampling.LANCZOS,
+        )
         canvas = Image.new("RGB", (size, size), "#252b37")
         offset = (size - mark.width) // 2
-        canvas.paste(mark, (offset, offset), mark)
+        canvas.paste(mark, (offset, (size - mark.height) // 2), mark)
         canvas.save(root / f"web/icons/Icon-maskable-{size}.png", optimize=True)
 
 
