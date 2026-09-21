@@ -124,11 +124,13 @@ void main() {
     await server.close();
     await directory.delete(recursive: true);
   });
-  ResumableHttpDownloads store() => ResumableHttpDownloads(
-    directory,
-    allowLoopbackHttp: true,
-    timeout: const Duration(seconds: 3),
-  );
+  ResumableHttpDownloads store({int? providerSegmentBytes}) =>
+      ResumableHttpDownloads(
+        directory,
+        allowLoopbackHttp: true,
+        timeout: const Duration(seconds: 3),
+        providerSegmentBytes: providerSegmentBytes ?? 16 * 1024 * 1024,
+      );
 
   test(
     'missing provider length/digest uses bounded range probe and local verified checksum',
@@ -144,7 +146,7 @@ void main() {
         }
         await reply(request, audio);
       };
-      final downloader = store();
+      final downloader = store(providerSegmentBytes: 32768);
       final result = await downloader.download(
         permittedTrack,
         permittedAudio(server.uri),
@@ -153,7 +155,14 @@ void main() {
       );
       expect(result.completedPath, endsWith('.m4a'));
       expect(await File(result.completedPath!).readAsBytes(), audio);
-      expect(server.seen.map((r) => r.range), ['bytes=0-0', null]);
+      expect(server.seen.map((r) => r.range), [
+        'bytes=0-0',
+        'bytes=0-32767',
+        'bytes=32768-65535',
+        'bytes=65536-98303',
+        'bytes=98304-131071',
+        'bytes=131072-${audio.length - 1}',
+      ]);
       expect(
         server.seen.every((r) => r.cookie == null && r.authorization == null),
         isTrue,
@@ -236,7 +245,7 @@ void main() {
       await controller.save(permittedTrack);
       expect(controller.items[permittedTrack.id]!.state, DownloadState.ready);
       expect(permission.resolutions, 3);
-      expect(server.seen.last.range, 'bytes=$cut-');
+      expect(server.seen.last.range, 'bytes=$cut-${audio.length - 1}');
       expect(server.seen.last.ifRange, '"v1"');
       expect(
         await File((await repo.offlinePath(permittedTrack.id))!).readAsBytes(),
@@ -299,8 +308,11 @@ void main() {
     await controller.save(permittedTrack);
 
     expect(controller.items[permittedTrack.id]!.state, DownloadState.ready);
-    expect(server.seen.map((request) => request.range), ['bytes=0-0', null]);
-    expect(backup.seen.single.range, 'bytes=$cut-');
+    expect(server.seen.map((request) => request.range), [
+      'bytes=0-0',
+      'bytes=0-${audio.length - 1}',
+    ]);
+    expect(backup.seen.single.range, 'bytes=$cut-${audio.length - 1}');
   });
 
   test(

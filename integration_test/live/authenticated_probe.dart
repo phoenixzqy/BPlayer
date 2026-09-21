@@ -7,6 +7,7 @@ import '../support/native_operation.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/artwork.dart';
+import 'package:bplayer/core/downloads.dart';
 import 'package:bplayer/core/session.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
@@ -19,6 +20,7 @@ import 'package:bplayer/infrastructure/playback/media_kit_engine.dart';
 import 'package:bplayer/infrastructure/playback/media_kit_video_output.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
+import 'package:bplayer/infrastructure/storage/resumable_http_downloads.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -198,6 +200,26 @@ void main() {
           offline,
           length: 1,
         );
+        phase('offline-download');
+        final scratch = await Directory.systemTemp.createTemp(
+          'bplayer-live-download-',
+        );
+        try {
+          final saved =
+              await ResumableHttpDownloads(
+                scratch,
+                timeout: const Duration(seconds: 20),
+              ).download(
+                longTrack,
+                offline,
+                DownloadCancellation(),
+                (_, _) {},
+                refreshSource: () => catalog.resolveAudioDownload(longTrack!),
+              );
+          evidence['offlineDownloadBytes'] = saved.total;
+        } finally {
+          await scratch.delete(recursive: true);
+        }
       } on AppFailure catch (failure) {
         if (failure.presentation.key !=
             MessageKey.bilibiliDownloadNotPermitted) {

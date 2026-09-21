@@ -16,11 +16,13 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     this.maxJobs = 200,
     this.timeout = const Duration(seconds: 20),
     this.allowLoopbackHttp = false,
-  });
+    this.providerSegmentBytes = 16 * 1024 * 1024,
+  }) : assert(providerSegmentBytes > 0);
   final Directory directory;
   final int quotaBytes;
   final int maxJobs;
   final Duration timeout;
+  final int providerSegmentBytes;
 
   /// Only deterministic loopback fixtures may opt into plaintext transport.
   final bool allowLoopbackHttp;
@@ -197,7 +199,11 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             (grant.representation == null ||
                 !RegExp(r'^BV[0-9A-Za-z]{10}$').hasMatch(track.source) ||
                 track.cid == null ||
-                track.cid! <= 0))) {
+                track.cid! <= 0 ||
+                (!fixture &&
+                    !(uri.host.endsWith('.bilivideo.com') ||
+                        uri.host.endsWith('.bilivideo.cn') ||
+                        uri.host == 'upos-hz-mirrorakam.akamaized.net'))))) {
       throw const AppFailure.localized(MessageKey.invalidAuthorization);
     }
     final literal = InternetAddress.tryParse(uri.host);
@@ -242,10 +248,12 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     Map<String, String> headers,
     DownloadCancellation cancellation, {
     bool allowModified = true,
+    bool useSystemAddressSelection = false,
   }) async {
     final client = downloadHttpClient(
       timeout,
       allowLoopbackHttp: allowLoopbackHttp,
+      useSystemAddressSelection: useSystemAddressSelection,
     );
     cancellation.attach(() => client.close(force: true));
     try {
@@ -295,6 +303,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     Map<String, String> headers,
     DownloadCancellation cancellation, {
     bool allowModified = true,
+    bool useSystemAddressSelection = false,
   }) async {
     Object? lastError;
     StackTrace? lastStack;
@@ -305,6 +314,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           headers,
           cancellation,
           allowModified: allowModified,
+          useSystemAddressSelection: useSystemAddressSelection,
         );
         return (uri, result.$1, result.$2, result.$3);
       } catch (error, stackTrace) {
@@ -345,6 +355,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         fresh.headers,
         cancellation,
         allowModified: record.digest != null,
+        useSystemAddressSelection: track.kind == SourceKind.bilibili,
       );
       if (probe.$2 != record.total) {
         throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
@@ -393,6 +404,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           source.headers,
           cancellation,
           allowModified: grant.sha256 != null,
+          useSystemAddressSelection: track.kind == SourceKind.bilibili,
         );
         uri = probe.$1;
         candidateIndex = candidates.indexOf(uri);
@@ -456,6 +468,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
                 cancellation,
                 onProgress,
                 source.headers,
+                requireRange: track.kind == SourceKind.bilibili,
               );
               break;
             } catch (error) {
@@ -584,91 +597,119 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     int offset,
     DownloadCancellation cancellation,
     void Function(int, int) onProgress,
-    Map<String, String> headers,
-  ) async {
+    Map<String, String> headers, {
+    bool requireRange = false,
+  }) async {
     final client = downloadHttpClient(
       timeout,
       allowLoopbackHttp: allowLoopbackHttp,
+      useSystemAddressSelection: requireRange,
     );
     cancellation.attach(() => client.close(force: true));
     RandomAccessFile? output;
     try {
-      final request = await client.getUrl(uri).timeout(timeout);
-      request.followRedirects = false;
-      downloadHeaders(request.headers, headers);
-      if (offset > 0) {
-        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
-        request.headers.set(HttpHeaders.ifRangeHeader, record.validator!);
-      }
-      final response = await request.close().timeout(timeout);
-      if (response.statusCode == HttpStatus.forbidden ||
-          response.statusCode == HttpStatus.gone) {
-        throw const _RefreshTransfer();
-      }
-      if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
-          offset > 0) {
-        throw const _RestartTransfer();
-      }
-      if (response.statusCode != HttpStatus.ok &&
-          response.statusCode != HttpStatus.partialContent) {
-        throw const AppFailure.localized(MessageKey.serverRejected);
-      }
-      if ((response.headers.value(HttpHeaders.contentEncodingHeader) ??
-              'identity') !=
-          'identity') {
-        throw const _InvalidTransfer(MessageKey.encodedRange);
-      }
-      final validator = _validator(
-        response.headers,
-        allowModified: record.digest != null,
-      );
-      if (response.statusCode == HttpStatus.partialContent) {
-        final match = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(
-          response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
-        );
-        if (match == null ||
-            int.tryParse(match[1]!) != offset ||
-            int.tryParse(match[2]!) != record.total - 1 ||
-            int.tryParse(match[3]!) != record.total ||
-            (response.contentLength >= 0 &&
-                response.contentLength != record.total - offset)) {
-          throw const _InvalidTransfer(MessageKey.invalidRange);
+      var lastNotification = DateTime.fromMillisecondsSinceEpoch(0);
+      while (offset < record.total && !cancellation.cancelled) {
+        final requestedEnd =
+            requireRange && offset + providerSegmentBytes < record.total
+            ? offset + providerSegmentBytes - 1
+            : record.total - 1;
+        final request = await client.getUrl(uri).timeout(timeout);
+        request.followRedirects = false;
+        downloadHeaders(request.headers, headers);
+        if (requireRange) {
+          request.headers.set(
+            HttpHeaders.rangeHeader,
+            'bytes=$offset-$requestedEnd',
+          );
+        } else if (offset > 0) {
+          request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
         }
-        if (offset > 0 &&
-            (validator.$1 != record.validator ||
-                validator.$2 != record.modifiedValidator)) {
+        if (offset > 0 && record.validator != null) {
+          request.headers.set(HttpHeaders.ifRangeHeader, record.validator!);
+        }
+        final response = await request.close().timeout(timeout);
+        if (response.statusCode == HttpStatus.forbidden ||
+            response.statusCode == HttpStatus.gone) {
+          throw const _RefreshTransfer();
+        }
+        if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
+            offset > 0) {
           throw const _RestartTransfer();
         }
-      } else {
-        offset = 0;
-        if (response.contentLength >= 0 &&
-            response.contentLength != record.total) {
-          throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
+        if (response.statusCode != HttpStatus.ok &&
+            response.statusCode != HttpStatus.partialContent) {
+          throw const AppFailure.localized(MessageKey.serverRejected);
         }
-      }
-      record = record.withValidator(validator.$1, validator.$2);
-      output = await _partial(
-        record,
-      ).open(mode: offset > 0 ? FileMode.append : FileMode.write);
-      await _write(record);
-      var bytes = offset;
-      var lastNotification = DateTime.fromMillisecondsSinceEpoch(0);
-      await for (final chunk in response.timeout(timeout)) {
+        if ((response.headers.value(HttpHeaders.contentEncodingHeader) ??
+                'identity') !=
+            'identity') {
+          throw const _InvalidTransfer(MessageKey.encodedRange);
+        }
+        final validator = _validator(
+          response.headers,
+          allowModified: record.digest != null,
+        );
+        var expectedEnd = record.total - 1;
+        if (response.statusCode == HttpStatus.partialContent) {
+          final match = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(
+            response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
+          );
+          expectedEnd = int.tryParse(match?[2] ?? '') ?? -1;
+          if (match == null ||
+              int.tryParse(match[1]!) != offset ||
+              expectedEnd != requestedEnd ||
+              int.tryParse(match[3]!) != record.total ||
+              (response.contentLength >= 0 &&
+                  response.contentLength != expectedEnd - offset + 1)) {
+            throw const _InvalidTransfer(MessageKey.invalidRange);
+          }
+          if (offset > 0 &&
+              record.validator != null &&
+              (validator.$1 != record.validator ||
+                  validator.$2 != record.modifiedValidator)) {
+            throw const _RestartTransfer();
+          }
+        } else {
+          offset = 0;
+          if (response.contentLength >= 0 &&
+              response.contentLength != record.total) {
+            throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
+          }
+        }
+        record = record.withValidator(validator.$1, validator.$2);
+        output ??= await _partial(
+          record,
+        ).open(mode: offset > 0 ? FileMode.append : FileMode.write);
+        await _write(record);
+        var bytes = offset;
+        await for (final chunk in response.timeout(timeout)) {
+          if (cancellation.cancelled) break;
+          if (bytes + chunk.length > expectedEnd + 1) {
+            throw const _InvalidTransfer(MessageKey.responseTooLarge);
+          }
+          await output.writeFrom(chunk);
+          bytes += chunk.length;
+          if (DateTime.now().difference(lastNotification).inMilliseconds >=
+                  200 ||
+              bytes == record.total) {
+            onProgress(bytes, record.total);
+            lastNotification = DateTime.now();
+          }
+        }
+        await output.flush();
         if (cancellation.cancelled) break;
-        if (bytes + chunk.length > record.total) {
-          throw const _InvalidTransfer(MessageKey.responseTooLarge);
+        if (bytes != expectedEnd + 1) {
+          throw const AppFailure.localized(MessageKey.transferIncomplete);
         }
-        await output.writeFrom(chunk);
-        bytes += chunk.length;
-        if (DateTime.now().difference(lastNotification).inMilliseconds >= 200 ||
-            bytes == record.total) {
-          onProgress(bytes, record.total);
-          lastNotification = DateTime.now();
+        offset = bytes;
+        if (requireRange &&
+            offset < record.total &&
+            record.digest == null &&
+            record.validator == null) {
+          throw const _InvalidTransfer(MessageKey.resourceChanged);
         }
-      }
-      await output.flush();
-      if (!cancellation.cancelled && bytes != record.total) {
-        throw const AppFailure.localized(MessageKey.transferIncomplete);
+        if (!requireRange) break;
       }
       return record;
     } finally {

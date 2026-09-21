@@ -118,17 +118,19 @@ Future<void> reply(
   response.headers.contentType = ContentType('audio', 'wav');
   response.headers.add(HttpHeaders.setCookieHeader, 'ignored=fixture; Path=/');
   final range = request.headers.value(HttpHeaders.rangeHeader);
-  final start = range == null || ignoreRange
-      ? 0
-      : int.parse(range.substring(6).split('-').first);
+  final rangeParts = range?.substring(6).split('-');
+  final start = range == null || ignoreRange ? 0 : int.parse(rangeParts!.first);
+  final end = range == null || ignoreRange || rangeParts!.last.isEmpty
+      ? bytes.length - 1
+      : int.parse(rangeParts.last);
   if (range != null && !ignoreRange) {
     response.statusCode = HttpStatus.partialContent;
     response.headers.set(
       HttpHeaders.contentRangeHeader,
-      malformedRange ?? 'bytes $start-${bytes.length - 1}/${bytes.length}',
+      malformedRange ?? 'bytes $start-$end/${bytes.length}',
     );
   }
-  if (!overflow) response.contentLength = bytes.length - start;
+  if (!overflow) response.contentLength = end - start + 1;
   if (interrupt) {
     final socket = await response.detachSocket();
     socket.add(bytes.sublist(start, start + cut));
@@ -137,7 +139,7 @@ Future<void> reply(
     socket.destroy();
     return;
   }
-  response.add(bytes.sublist(start));
+  response.add(bytes.sublist(start, end + 1));
   if (overflow) response.add(List.filled(128, 0));
   await response.close();
 }

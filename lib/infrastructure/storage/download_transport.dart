@@ -32,24 +32,33 @@ bool publicDownloadAddress(InternetAddress address) {
 HttpClient downloadHttpClient(
   Duration timeout, {
   required bool allowLoopbackHttp,
+  bool useSystemAddressSelection = false,
 }) {
   final client = HttpClient()
     ..connectionTimeout = timeout
     ..autoUncompress = false;
+  // Provider CDNs can reject requests made through a custom socket factory.
+  // Callers enabling this must separately constrain the HTTPS host.
+  if (useSystemAddressSelection) return client;
   client.connectionFactory = (uri, proxyHost, proxyPort) async {
     if (proxyHost != null) {
       throw const AppFailure.localized(MessageKey.invalidAuthorization);
     }
-    final addresses = await InternetAddress.lookup(uri.host).timeout(timeout);
     final loopbackFixture =
         allowLoopbackHttp &&
         uri.scheme == 'http' &&
         {'127.0.0.1', '::1'}.contains(uri.host);
-    if (addresses.isEmpty ||
-        (!loopbackFixture && addresses.any((a) => !publicDownloadAddress(a)))) {
-      throw const AppFailure.localized(MessageKey.invalidAuthorization);
-    }
-    return Socket.startConnect(addresses.first, uri.port);
+    final task = await Socket.startConnect(uri.host, uri.port);
+    return ConnectionTask.fromSocket(
+      task.socket.then((socket) {
+        if (!loopbackFixture && !publicDownloadAddress(socket.remoteAddress)) {
+          socket.destroy();
+          throw const AppFailure.localized(MessageKey.invalidAuthorization);
+        }
+        return socket;
+      }),
+      task.cancel,
+    );
   };
   return client;
 }
