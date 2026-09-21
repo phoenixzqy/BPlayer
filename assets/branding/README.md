@@ -23,3 +23,30 @@ python tool/prepare_brand.py /path/to/logo-options.png \
 ```
 
 Previews are review artifacts and must not be committed or packaged.
+
+## Platform resources
+
+`pubspec.yaml` declares only the four in-app PNGs; source masters and this
+document are not runtime assets. The selected marks appear in expanded chrome,
+Settings and the empty player; compact chrome uses the standalone symbol.
+Image decoding is capped at 512px.
+
+After `flutter pub get`, with Dart on PATH and Pillow available:
+
+```sh
+python -m tool.generate_platform_icons
+python -m unittest tool.test_brand_assets tool.test_platform_icons
+```
+
+The launcher generator handles Android legacy/adaptive, macOS and web catalogs.
+The wrapper produces a seven-resolution Windows ICO, 32px favicon, opaque
+maskable web PNGs with their artwork inside the central 80%-diameter safe circle,
+and opaque iOS images from the existing Xcode catalog. iOS rasterization is local:
+launcher-icons 0.14.4 incorrectly blends background channels at alpha edges and
+rewrites unrelated `ASSETCATALOG_COMPILER` settings. Regression checks cover
+exact iOS compositing and preservation of those settings.
+
+Android's transparent foreground plus 16% inset stays in the 66dp safe zone;
+the OS controls its mask. iOS uses an opaque slate background; desktop symbols
+remain transparent. Bundle identifiers, executable names and data paths are
+unchanged. Platform resources are not proof of native mobile build/store approval.

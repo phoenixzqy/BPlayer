@@ -37,7 +37,10 @@ Future<void> main() async {
       ) ??
       1;
   final fixture = await createArtworkFixture(
-    surface: surface == 'queue' ? 'queue' : 'player',
+    surface: switch (surface) {
+      'queue' || 'branding' => surface,
+      _ => 'player',
+    },
     locale: locale,
     dark: dark,
   );
@@ -118,7 +121,7 @@ class _FixtureState extends State<_Fixture> {
     return BPlayerApp(
       services: widget.services,
       initialDestination: switch (widget.surface) {
-        'settings' || 'account' => AppDestination.settings,
+        'settings' || 'account' || 'branding' => AppDestination.settings,
         'mini' => AppDestination.library,
         'queue' => AppDestination.queue,
         _ => AppDestination.player,

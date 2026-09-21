@@ -65,11 +65,13 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.action,
+    this.illustration,
   });
   final IconData icon;
   final String title;
   final String message;
   final Widget? action;
+  final Widget? illustration;
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
@@ -77,7 +79,12 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 56, color: Theme.of(context).colorScheme.primary),
+          illustration ??
+              Icon(
+                icon,
+                size: 56,
+                color: Theme.of(context).colorScheme.primary,
+              ),
           const SizedBox(height: 20),
           Text(
             title,

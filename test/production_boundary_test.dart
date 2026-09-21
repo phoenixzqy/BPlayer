@@ -39,6 +39,17 @@ void main() {
     'asset manifest bundles originals only for the explicit demo flavor',
     () async {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      expect(
+        manifest.listAssets().where(
+          (path) => path.startsWith('assets/branding/'),
+        ),
+        unorderedEquals([
+          'assets/branding/symbol.png',
+          'assets/branding/wordmark-tv.png',
+          'assets/branding/wordmark-stacked.png',
+          'assets/branding/wordmark-play.png',
+        ]),
+      );
       final demos = manifest.listAssets().where(
         (path) =>
             path.startsWith('assets/demo/') ||

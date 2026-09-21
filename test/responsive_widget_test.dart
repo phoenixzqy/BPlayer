@@ -20,6 +20,7 @@ import 'package:bplayer/infrastructure/bilibili/bilibili_session.dart';
 import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:bplayer/shared/widgets/common.dart';
+import 'package:bplayer/shared/widgets/brand_mark.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -378,7 +379,15 @@ void main() {
           final services = fixture();
           await tester.pumpWidget(BPlayerApp(services: services));
           await tester.pumpAndSettle();
-          expect(find.text('BPlayer'), findsOneWidget);
+          final brand = find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(BrandMark),
+          );
+          expect(brand, findsOneWidget);
+          expect(
+            tester.widget<BrandMark>(brand).variant,
+            size.width < 600 ? BrandVariant.symbol : BrandVariant.television,
+          );
           expect(tester.takeException(), isNull);
           await services.library.create(
             '我的有声书 · A very long English audiobook title',

@@ -1,10 +1,39 @@
 import 'package:bplayer/shared/widgets/artwork.dart';
 import 'package:bplayer/features/player/player_queue.dart';
+import 'package:bplayer/shared/widgets/brand_mark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../tool/artwork_fixture.dart';
 
 void main() {
+  testWidgets('branding fixture exposes the selected marks with no playback', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fixture = (await tester.runAsync(
+      () => createArtworkFixture(surface: 'branding'),
+    ))!;
+    await tester.pumpWidget(fixture.widget);
+    await tester.pumpAndSettle();
+    expect(fixture.services.player.current, isNull);
+    expect(
+      tester
+          .widgetList<BrandMark>(find.byType(BrandMark))
+          .map((w) => w.variant),
+      containsAll([
+        BrandVariant.television,
+        BrandVariant.stacked,
+        BrandVariant.play,
+      ]),
+    );
+    expect(find.byType(Banner), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(fixture.services.close);
+  });
   for (final size in [const Size(390, 844), const Size(1280, 800)]) {
     for (final surface in [
       'collections',

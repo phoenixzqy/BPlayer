@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/player_surfaces.dart';
+import '../../shared/widgets/brand_mark.dart';
 import 'player_controller.dart';
 import 'playback_mode_button.dart';
 import 'seek_control.dart';
@@ -138,6 +139,7 @@ class PlayerView extends StatelessWidget {
       if (track == null) {
         return EmptyState(
           icon: Icons.headphones_rounded,
+          illustration: const BrandMark(variant: BrandVariant.play, width: 196),
           title: context.l10n.nextChapterHeading,
           message: context.l10n.chooseChapter,
         );

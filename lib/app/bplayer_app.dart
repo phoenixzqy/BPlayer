@@ -13,6 +13,7 @@ import '../features/player/player_queue.dart';
 import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
 import '../shared/widgets/content_width.dart';
+import '../shared/widgets/brand_mark.dart';
 import '../l10n/l10n.dart';
 import 'services.dart';
 import 'player_theme.dart';
@@ -275,13 +276,27 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   maxWidth: 1600,
                   child: Scaffold(
                     appBar: AppBar(
-                      title: Text(
-                        queueVisible
-                            ? context.l10n.queueHeading
-                            : playerVisible
-                            ? context.l10n.nowPlaying
-                            : context.l10n.appTitle,
-                      ),
+                      title: playerVisible
+                          ? Text(
+                              queueVisible
+                                  ? context.l10n.queueHeading
+                                  : context.l10n.nowPlaying,
+                            )
+                          : compact
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const ExcludeSemantics(
+                                  child: BrandMark(width: 32),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(context.l10n.appTitle),
+                              ],
+                            )
+                          : const BrandMark(
+                              variant: BrandVariant.television,
+                              width: 132,
+                            ),
                       leading: playerVisible
                           ? IconButton(
                               tooltip: queueVisible

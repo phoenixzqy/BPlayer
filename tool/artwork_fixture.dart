@@ -151,7 +151,7 @@ Future<ArtworkFixture> createArtworkFixture({
   if (surface == 'album') library.select(albums.first);
   final resolver = FakeResolver();
   final player = PlayerController(FakeEngine(), resolver, repository);
-  await player.restore(albums);
+  if (surface != 'branding') await player.restore(albums);
   if (surface == 'queue') {
     await player.startAlbum(albums.first, at: 29);
     await player.toggle();
@@ -205,6 +205,7 @@ Future<ArtworkFixture> createArtworkFixture({
     'import' => AppDestination.discover,
     'player' => AppDestination.player,
     'queue' => AppDestination.queue,
+    'branding' => AppDestination.settings,
     _ => AppDestination.library,
   };
   return ArtworkFixture(services, artwork, destination, dark);

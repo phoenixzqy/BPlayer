@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/preferences.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/brand_mark.dart';
 import '../../l10n/l10n.dart';
 import '../settings/settings_controller.dart';
 import 'session_controller.dart';
@@ -16,9 +17,17 @@ class SessionView extends StatelessWidget {
     builder: (context, _) => ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(
-          context.l10n.settingsHeading,
-          style: Theme.of(context).textTheme.headlineSmall,
+        Row(
+          children: [
+            const BrandMark(variant: BrandVariant.stacked, width: 92),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                context.l10n.settingsHeading,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 20),
         if (settings != null) ...[

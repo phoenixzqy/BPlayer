@@ -6,6 +6,13 @@ color-inspired palettes support light, dark and high-contrast presentation.
 Artwork remains size-bounded; the design adds no blur, animated background,
 network font or startup request.
 
+The three selected BPlayer logos use transparent artwork with deliberate dark
+wordmark surfaces. Compact chrome uses the TV symbol; expanded chrome, Settings
+and the empty player use the matching wordmark variants. Android/iOS/macOS/
+Windows icons and the web favicon derive from the same square symbol.
+The web directory is an icon preview, not a supported browser player.
+See [branding and regeneration](assets/branding/README.md).
+
 Navigation is Discover, Library, Offline, History, then Settings on both
 compact and desktop layouts. The app still starts in Library. Settings contains
 language, appearance, login and session/privacy controls; changing layout or
