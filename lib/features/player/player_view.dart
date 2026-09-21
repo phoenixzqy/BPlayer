@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/player_surfaces.dart';
 import 'player_controller.dart';
 import 'playback_mode_button.dart';
 import 'seek_control.dart';
@@ -60,44 +61,54 @@ class MiniPlayer extends StatelessWidget {
     builder: (context, _) {
       final track = player.current;
       if (track == null) return const SizedBox.shrink();
-      return Material(
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        child: ListTile(
-          isThreeLine: player.errorMessage != null,
-          leading: MediaQuery.sizeOf(context).width < 600
-              ? CoverPlaybackButton(player: player, size: 42)
-              : AlbumArtwork(size: 42, cover: track.cover),
-          title: Text(
-            context.trackTitle(track),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            player.errorMessage != null
-                ? context.message(player.errorMessage!)
-                : player.loading
-                ? player.mediaMode == MediaMode.video
-                      ? context.l10n.videoLoading
-                      : context.l10n.preparingAudio
-                : player.buffering
-                ? player.mediaMode == MediaMode.video
-                      ? context.l10n.videoBuffering
-                      : context.l10n.bufferingAudio
-                : context.l10n.playingRate(player.rate),
-            maxLines: player.errorMessage == null ? 1 : 2,
-            overflow: TextOverflow.ellipsis,
-            style: player.errorMessage == null
-                ? null
-                : TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-          onTap: onExpand,
-          trailing: IconButton(
-            tooltip: player.isPlaying ? context.l10n.pause : context.l10n.play,
-            onPressed: player.loading
-                ? null
-                : () => perform(context, player.toggle),
-            icon: Icon(
-              player.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: SoftSurface(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Material(
+            color: Colors.transparent,
+            child: ListTile(
+              isThreeLine: player.errorMessage != null,
+              leading: MediaQuery.sizeOf(context).width < 600
+                  ? CoverPlaybackButton(player: player, size: 42)
+                  : AlbumArtwork(size: 42, cover: track.cover),
+              title: Text(
+                context.trackTitle(track),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                player.errorMessage != null
+                    ? context.message(player.errorMessage!)
+                    : player.loading
+                    ? player.mediaMode == MediaMode.video
+                          ? context.l10n.videoLoading
+                          : context.l10n.preparingAudio
+                    : player.buffering
+                    ? player.mediaMode == MediaMode.video
+                          ? context.l10n.videoBuffering
+                          : context.l10n.bufferingAudio
+                    : context.l10n.playingRate(player.rate),
+                maxLines: player.errorMessage == null ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: player.errorMessage == null
+                    ? null
+                    : TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              onTap: onExpand,
+              trailing: IconButton(
+                tooltip: player.isPlaying
+                    ? context.l10n.pause
+                    : context.l10n.play,
+                onPressed: player.loading
+                    ? null
+                    : () => perform(context, player.toggle),
+                icon: Icon(
+                  player.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                ),
+              ),
             ),
           ),
         ),
@@ -129,7 +140,7 @@ class PlayerView extends StatelessWidget {
         );
       }
       return ListView(
-        padding: const EdgeInsets.all(24),
+        padding: PlayerStyle.pagePadding,
         children: [
           Text(
             context.l10n.nowPlayingHeading,
@@ -151,7 +162,10 @@ class PlayerView extends StatelessWidget {
             Center(
               child: MediaQuery.sizeOf(context).width < 600
                   ? CoverPlaybackButton(player: player, size: 160)
-                  : AlbumArtwork(size: 160, cover: track.cover),
+                  : SoftSurface(
+                      padding: const EdgeInsets.all(10),
+                      child: AlbumArtwork(size: 180, cover: track.cover),
+                    ),
             ),
             const SizedBox(height: 24),
           ],

@@ -5,6 +5,7 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/settings/settings_controller.dart';
 import 'package:bplayer/infrastructure/persistence/file_preferences.dart';
+import 'package:bplayer/shared/widgets/player_surfaces.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +24,36 @@ class _FailingAppearance
 }
 
 void main() {
+  testWidgets(
+    'shared surface has explicit boundaries and no high contrast shadow',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: playerTheme(
+            AppPalette.bilibili,
+            Brightness.dark,
+            highContrast: true,
+          ),
+          home: const MediaQuery(
+            data: MediaQueryData(highContrast: true),
+            child: SoftSurface(child: Text('Layer')),
+          ),
+        ),
+      );
+      final surface = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(SoftSurface),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final decoration = surface.decoration! as BoxDecoration;
+      expect(decoration.border, isNotNull);
+      expect(decoration.boxShadow, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
   test(
     'appearance persists separately without migrating legacy language',
     () async {

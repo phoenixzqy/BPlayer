@@ -1,5 +1,11 @@
 # BPlayer
 
+The interface uses a shared artwork-led design system: cool neutral layers,
+shallow bordered surfaces, rounded controls and strong typography. Both
+color-inspired palettes support light, dark and high-contrast presentation.
+Artwork remains size-bounded; the design adds no blur, animated background,
+network font or startup request.
+
 A local-first Flutter audiobook prototype: editable albums, real native audio,
 listening progress, and an explicit Bilibili provider. Windows is the first
 verification host; Android, iOS, and macOS projects are scaffolded, not certified
