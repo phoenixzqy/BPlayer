@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/models.dart';
@@ -26,6 +27,7 @@ import 'package:bplayer/shared/widgets/brand_mark.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fakes.dart';
 import 'support/following_fixture.dart';
 import 'support/backup_fixture.dart';
@@ -203,7 +205,7 @@ void main() {
     await tester.runAsync(services.close);
     account.dispose();
   });
-  testWidgets('ultrawide shell and main content stay centered and bounded', (
+  testWidgets('ultrawide shell fills the window with bounded content panes', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -217,7 +219,7 @@ void main() {
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
       final shell = tester.getRect(find.byType(Scaffold).first);
-      expect(shell.width, lessThanOrEqualTo(1600));
+      expect(shell.width, width);
       expect(shell.center.dx, closeTo(width / 2, 0.1));
       expect(
         tester.getSize(find.byType(LibraryView)).width,
@@ -227,7 +229,7 @@ void main() {
       final player = tester.getRect(find.byType(PlayerView));
       expect(rail.left, greaterThanOrEqualTo(shell.left));
       expect(player.right, lessThanOrEqualTo(shell.right));
-      expect(player.width, 350);
+      expect(player.width, (width * 0.24).clamp(350.0, 480.0));
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
