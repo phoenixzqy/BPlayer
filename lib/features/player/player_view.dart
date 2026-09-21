@@ -5,7 +5,6 @@ import '../../shared/widgets/player_surfaces.dart';
 import 'player_controller.dart';
 import 'playback_mode_button.dart';
 import 'seek_control.dart';
-import 'player_queue.dart';
 import '../../core/media.dart';
 import 'video_panel.dart';
 
@@ -123,10 +122,12 @@ class PlayerView extends StatelessWidget {
     required this.player,
     this.showArtwork = true,
     this.initialVideoFullscreen = false,
+    this.onQueue,
   });
   final PlayerController player;
   final bool showArtwork;
   final bool initialVideoFullscreen;
+  final VoidCallback? onQueue;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: player,
@@ -356,14 +357,15 @@ class PlayerView extends StatelessWidget {
               ),
             ],
           ),
-          const Divider(height: 32),
-          PlayerQueue(
-            tracks: player.queue,
-            currentIndex: player.index,
-            enabled: !player.loading,
-            onSelect: (index) =>
-                perform(context, () => player.selectChapter(index)),
-          ),
+          if (onQueue != null) ...[
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              key: const ValueKey('open-player-queue'),
+              onPressed: onQueue,
+              icon: const Icon(Icons.queue_music),
+              label: Text(context.l10n.openQueue),
+            ),
+          ],
         ],
       );
     },

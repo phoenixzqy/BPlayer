@@ -103,6 +103,7 @@ class _FixtureState extends State<_Fixture> {
       initialDestination: switch (widget.surface) {
         'settings' || 'account' => AppDestination.settings,
         'mini' => AppDestination.library,
+        'queue' => AppDestination.queue,
         _ => AppDestination.player,
       },
     );

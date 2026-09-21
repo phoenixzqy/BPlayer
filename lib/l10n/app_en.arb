@@ -1,4 +1,7 @@
 {
+  "queueHeading": "Play queue",
+  "openQueue": "Open play queue",
+  "backToPlayer": "Back to player",
   "settings": "Settings",
   "settingsHeading": "Make yourself at home",
   "localAudioExtractionUnavailable": "Audio extraction unavailable",

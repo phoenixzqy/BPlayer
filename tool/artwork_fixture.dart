@@ -203,7 +203,8 @@ Future<ArtworkFixture> createArtworkFixture({
     'videos' ||
     'related' ||
     'import' => AppDestination.discover,
-    'player' || 'queue' => AppDestination.player,
+    'player' => AppDestination.player,
+    'queue' => AppDestination.queue,
     _ => AppDestination.library,
   };
   return ArtworkFixture(services, artwork, destination, dark);

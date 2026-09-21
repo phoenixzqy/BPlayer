@@ -1,4 +1,7 @@
 {
+  "queueHeading": "播放队列",
+  "openQueue": "打开播放队列",
+  "backToPlayer": "返回播放器",
   "settings": "设置",
   "settingsHeading": "让聆听更合心意",
   "localAudioExtractionUnavailable": "暂不支持提取音频",

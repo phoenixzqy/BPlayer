@@ -325,6 +325,7 @@ void main() {
         AppDestination.settings => 'Make yourself at home',
         AppDestination.history => 'Listening history',
         AppDestination.player => 'Now playing',
+        AppDestination.queue => 'Play queue',
       };
       expect(find.text(heading), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -404,6 +405,12 @@ void main() {
           );
           expect(find.byTooltip('Next chapter'), findsOneWidget);
           expect(tester.takeException(), isNull);
+          if (size.width < 1040) {
+            expect(find.byType(NavigationBar), findsNothing);
+            expect(find.byType(NavigationRail), findsNothing);
+            await tester.tap(find.byTooltip('Close player'));
+            await tester.pumpAndSettle();
+          }
           await tester.tap(find.text('Discover').last);
           await tester.pumpAndSettle();
           expect(find.text('Bilibili live'), findsOneWidget);

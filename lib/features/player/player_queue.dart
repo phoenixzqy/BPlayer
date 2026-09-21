@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
+import '../../shared/widgets/artwork.dart';
 
 class PlayerQueue extends StatefulWidget {
   const PlayerQueue({
@@ -30,7 +31,7 @@ class _PlayerQueueState extends State<PlayerQueue> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _extent = math.max(72, MediaQuery.textScalerOf(context).scale(72));
+    _extent = math.max(88, MediaQuery.textScalerOf(context).scale(24) * 2 + 32);
     _scheduleLocate();
   }
 
@@ -87,8 +88,7 @@ class _PlayerQueueState extends State<PlayerQueue> {
           ),
         ],
       ),
-      SizedBox(
-        height: math.min(360, MediaQuery.sizeOf(context).height * .45),
+      Expanded(
         child: Scrollbar(
           controller: _scroll,
           child: ListView.builder(
@@ -100,16 +100,58 @@ class _PlayerQueueState extends State<PlayerQueue> {
             itemBuilder: (context, index) {
               final track = widget.tracks[index];
               final selected = index == widget.currentIndex;
-              return ListTile(
-                key: ValueKey('queue-${track.id}'),
-                selected: selected,
-                leading: Icon(selected ? Icons.graphic_eq : Icons.queue_music),
-                title: Text(
-                  context.trackTitle(track),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
                 ),
-                onTap: widget.enabled ? () => widget.onSelect(index) : null,
+                child: Center(
+                  child: Material(
+                    color: selected
+                        ? Theme.of(context).colorScheme.secondaryContainer
+                        : Theme.of(context).colorScheme.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: selected
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: ListTile(
+                      key: ValueKey('queue-${track.id}'),
+                      selected: selected,
+                      titleAlignment: ListTileTitleAlignment.center,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      leading: Stack(
+                        children: [
+                          AlbumArtwork(size: 40, cover: track.cover),
+                          if (selected)
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Icon(
+                                Icons.play_circle_fill,
+                                color: Theme.of(context).colorScheme.primary,
+                                size: 20,
+                              ),
+                            ),
+                        ],
+                      ),
+                      title: Text(
+                        context.trackTitle(track),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: widget.enabled
+                          ? () => widget.onSelect(index)
+                          : null,
+                    ),
+                  ),
+                ),
               );
             },
           ),

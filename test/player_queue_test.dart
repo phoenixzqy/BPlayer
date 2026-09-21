@@ -82,6 +82,23 @@ void main() {
             find.byKey(const ValueKey('full-player-queue')),
           );
           final controller = list.controller!;
+          final title = find.descendant(
+            of: find.byKey(const ValueKey('queue-250')),
+            matching: find.byType(Text),
+          );
+          final rowCenter =
+              tester
+                  .getRect(find.byKey(const ValueKey('full-player-queue')))
+                  .top +
+              250 * list.itemExtent! -
+              controller.offset +
+              list.itemExtent! / 2;
+          expect(
+            tester.getCenter(title).dy,
+            closeTo(rowCenter, 1),
+            reason:
+                'Title must be centered in its allocated row, not top-aligned',
+          );
           expect(
             tester
                 .widget<ListTile>(find.byKey(const ValueKey('queue-250')))
