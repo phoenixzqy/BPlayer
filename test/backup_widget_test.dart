@@ -1,4 +1,3 @@
-import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/backup/backup_view.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -25,15 +24,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Restore from file'), 200);
-      await tester.tap(find.text('Restore from file'));
+      await tester.ensureVisible(find.text('Import JSON backup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Import JSON backup'));
       await tester.pumpAndSettle();
       expect(find.text('Replace library on next launch?'), findsOneWidget);
       expect((controller.store as MemoryBackupStore).restoreCount, 0);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(controller.preview, isNull);
-      await tester.tap(find.text('Restore from file'));
+      await tester.tap(find.text('Import JSON backup'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Schedule restore'));
       await tester.pumpAndSettle();
@@ -80,45 +80,14 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            final cloud = controller.providers.first as MemoryCloudBackup;
-            cloud.connected = true;
-            cloud.error = const AppFailure.localized(
-              MessageKey.cloudRequestFailed,
-            );
-            await controller.select(cloud);
-            await tester.pumpAndSettle();
-            final refresh = find.text(locale == 'en' ? 'Refresh' : '刷新');
-            await tester.scrollUntilVisible(refresh, 200);
-            await tester.pumpAndSettle();
-            expect(refresh.hitTestable(), findsOneWidget);
-            expect(tester.takeException(), isNull);
-            cloud.error = null;
-            await tester.tap(refresh);
-            await tester.pumpAndSettle();
-            expect(controller.failed, isFalse);
-            expect(controller.listing.backups, isNotEmpty);
-            expect(tester.takeException(), isNull);
             final export = find.text(
-              locale == 'en' ? 'Export backup file' : '导出备份文件',
+              locale == 'en' ? 'Export JSON backup' : '导出 JSON 备份',
             );
-            await tester.scrollUntilVisible(export, -200);
+            await tester.scrollUntilVisible(export, 200);
             await tester.pumpAndSettle();
             await tester.tap(export);
             await tester.pumpAndSettle();
             expect((controller.files as MemoryBackupFiles).saved, isNotNull);
-            await controller.select(controller.providers.first);
-            await controller.connect();
-            controller.useFolder();
-            await tester.pumpAndSettle();
-            final upload = find.text(locale == 'en' ? 'Back up now' : '立即备份');
-            await tester.scrollUntilVisible(upload, 200);
-            await tester.pumpAndSettle();
-            await tester.tap(upload);
-            await tester.pumpAndSettle();
-            expect(
-              (controller.providers.first as MemoryCloudBackup).uploads,
-              1,
-            );
             expect(tester.takeException(), isNull);
           },
         );

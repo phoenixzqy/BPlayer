@@ -14,9 +14,6 @@ dependencies:
   audio_session: ^0.2.2
   crypto: ^3.0.7
   pointycastle: ^4.0.0
-  app_links: ^6.4.1
-  google_sign_in: ^7.2.0
-  url_launcher: ^6.3.2
   dio: ^5.11.1
   file_picker: ^13.1.0
   flutter_secure_storage: ^11.2.0
