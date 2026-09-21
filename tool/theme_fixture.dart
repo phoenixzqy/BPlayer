@@ -101,7 +101,7 @@ class _FixtureState extends State<_Fixture> {
     return BPlayerApp(
       services: widget.services,
       initialDestination: switch (widget.surface) {
-        'account' => AppDestination.account,
+        'settings' || 'account' => AppDestination.settings,
         'mini' => AppDestination.library,
         _ => AppDestination.player,
       },

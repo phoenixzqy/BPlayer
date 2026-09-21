@@ -6,6 +6,11 @@ color-inspired palettes support light, dark and high-contrast presentation.
 Artwork remains size-bounded; the design adds no blur, animated background,
 network font or startup request.
 
+Navigation is Discover, Library, Offline, History, then Settings on both
+compact and desktop layouts. The app still starts in Library. Settings contains
+language, appearance, login and session/privacy controls; changing layout or
+destination does not restart playback.
+
 A local-first Flutter audiobook prototype: editable albums, real native audio,
 listening progress, and an explicit Bilibili provider. Windows is the first
 verification host; Android, iOS, and macOS projects are scaffolded, not certified

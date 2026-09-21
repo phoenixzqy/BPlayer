@@ -67,6 +67,42 @@ class _PendingResolver extends FakeResolver {
 }
 
 void main() {
+  testWidgets(
+    'named navigation preserves selection and playback across resize',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final services = fixture();
+      await services.player.start(DemoCatalog.decoderTracks, 0);
+      await tester.pumpWidget(BPlayerApp(services: services));
+      await tester.pumpAndSettle();
+      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(bar.selectedIndex, 1);
+      expect(
+        bar.destinations.cast<NavigationDestination>().map((d) => d.label),
+        ['Discover', 'Library', 'Offline', 'History', 'Settings'],
+      );
+      await tester.tap(find.text('Settings').last);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      expect(rail.selectedIndex, 4);
+      expect(rail.destinations.map((d) => (d.label as Text).data), [
+        'Discover',
+        'Library',
+        'Offline',
+        'History',
+        'Settings',
+      ]);
+      expect(find.text('Make yourself at home'), findsOneWidget);
+      expect(services.player.isPlaying, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    },
+  );
   testWidgets('following keeps bounded rows when resizing at 200% text', (
     tester,
   ) async {
@@ -286,7 +322,7 @@ void main() {
         AppDestination.library => 'A little space to listen.',
         AppDestination.discover => 'Find your next chapter',
         AppDestination.offline => 'Keep a chapter close',
-        AppDestination.account => 'Account & privacy',
+        AppDestination.settings => 'Make yourself at home',
         AppDestination.history => 'Listening history',
         AppDestination.player => 'Now playing',
       };
@@ -386,9 +422,9 @@ void main() {
           );
           expect(find.text('Ready for offline listening'), findsOneWidget);
           expect(tester.takeException(), isNull);
-          await tester.tap(find.text('Account').last);
+          await tester.tap(find.text('Settings').last);
           await tester.pumpAndSettle();
-          expect(find.text('Account & privacy'), findsOneWidget);
+          expect(find.text('Make yourself at home'), findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.runAsync(services.close);

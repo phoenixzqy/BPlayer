@@ -53,7 +53,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Account'));
       await tester.pumpAndSettle();
-      expect(find.text('Account & privacy'), findsOneWidget);
+      expect(find.text('Make yourself at home'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

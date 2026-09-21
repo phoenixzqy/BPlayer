@@ -254,7 +254,7 @@ void main() {
             BPlayerApp(
               key: const ValueKey('settings-fixture'),
               services: services,
-              initialDestination: AppDestination.account,
+              initialDestination: AppDestination.settings,
             ),
           );
           await tester.pumpAndSettle();

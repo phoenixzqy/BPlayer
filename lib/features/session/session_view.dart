@@ -17,7 +17,7 @@ class SessionView extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       children: [
         Text(
-          context.l10n.accountHeading,
+          context.l10n.settingsHeading,
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 20),

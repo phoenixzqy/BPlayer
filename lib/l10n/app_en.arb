@@ -1,4 +1,6 @@
 {
+  "settings": "Settings",
+  "settingsHeading": "Make yourself at home",
   "localAudioExtractionUnavailable": "Audio extraction unavailable",
   "bilibiliDownloadNotPermitted": "Bilibili has not affirmatively authorized offline audio for this item. Paid, restricted, protected, and cache-disabled items are not downloaded.",
   "bilibiliVideoUnavailable": "No permitted compatible AVC video up to 720p is available.",

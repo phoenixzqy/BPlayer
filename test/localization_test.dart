@@ -145,7 +145,7 @@ void main() {
     await tester.pumpWidget(
       BPlayerApp(
         services: services,
-        initialDestination: AppDestination.account,
+        initialDestination: AppDestination.settings,
       ),
     );
     await tester.pumpAndSettle();
@@ -154,7 +154,7 @@ void main() {
     await tester.tap(find.text('简体中文').last);
     await tester.pumpAndSettle();
     expect(services.settings.locale.languageCode, 'zh');
-    expect(find.text('账户与隐私'), findsOneWidget);
+    expect(find.text('让聆听更合心意'), findsOneWidget);
     expect(find.text('书库'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -296,7 +296,7 @@ void main() {
           for (final destination in [
             AppDestination.discover,
             AppDestination.offline,
-            AppDestination.account,
+            AppDestination.settings,
           ]) {
             await tester.pumpWidget(
               BPlayerApp(

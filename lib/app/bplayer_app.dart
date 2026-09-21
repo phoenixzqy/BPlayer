@@ -16,7 +16,15 @@ import '../l10n/l10n.dart';
 import 'services.dart';
 import 'player_theme.dart';
 
-enum AppDestination { library, discover, offline, account, history, player }
+enum AppDestination { discover, library, offline, history, settings, player }
+
+const browsingDestinations = [
+  AppDestination.discover,
+  AppDestination.library,
+  AppDestination.offline,
+  AppDestination.history,
+  AppDestination.settings,
+];
 
 class BPlayerApp extends StatelessWidget {
   const BPlayerApp({
@@ -78,21 +86,34 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
-  int section = 0;
+  AppDestination section = AppDestination.library;
   bool playerVisible = false;
   bool carMode = false;
-  static const icons = [
-    Icons.library_music_outlined,
-    Icons.explore_outlined,
-    Icons.offline_pin_outlined,
-    Icons.person_outline,
-    Icons.history,
-  ];
+  IconData icon(AppDestination destination) => switch (destination) {
+    AppDestination.discover => Icons.explore_outlined,
+    AppDestination.library => Icons.library_music_outlined,
+    AppDestination.offline => Icons.offline_pin_outlined,
+    AppDestination.history => Icons.history,
+    AppDestination.settings => Icons.settings_outlined,
+    AppDestination.player => Icons.headphones,
+  };
+
+  String label(BuildContext context, AppDestination destination) =>
+      switch (destination) {
+        AppDestination.discover => context.l10n.discover,
+        AppDestination.library => context.l10n.library,
+        AppDestination.offline => context.l10n.offline,
+        AppDestination.history => context.l10n.history,
+        AppDestination.settings => context.l10n.settings,
+        AppDestination.player => context.l10n.nowPlaying,
+      };
   @override
   void initState() {
     super.initState();
     playerVisible = widget.initialDestination == AppDestination.player;
-    section = playerVisible ? 0 : widget.initialDestination.index;
+    section = playerVisible
+        ? AppDestination.library
+        : widget.initialDestination;
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(widget.services.session.restore());
@@ -119,7 +140,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return AppExitResponse.exit;
   }
 
-  void navigate(int value) {
+  void navigate(AppDestination value) {
     setState(() {
       section = value;
       playerVisible = false;
@@ -163,13 +184,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final services = widget.services;
-    final labels = [
-      context.l10n.library,
-      context.l10n.discover,
-      context.l10n.offline,
-      context.l10n.account,
-      context.l10n.history,
-    ];
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): () {
@@ -209,27 +223,30 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             final compact = constraints.maxWidth < 600;
             final expanded = constraints.maxWidth >= 1040;
             final content = switch (section) {
-              0 => LibraryView(
+              AppDestination.library => LibraryView(
                 library: services.library,
                 player: services.player,
                 downloads: services.downloads,
-                onDiscover: () => navigate(1),
+                onDiscover: () => navigate(AppDestination.discover),
               ),
-              1 => DiscoveryHub(
+              AppDestination.discover => DiscoveryHub(
                 discovery: services.discovery,
                 library: services.library,
-                onImported: () => navigate(0),
-                onAccount: () => navigate(3),
+                onImported: () => navigate(AppDestination.library),
+                onAccount: () => navigate(AppDestination.settings),
                 following: services.following,
               ),
-              2 => DownloadView(
+              AppDestination.offline => DownloadView(
                 downloads: services.downloads,
                 cache: services.cache,
               ),
-              4 => HistoryView(history: services.history),
-              _ => SessionView(
+              AppDestination.history => HistoryView(history: services.history),
+              AppDestination.settings => SessionView(
                 session: services.session,
                 settings: services.settings,
+              ),
+              AppDestination.player => throw StateError(
+                'Player is not a browsing destination',
               ),
             };
             return ColoredBox(
@@ -274,14 +291,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       children: [
                         if (!compact)
                           NavigationRail(
-                            selectedIndex: section,
-                            onDestinationSelected: navigate,
+                            selectedIndex: browsingDestinations.indexOf(
+                              section,
+                            ),
+                            onDestinationSelected: (index) =>
+                                navigate(browsingDestinations[index]),
                             labelType: NavigationRailLabelType.all,
                             destinations: [
-                              for (var i = 0; i < labels.length; i++)
+                              for (final destination in browsingDestinations)
                                 NavigationRailDestination(
-                                  icon: Icon(icons[i]),
-                                  label: Text(labels[i]),
+                                  icon: Icon(icon(destination)),
+                                  label: Text(label(context, destination)),
                                 ),
                             ],
                           ),
@@ -318,13 +338,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                   bottomNavigationBar: compact
                       ? NavigationBar(
-                          selectedIndex: section,
-                          onDestinationSelected: navigate,
+                          selectedIndex: browsingDestinations.indexOf(section),
+                          onDestinationSelected: (index) =>
+                              navigate(browsingDestinations[index]),
                           destinations: [
-                            for (var i = 0; i < labels.length; i++)
+                            for (final destination in browsingDestinations)
                               NavigationDestination(
-                                icon: Icon(icons[i]),
-                                label: labels[i],
+                                icon: Icon(icon(destination)),
+                                label: label(context, destination),
                               ),
                           ],
                         )

@@ -49,7 +49,7 @@ Future<void> main() async {
   final destination = switch (surface) {
     'discover' => AppDestination.discover,
     'offline' => AppDestination.offline,
-    'account' => AppDestination.account,
+    'settings' || 'account' => AppDestination.settings,
     'player' => AppDestination.player,
     _ => AppDestination.library,
   };
