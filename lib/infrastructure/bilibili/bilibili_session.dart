@@ -1,20 +1,35 @@
 import 'dart:convert';
 import '../../core/models.dart';
 import '../../core/session.dart';
+import '../auth/session_write_queue.dart';
 import 'bilibili_api.dart';
+import 'bilibili_cookie_refresh.dart';
 
 class BilibiliSession implements SessionGateway {
-  BilibiliSession(this.api, this.vault);
+  BilibiliSession(
+    this.api,
+    this.vault, {
+    BilibiliCookieRefresh? refresh,
+    DateTime Function()? now,
+  }) : _refresh = refresh ?? BilibiliCookieRefresh(api),
+       _now = now ?? DateTime.now;
   final BilibiliApi api;
   final SessionVault vault;
+  final BilibiliCookieRefresh _refresh;
+  final DateTime Function() _now;
+  Future<LoginState>? _maintenance;
   // The live generate endpoint moved its QR page to account on 2026-09-20.
   // These are QR destinations, not hosts authorized to receive our cookies.
   static const _qrHosts = {'passport.bilibili.com', 'account.bilibili.com'};
   int _generation = 0;
-  Future<void> _write = Future.value();
+  final _writes = SessionWriteQueue();
   @override
-  Future<LoginState> restore() async {
+  Future<LoginState> restore() => _maintenance ?? _restore();
+
+  Future<LoginState> _restore() async {
     final generation = _generation;
+    await _writes.idle;
+    if (generation != _generation) return LoginState.signedOut;
     final value = await vault.read();
     if (value == null || generation != _generation) return LoginState.signedOut;
     try {
@@ -24,7 +39,15 @@ class BilibiliSession implements SessionGateway {
       api.clearCookies();
       rethrow;
     }
-    final nav = await api.get('/x/web-interface/nav', allowAnonymous: true);
+    final Map<String, dynamic> nav;
+    try {
+      nav = await api.get('/x/web-interface/nav');
+    } on AppFailure catch (error) {
+      if (generation != _generation) return LoginState.signedOut;
+      if (error.presentation.key != MessageKey.loginRequired) rethrow;
+      api.clearCookies();
+      return LoginState.expired;
+    }
     if (generation != _generation) return LoginState.signedOut;
     if (nav['isLogin'] == true) return LoginState.signedIn;
     api.clearCookies();
@@ -32,8 +55,93 @@ class BilibiliSession implements SessionGateway {
   }
 
   @override
+  Future<LoginState> maintain() {
+    final pending = _maintenance;
+    if (pending != null) return pending;
+    final operation = _maintain();
+    _maintenance = operation;
+    return operation.whenComplete(() {
+      if (identical(_maintenance, operation)) _maintenance = null;
+    });
+  }
+
+  void _active(int generation) {
+    if (generation != _generation) {
+      throw const AppFailure.localized(MessageKey.sessionExpired);
+    }
+  }
+
+  Future<void> _save(Map<String, dynamic> value, int generation) async {
+    await _writes.run(() async {
+      _active(generation);
+      await vault.write(jsonEncode(value));
+    });
+    _active(generation);
+  }
+
+  Future<LoginState> _maintain() async {
+    final generation = _generation;
+    final state = await _restore();
+    if (state != LoginState.signedIn || generation != _generation) return state;
+    final value = await vault.read();
+    if (value == null || generation != _generation) return LoginState.signedOut;
+    final saved = Map<String, dynamic>.from(jsonDecode(value) as Map);
+    final oldToken = saved['refresh_token'];
+    if (oldToken is! String || oldToken.isEmpty) return state;
+    _refresh.begin();
+    try {
+      final pending = saved['pending_confirmation'];
+      if (pending is String) {
+        await _refresh.confirm(pending);
+        _active(generation);
+        saved.remove('pending_confirmation');
+        await _save(saved, generation);
+      }
+      final checked = saved['refresh_checked_at'];
+      final now = _now().millisecondsSinceEpoch;
+      if (checked is int &&
+          checked <= now &&
+          now - checked < const Duration(days: 1).inMilliseconds) {
+        return state;
+      }
+      final refreshed = await _refresh.refresh(oldToken);
+      _active(generation);
+      saved['refresh_checked_at'] = now;
+      if (refreshed != null) {
+        saved['cookies'] = refreshed.cookies;
+        saved['refresh_token'] = refreshed.refreshToken;
+        saved['pending_confirmation'] = oldToken;
+      }
+      // Persist the replacement before invalidating the old session. A failed
+      // confirmation can be resumed with the new cookies after process death.
+      await _save(saved, generation);
+      if (refreshed != null) {
+        api.restoreCookies(refreshed.cookies);
+        await _refresh.confirm(oldToken);
+        _active(generation);
+        saved.remove('pending_confirmation');
+        await _save(saved, generation);
+      }
+      return state;
+    } on AppFailure catch (error) {
+      if (generation != _generation) return LoginState.signedOut;
+      if (error.presentation.key == MessageKey.loginRequired ||
+          error.presentation.key == MessageKey.sessionExpired) {
+        api.clearCookies();
+        return LoginState.expired;
+      }
+      throw SessionMaintenanceFailure(error.presentation);
+    } catch (_) {
+      if (generation != _generation) return LoginState.signedOut;
+      throw const SessionMaintenanceFailure(
+        AppMessage(MessageKey.sessionRestoreFailed),
+      );
+    }
+  }
+
+  @override
   Future<QrChallenge> generate() async {
-    _generation++;
+    cancelMaintenance();
     final data = await api.get(
       '/x/passport-login/web/qrcode/generate',
       passport: true,
@@ -71,23 +179,21 @@ class BilibiliSession implements SessionGateway {
         return LoginState.expired;
       case 0:
         final cookies = response.headers['set-cookie'] ?? [];
-        api.restoreCookies(cookies);
-        if (!api
+        final checked = BilibiliApi(api.dio)..restoreCookies(cookies);
+        if (!checked
             .cookieHeader(Uri.https('api.bilibili.com', '/'))
             .contains('SESSDATA=')) {
           api.clearCookies();
           throw const AppFailure.localized(MessageKey.noSessionCookies);
         }
-        _write = vault.write(
-          jsonEncode({
+        try {
+          await _save({
             'cookies': cookies,
             'refresh_token': data['refresh_token'],
-          }),
-        );
-        try {
-          await _write;
+          }, generation);
+          api.restoreCookies(cookies);
         } catch (_) {
-          api.clearCookies();
+          if (generation == _generation) api.clearCookies();
           rethrow;
         }
         return generation == _generation
@@ -100,13 +206,14 @@ class BilibiliSession implements SessionGateway {
 
   @override
   Future<void> logout() async {
-    _generation++;
+    cancelMaintenance();
     api.clearCookies();
-    // An in-flight secure write must finish before deletion, or logout can resurrect it.
-    try {
-      await _write;
-    } finally {
-      await vault.clear();
-    }
+    await _writes.run(vault.clear);
+  }
+
+  @override
+  void cancelMaintenance() {
+    _generation++;
+    _refresh.cancel();
   }
 }

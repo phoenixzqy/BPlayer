@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/media.dart';
@@ -134,7 +135,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         : widget.initialDestination;
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(widget.services.session.restore());
+      if (mounted) unawaited(widget.services.maintainSessions());
+      if (mounted && widget.services.backup?.startupRestoreFailed == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.backupRestoreFailed),
+            duration: const Duration(seconds: 15),
+            action: SnackBarAction(
+              label: context.l10n.settings,
+              onPressed: () => navigate(AppDestination.settings),
+            ),
+          ),
+        );
+      }
     });
   }
 
@@ -146,6 +159,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.services.maintainSessions());
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       unawaited(widget.services.player.persist());
@@ -260,6 +276,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               AppDestination.settings => SessionView(
                 session: services.session,
                 settings: services.settings,
+                backup: services.backup,
               ),
               AppDestination.player || AppDestination.queue => throw StateError(
                 'Player is not a browsing destination',

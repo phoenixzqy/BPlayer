@@ -4,6 +4,8 @@ import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/video_output.dart';
+import 'package:bplayer/features/backup/backup_controller.dart';
+import 'package:bplayer/features/backup/backup_view.dart';
 import 'package:bplayer/features/discovery/discovery_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
@@ -26,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 import 'support/following_fixture.dart';
+import 'support/backup_fixture.dart';
 
 AppServices fixture({
   SettingsController? settings,
@@ -34,6 +37,8 @@ AppServices fixture({
   FollowingController? following,
   FakeEngine? engine,
   VideoOutput? videoOutput,
+  SessionController? session,
+  BackupController? backup,
 }) {
   final repo = MemoryLibrary();
   final resolver = playbackResolver ?? FakeResolver();
@@ -51,13 +56,14 @@ AppServices fixture({
       resolver,
       Directory('.scratch/widget-unused'),
     ),
-    session: SessionController(
-      BilibiliSession(BilibiliApi(Dio()), MemoryVault()),
-    ),
+    session:
+        session ??
+        SessionController(BilibiliSession(BilibiliApi(Dio()), MemoryVault())),
     repository: repo,
     settings: settings,
     artwork: artwork,
     following: following,
+    backup: backup,
   );
 }
 
@@ -68,6 +74,36 @@ class _PendingResolver extends FakeResolver {
 }
 
 void main() {
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    testWidgets('restore warning opens Settings and backup at ${size.width}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final backup = backupFixture(startupRestoreFailed: true);
+      final services = fixture(backup: backup);
+      await tester.pumpWidget(BPlayerApp(services: services));
+      await tester.pumpAndSettle();
+      final action = find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('Settings'),
+      );
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      final entry = find.widgetWithText(ListTile, 'Backup and restore');
+      expect(entry, findsOneWidget);
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.byType(BackupView), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+  }
+
   testWidgets(
     'named navigation preserves selection and playback across resize',
     (tester) async {

@@ -6,8 +6,14 @@ import '../../core/session.dart';
 export '../../core/session.dart' show LoginState;
 
 class SessionController extends ChangeNotifier implements AccountScope {
-  SessionController(this.gateway);
+  SessionController(this.gateway, {DateTime Function()? now})
+    : _now = now ?? DateTime.now;
   final SessionGateway gateway;
+  final DateTime Function() _now;
+  DateTime? _lastMaintenance;
+  Future<void>? _maintenance;
+  int _pendingLogouts = 0;
+  bool _closed = false;
   LoginState state = LoginState.signedOut;
   String? qrUrl;
   AppMessage? statusMessage;
@@ -21,6 +27,56 @@ class SessionController extends ChangeNotifier implements AccountScope {
   @override
   bool get signedIn => state == LoginState.signedIn;
   int? _pollingGeneration;
+  Future<void> maintain() {
+    if (_closed ||
+        _pendingLogouts > 0 ||
+        state == LoginState.waiting ||
+        state == LoginState.scanned) {
+      return Future.value();
+    }
+    final pending = _maintenance;
+    if (pending != null) return pending;
+    final last = _lastMaintenance;
+    final now = _now();
+    if (last != null &&
+        !now.isBefore(last) &&
+        now.difference(last) < const Duration(minutes: 15)) {
+      return Future.value();
+    }
+    _lastMaintenance = now;
+    final operation = _maintain();
+    _maintenance = operation;
+    return operation.whenComplete(() {
+      if (identical(_maintenance, operation)) _maintenance = null;
+    });
+  }
+
+  Future<void> _maintain() async {
+    final generation = _generation;
+    try {
+      final next = await gateway.maintain();
+      if (_closed || generation != _generation) return;
+      if (next != state) _generation++;
+      state = next;
+      statusMessage = next == LoginState.expired
+          ? const AppMessage(MessageKey.sessionExpired)
+          : null;
+    } catch (error) {
+      if (_closed || generation != _generation) return;
+      // A transport failure is not proof that a previously valid login expired.
+      if (error is SessionMaintenanceFailure) {
+        state = LoginState.signedIn;
+        statusMessage = error.message;
+      } else {
+        if (state != LoginState.signedIn) state = LoginState.error;
+        statusMessage = error is AppFailure
+            ? error.presentation
+            : const AppMessage(MessageKey.sessionRestoreFailed);
+      }
+    }
+    notifyListeners();
+  }
+
   Future<void> restore() async {
     cancel();
     state = LoginState.signedOut;
@@ -137,10 +193,15 @@ class SessionController extends ChangeNotifier implements AccountScope {
   Future<void> logout() async {
     cancel();
     final generation = _generation;
+    _pendingLogouts++;
     state = LoginState.signedOut;
     statusMessage = null;
     notifyListeners();
-    await gateway.logout();
+    try {
+      await gateway.logout();
+    } finally {
+      _pendingLogouts--;
+    }
     if (generation != _generation) return;
     state = LoginState.signedOut;
     statusMessage = const AppMessage(MessageKey.loggedOut);
@@ -149,6 +210,8 @@ class SessionController extends ChangeNotifier implements AccountScope {
 
   @override
   void dispose() {
+    _closed = true;
+    gateway.cancelMaintenance();
     cancel();
     super.dispose();
   }

@@ -26,6 +26,10 @@ class HeldSessionGateway implements SessionGateway {
   @override
   Future<LoginState> restore() async => LoginState.signedOut;
   @override
+  Future<LoginState> maintain() => restore();
+  @override
+  void cancelMaintenance() {}
+  @override
   Future<void> logout() async {}
 }
 

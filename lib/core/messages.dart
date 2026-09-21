@@ -30,6 +30,57 @@ enum MessageKey {
   cacheUnsafePath(
     'This saved copy is outside managed audio storage. No file was removed.',
   ),
+  backupRestoreFailed(
+    'The scheduled restore could not finish. Open Backup and restore to retry on restart or cancel it.',
+  ),
+  backupInvalid(
+    'This backup is invalid, damaged, or from an unsupported version. No data was replaced.',
+  ),
+  backupTooLarge(
+    'Backups are limited to 32 MB and the current library limits.',
+  ),
+  backupRestorePending(
+    'A restore is already scheduled. Cancel it before choosing another backup.',
+  ),
+  backupCancelled(
+    'Operation cancelled. An upload may already exist in the cloud; refresh the folder before retrying.',
+  ),
+  backupFailed('Backup operation failed. Check storage access and try again.'),
+  cloudProtocol(
+    'The cloud provider returned an unsupported or unsafe response.',
+  ),
+  cloudSessionExpired(
+    'Cloud authorization expired. Connect the account again.',
+  ),
+  cloudPermission(
+    'The cloud provider denied access. Check app approval, folder permissions, and available storage.',
+  ),
+  cloudConflict(
+    'A file or folder with that name already exists. Choose another name.',
+  ),
+  cloudRateLimited(
+    'The cloud provider rate limit was reached. Wait before trying again.',
+  ),
+  cloudRequestFailed(
+    'Cloud request failed. Check your connection and try again.',
+  ),
+  cloudAuthorizationFailed(
+    'Cloud authorization failed or was declined. Connect again to retry.',
+  ),
+  cloudNotConfigured(
+    'This provider is not configured in this build. See the cloud backup setup instructions.',
+  ),
+  cloudFolderNameInvalid(
+    'Enter a folder name of 1–100 characters without path separators or reserved characters.',
+  ),
+  backupSaved('Backup saved.'),
+  backupStaged(
+    'Restore scheduled for the next launch. Close and reopen BPlayer to apply it.',
+  ),
+  backupPendingCancelled(
+    'Scheduled restore cancelled. Your current library is unchanged.',
+  ),
+  backupRollbackMissing('No pre-restore recovery backup is available yet.'),
   followingAccountChanged(
     'The signed-in account changed. Sync following again.',
   ),
