@@ -199,6 +199,34 @@ void main() {
   );
 
   test(
+    'changing CDN validators fall back to one streamed full-object range',
+    () async {
+      server.handler = (request, number) async {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        if (range == 'bytes=0-0') {
+          return probe(request, audio, etag: '"probe-$number"');
+        }
+        await reply(request, audio, etag: '"transfer-$number"');
+      };
+      final result = await store(providerSegmentBytes: 32768).download(
+        permittedTrack,
+        permittedAudio(server.uri),
+        DownloadCancellation(),
+        (_, _) {},
+        refreshSource: () async => permittedAudio(server.uri),
+      );
+      expect(result.bytes, audio.length);
+      expect(server.seen.map((request) => request.range), [
+        'bytes=0-0',
+        'bytes=0-32767',
+        'bytes=32768-65535',
+        'bytes=0-0',
+        'bytes=0-${audio.length - 1}',
+      ]);
+    },
+  );
+
+  test(
     'unknown-hash interruption recovers and resumes only after fresh permission',
     () async {
       var transfers = 0;

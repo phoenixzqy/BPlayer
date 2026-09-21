@@ -445,6 +445,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         await _discard(record);
         bytes = 0;
       }
+      var segmentedRanges = record.digest != null || record.validator != null;
       for (var attempt = 0; attempt < 2 && bytes < record.total; attempt++) {
         if (cancellation.cancelled) break;
         try {
@@ -458,6 +459,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
                 onProgress,
                 source.headers,
                 requireRange: track.kind == SourceKind.bilibili,
+                segmentedRanges: segmentedRanges,
               );
               break;
             } catch (error) {
@@ -483,6 +485,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           await _discard(record);
           record = record.withValidator(null, false);
           bytes = 0;
+          segmentedRanges = false;
           if (attempt == 1) {
             throw const _InvalidTransfer(MessageKey.resourceChanged);
           }
@@ -588,6 +591,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     void Function(int, int) onProgress,
     Map<String, String> headers, {
     bool requireRange = false,
+    bool segmentedRanges = true,
   }) async {
     final client = downloadHttpClient(
       timeout,
@@ -600,7 +604,9 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       var lastNotification = DateTime.fromMillisecondsSinceEpoch(0);
       while (offset < record.total && !cancellation.cancelled) {
         final requestedEnd =
-            requireRange && offset + providerSegmentBytes < record.total
+            requireRange &&
+                segmentedRanges &&
+                offset + providerSegmentBytes < record.total
             ? offset + providerSegmentBytes - 1
             : record.total - 1;
         final request = await client.getUrl(uri).timeout(timeout);
