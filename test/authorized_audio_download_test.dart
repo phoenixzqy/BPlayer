@@ -51,7 +51,11 @@ Uint8List structuralM4a({bool encrypted = false, bool video = false}) {
   ]);
 }
 
-PlaybackSource permittedAudio(Uri uri, {int? bytes}) => PlaybackSource(
+PlaybackSource permittedAudio(
+  Uri uri, {
+  int? bytes,
+  List<String> alternateUris = const [],
+}) => PlaybackSource(
   uri.toString(),
   headers: const {
     'Referer': 'https://www.bilibili.com/',
@@ -64,6 +68,7 @@ PlaybackSource permittedAudio(Uri uri, {int? bytes}) => PlaybackSource(
     permission: 'synthetic affirmative provider permission',
     representation: '${permittedTrack.source}:101:audio:30216:mp4a.40.2:64000',
     bytes: bytes,
+    alternateUris: alternateUris,
   ),
 );
 
@@ -269,6 +274,34 @@ void main() {
       expect(server.seen, hasLength(4));
     },
   );
+
+  test('interrupted primary resumes from an authorized backup CDN', () async {
+    final backup = await OwnedServer.open();
+    addTearDown(backup.close);
+    server.handler = (request, _) async {
+      if (request.headers.value('range') == 'bytes=0-0') {
+        return probe(request, audio);
+      }
+      await reply(request, audio, interrupt: true);
+    };
+    backup.handler = (request, _) => reply(request, audio);
+    final controller = DownloadController(
+      MemoryLibrary(),
+      FakeResolver(),
+      directory,
+      remoteStore: store(),
+      downloadResolver: AuthorizedResolverFixture(
+        permittedAudio(server.uri, alternateUris: [backup.uri.toString()]),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.save(permittedTrack);
+
+    expect(controller.items[permittedTrack.id]!.state, DownloadState.ready);
+    expect(server.seen.map((request) => request.range), ['bytes=0-0', null]);
+    expect(backup.seen.single.range, 'bytes=$cut-');
+  });
 
   test(
     'revoked permission during URL retry prevents any second media transfer',

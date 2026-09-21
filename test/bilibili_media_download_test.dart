@@ -165,6 +165,27 @@ void main() {
     },
   );
 
+  test('download prefers direct backup mirrors over an mcdn primary', () async {
+    final audio = dashAudio()
+      ..['baseUrl'] =
+          'https://audio.mcdn.bilivideo.com/audio.m4s?deadline=ephemeral'
+      ..['backupUrl'] = [
+        'https://upos-backup.bilivideo.com/audio.m4s?deadline=ephemeral',
+        'https://upos-second.bilivideo.com/audio.m4s?deadline=ephemeral',
+        'http://unsafe.example/audio.m4s',
+      ];
+    (play['dash'] as Map)['audio'] = [audio];
+
+    final source = await catalog.resolveAudioDownload(permittedTrack);
+
+    expect(source.uri, contains('upos-backup.bilivideo.com'));
+    expect(source.downloadGrant!.alternateUris, hasLength(1));
+    expect(
+      source.downloadGrant!.alternateUris.single,
+      contains('upos-second.bilivideo.com'),
+    );
+  });
+
   for (final entry in <String, Object?>{
     'state': -4,
     'no_cache': true,

@@ -219,6 +219,7 @@ class RemoteDownloadGrant {
     required this.extension,
     required this.permission,
     this.representation,
+    this.alternateUris = const [],
   });
 
   /// Optional provider digest, never fabricated from an unrelated response.
@@ -231,6 +232,9 @@ class RemoteDownloadGrant {
 
   /// Stable representation identity without a URL, credential or signature.
   final String? representation;
+
+  /// Ephemeral provider-returned mirrors for this exact representation.
+  final List<String> alternateUris;
 }
 
 class PlaybackSource {

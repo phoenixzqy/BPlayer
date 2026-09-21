@@ -210,6 +210,33 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     return uri;
   }
 
+  List<Uri> _authorizedUris(Track track, PlaybackSource source) {
+    final primary = _authorizedUri(track, source);
+    final grant = source.downloadGrant!;
+    if (grant.alternateUris.length > 7) {
+      throw const AppFailure.localized(MessageKey.invalidAuthorization);
+    }
+    final sanitizedGrant = RemoteDownloadGrant(
+      sha256: grant.sha256,
+      bytes: grant.bytes,
+      extension: grant.extension,
+      permission: grant.permission,
+      representation: grant.representation,
+    );
+    final candidates = <String, Uri>{};
+    candidates[primary.toString()] = primary;
+    for (final value in grant.alternateUris) {
+      final candidate = PlaybackSource(
+        value,
+        headers: source.headers,
+        downloadGrant: sanitizedGrant,
+      );
+      final uri = _authorizedUri(track, candidate);
+      candidates.putIfAbsent(uri.toString(), () => uri);
+    }
+    return List.unmodifiable(candidates.values);
+  }
+
   Future<(int, String?, bool)> _probe(
     Uri uri,
     Map<String, String> headers,
@@ -263,6 +290,32 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     }
   }
 
+  Future<(Uri, int, String?, bool)> _probeAny(
+    List<Uri> candidates,
+    Map<String, String> headers,
+    DownloadCancellation cancellation, {
+    bool allowModified = true,
+  }) async {
+    Object? lastError;
+    StackTrace? lastStack;
+    for (final uri in candidates) {
+      try {
+        final result = await _probe(
+          uri,
+          headers,
+          cancellation,
+          allowModified: allowModified,
+        );
+        return (uri, result.$1, result.$2, result.$3);
+      } catch (error, stackTrace) {
+        if (cancellation.cancelled || !_candidateFailure(error)) rethrow;
+        lastError = error;
+        lastStack = stackTrace;
+      }
+    }
+    Error.throwWithStackTrace(lastError!, lastStack!);
+  }
+
   Future<PlaybackSource> _refresh(
     Track track,
     PlaybackSource source,
@@ -278,7 +331,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     }
     if (cancellation.cancelled) return source;
     final fresh = await refresh();
-    final uri = _authorizedUri(track, fresh);
+    final candidates = _authorizedUris(track, fresh);
     final grant = fresh.downloadGrant!;
     if (grant.sha256 != record.digest ||
         grant.extension != record.extension ||
@@ -287,13 +340,13 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       throw const _InvalidTransfer(MessageKey.resourceChanged);
     }
     if (grant.bytes == null || track.kind == SourceKind.bilibili) {
-      final probe = await _probe(
-        uri,
+      final probe = await _probeAny(
+        candidates,
         fresh.headers,
         cancellation,
         allowModified: record.digest != null,
       );
-      if (probe.$1 != record.total) {
+      if (probe.$2 != record.total) {
         throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
       }
     }
@@ -309,7 +362,9 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     Future<PlaybackSource> Function()? refreshSource,
   }) async {
     if (_busy) throw const AppFailure.localized(MessageKey.remoteBusy);
-    var uri = _authorizedUri(track, source);
+    var candidates = _authorizedUris(track, source);
+    var candidateIndex = 0;
+    var uri = candidates.first;
     final grant = source.downloadGrant!;
     _busy = true;
     var record = DownloadRecord(
@@ -333,25 +388,27 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         }
       }
       if (grant.bytes == null || track.kind == SourceKind.bilibili) {
-        final probe = await _probe(
-          uri,
+        final probe = await _probeAny(
+          candidates,
           source.headers,
           cancellation,
           allowModified: grant.sha256 != null,
         );
-        if (grant.bytes != null && grant.bytes != probe.$1) {
+        uri = probe.$1;
+        candidateIndex = candidates.indexOf(uri);
+        if (grant.bytes != null && grant.bytes != probe.$2) {
           throw const _InvalidTransfer(MessageKey.resourceLengthChanged);
         }
         if (record.total != 0 &&
-            (record.total != probe.$1 ||
+            (record.total != probe.$2 ||
                 (record.validator != null &&
-                    (record.validator != probe.$2 ||
-                        record.modifiedValidator != probe.$3)))) {
+                    (record.validator != probe.$3 ||
+                        record.modifiedValidator != probe.$4)))) {
           await _discard(record);
           record = DownloadRecord(
             track,
             grant.sha256,
-            probe.$1,
+            probe.$2,
             grant.extension,
             representation: grant.representation,
           );
@@ -359,12 +416,12 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
         record = DownloadRecord(
           track,
           grant.sha256,
-          probe.$1,
+          probe.$2,
           grant.extension,
           representation: grant.representation,
           localDigest: record.localDigest,
-          validator: probe.$2,
-          modifiedValidator: probe.$3,
+          validator: probe.$3,
+          modifiedValidator: probe.$4,
         );
       }
       var used = 0;
@@ -390,14 +447,34 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       for (var attempt = 0; attempt < 2 && bytes < record.total; attempt++) {
         if (cancellation.cancelled) break;
         try {
-          record = await _transfer(
-            uri,
-            record,
-            bytes,
-            cancellation,
-            onProgress,
-            source.headers,
-          );
+          while (true) {
+            try {
+              record = await _transfer(
+                uri,
+                record,
+                bytes,
+                cancellation,
+                onProgress,
+                source.headers,
+              );
+              break;
+            } catch (error) {
+              if (cancellation.cancelled ||
+                  !_candidateFailure(error) ||
+                  candidateIndex + 1 >= candidates.length) {
+                rethrow;
+              }
+              bytes = await partial.exists() ? await partial.length() : 0;
+              if (bytes > 0 && record.validator == null) {
+                await _discard(record);
+                bytes = 0;
+              }
+              uri = candidates[++candidateIndex];
+              await Future<void>.delayed(
+                Duration(milliseconds: 200 * candidateIndex),
+              );
+            }
+          }
           bytes = await partial.exists() ? await partial.length() : 0;
           break;
         } on _RestartTransfer {
@@ -414,7 +491,9 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             refreshSource,
             cancellation,
           );
-          uri = _authorizedUri(track, source);
+          candidates = _authorizedUris(track, source);
+          candidateIndex = 0;
+          uri = candidates.first;
         } on _RefreshTransfer {
           if (attempt == 1) {
             throw const AppFailure.localized(MessageKey.serverRejected);
@@ -426,7 +505,9 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             refreshSource,
             cancellation,
           );
-          uri = _authorizedUri(track, source);
+          candidates = _authorizedUris(track, source);
+          candidateIndex = 0;
+          uri = candidates.first;
         }
       }
       bytes = await partial.exists() ? await partial.length() : 0;
@@ -620,6 +701,14 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     }
     return (null, false);
   }
+
+  bool _candidateFailure(Object error) =>
+      error is SocketException ||
+      error is HttpException ||
+      error is TimeoutException ||
+      error is TlsException ||
+      (error is AppFailure &&
+          error.presentation.key == MessageKey.transferIncomplete);
 }
 
 class _RestartTransfer implements Exception {

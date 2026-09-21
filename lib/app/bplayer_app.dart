@@ -270,6 +270,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ),
               AppDestination.offline => DownloadView(
                 downloads: services.downloads,
+                library: services.library,
                 cache: services.cache,
               ),
               AppDestination.history => HistoryView(history: services.history),

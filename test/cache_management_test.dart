@@ -8,6 +8,7 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/cache/cache_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
+import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -184,8 +185,10 @@ void main() {
         offline,
       );
       final layoutCache = CacheController(layoutDownloads, artwork: artwork);
+      final layoutLibrary = LibraryController(repository, FakePicker());
       addTearDown(layoutCache.dispose);
       addTearDown(layoutDownloads.dispose);
+      addTearDown(layoutLibrary.dispose);
       tester.view.physicalSize = Size(
         width,
         width == 390
@@ -208,7 +211,11 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
-            body: DownloadView(downloads: layoutDownloads, cache: layoutCache),
+            body: DownloadView(
+              downloads: layoutDownloads,
+              library: layoutLibrary,
+              cache: layoutCache,
+            ),
           ),
         ),
       );
