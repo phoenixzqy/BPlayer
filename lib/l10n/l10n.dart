@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../core/models.dart';
 import '../core/session.dart';
 import 'generated/app_localizations.dart';
@@ -10,6 +11,25 @@ extension LocalizedContext on BuildContext {
       error is AppFailure ? message(error.presentation) : l10n.operationFailed;
 
   String message(AppMessage value) => switch (value.key) {
+    MessageKey.backupRestoreFailed => l10n.backupRestoreFailed,
+    MessageKey.backupInvalid => l10n.backupInvalid,
+    MessageKey.backupTooLarge => l10n.backupTooLarge,
+    MessageKey.backupRestorePending => l10n.backupRestorePending,
+    MessageKey.backupCancelled => l10n.backupCancelled,
+    MessageKey.backupFailed => l10n.backupFailed,
+    MessageKey.cloudProtocol => l10n.cloudProtocol,
+    MessageKey.cloudSessionExpired => l10n.cloudSessionExpired,
+    MessageKey.cloudPermission => l10n.cloudPermission,
+    MessageKey.cloudConflict => l10n.cloudConflict,
+    MessageKey.cloudRateLimited => l10n.cloudRateLimited,
+    MessageKey.cloudRequestFailed => l10n.cloudRequestFailed,
+    MessageKey.cloudAuthorizationFailed => l10n.cloudAuthorizationFailed,
+    MessageKey.cloudNotConfigured => l10n.cloudNotConfigured,
+    MessageKey.cloudFolderNameInvalid => l10n.cloudFolderNameInvalid,
+    MessageKey.backupSaved => l10n.backupSaved,
+    MessageKey.backupStaged => l10n.backupStaged,
+    MessageKey.backupPendingCancelled => l10n.backupPendingCancelled,
+    MessageKey.backupRollbackMissing => l10n.backupRollbackMissing,
     MessageKey.followingAccountChanged => l10n.followingAccountChanged,
     MessageKey.albumMissing => l10n.albumMissing,
     MessageKey.albumEmpty => l10n.albumEmpty,

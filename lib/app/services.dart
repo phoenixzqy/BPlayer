@@ -1,10 +1,22 @@
 import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as mobile;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import '../core/contracts.dart';
+import '../core/backup.dart';
+import '../core/models.dart';
+import '../features/backup/backup_controller.dart';
+import '../infrastructure/backup/cloud_auth.dart';
+import '../infrastructure/backup/cloud_transport.dart';
+import '../infrastructure/backup/drive_backup_provider.dart';
+import '../infrastructure/backup/baidu_backup_provider.dart';
+import '../infrastructure/backup/local_backup_files.dart';
+import '../infrastructure/persistence/sqlite_backup.dart';
+import '../l10n/l10n.dart';
 import '../features/discovery/discovery_controller.dart';
 import '../features/following/following_controller.dart';
 import '../features/downloads/download_controller.dart';
@@ -39,6 +51,7 @@ class AppServices {
     this.history,
     this.artwork,
     this.following,
+    this.backup,
   }) : settings = settings ?? SettingsController();
   final SettingsController settings;
   final HistoryController? history;
@@ -51,6 +64,7 @@ class AppServices {
   final Dio? http;
   final BilibiliArtwork? artwork;
   final FollowingController? following;
+  final BackupController? backup;
   static Future<SettingsController> loadSettings({
     Directory? dataDirectory,
   }) async {
@@ -81,6 +95,17 @@ class AppServices {
       factory,
       p.join(directory.path, 'bplayer.sqlite'),
     );
+    final backupStore = SqliteBackupStore(repository.database, directory);
+    var restoreFailed = false;
+    try {
+      await backupStore.applyPendingRestore();
+    } on AppFailure {
+      restoreFailed = true;
+    } on FileSystemException {
+      restoreFailed = true;
+    } on DatabaseException {
+      restoreFailed = true;
+    }
     final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15)));
     final api = BilibiliApi(dio);
     final signer = WbiSigner(api);
@@ -110,6 +135,45 @@ class AppServices {
     final session = SessionController(
       BilibiliSession(api, sessionVault ?? SecureSessionVault()),
     );
+    final activeSettings = settings;
+    String authorizationComplete() =>
+        lookupAppLocalizations(activeSettings.locale).cloudBrowserComplete;
+    final providers = <CloudBackupProvider>[];
+    for (final drive in CloudDrive.values) {
+      final http = CloudTransport();
+      final auth = OAuthCloudAuth(
+        drive: drive,
+        clientId: switch (drive) {
+          CloudDrive.google => const String.fromEnvironment(
+            'BPLAYER_GOOGLE_CLIENT_ID',
+          ),
+          CloudDrive.oneDrive => const String.fromEnvironment(
+            'BPLAYER_ONEDRIVE_CLIENT_ID',
+          ),
+          CloudDrive.baidu => const String.fromEnvironment(
+            'BPLAYER_BAIDU_CLIENT_ID',
+          ),
+        },
+        googleDesktopSecret: const String.fromEnvironment(
+          'BPLAYER_GOOGLE_DESKTOP_SECRET',
+        ),
+        googleServerClientId: const String.fromEnvironment(
+          'BPLAYER_GOOGLE_SERVER_CLIENT_ID',
+        ),
+        namespace: demoCatalog == null ? 'production' : 'demo',
+        completedText: authorizationComplete,
+        transport: http,
+      );
+      providers.add(
+        drive == CloudDrive.baidu
+            ? BaiduBackupProvider(
+                auth,
+                http,
+                appName: const String.fromEnvironment('BPLAYER_BAIDU_APP_NAME'),
+              )
+            : DriveBackupProvider(drive, auth, http),
+      );
+    }
     return AppServices(
       library: library,
       player: player,
@@ -126,12 +190,20 @@ class AppServices {
       settings: settings,
       history: HistoryController(repository, player),
       artwork: BilibiliArtwork(),
+      backup: BackupController(
+        store: backupStore,
+        files: LocalBackupFiles(),
+        providers: providers,
+        persistPlayback: player.persist,
+        startupRestoreFailed: restoreFailed,
+      ),
     );
   }
 
   Future<void>? _shutdown;
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
+    backup?.dispose();
     following?.dispose();
     history?.dispose();
     session.dispose();

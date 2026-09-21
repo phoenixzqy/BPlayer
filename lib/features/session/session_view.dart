@@ -1,14 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
 import '../../shared/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../settings/settings_controller.dart';
 import 'session_controller.dart';
+import '../backup/backup_controller.dart';
+import '../backup/backup_view.dart';
 
 class SessionView extends StatelessWidget {
-  const SessionView({super.key, required this.session, this.settings});
+  const SessionView({
+    super.key,
+    required this.session,
+    this.settings,
+    this.backup,
+  });
   final SessionController session;
   final SettingsController? settings;
+  final BackupController? backup;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -20,6 +29,22 @@ class SessionView extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 20),
+        if (backup != null) ...[
+          ListTile(
+            leading: const Icon(Icons.backup_outlined),
+            title: Text(context.l10n.backupHeading),
+            subtitle: backup!.startupRestoreFailed
+                ? Text(context.l10n.backupRestoreFailed)
+                : null,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => BackupView(controller: backup!),
+              ),
+            ),
+          ),
+          const Divider(height: 24),
+        ],
         if (settings != null) ...[
           Text(
             context.l10n.language,

@@ -111,6 +111,101 @@ or persist your following graph. Logout, account changes and session revalidatio
 clear account-scoped browsing data. Provider login, privacy and risk-control
 failures remain visible instead of becoming an empty successful result.
 
+## Manual cloud backup and restore
+
+Open **Account -> Backup and restore**. There is no automatic synchronization,
+background polling, or conflict merging. Each upload creates a separate
+`.bplayer-backup` file. Connect a provider, browse a folder (one bounded page at
+a time), optionally create a folder, select **Use this folder**, then **Back up
+now**. On another device, connect the same account, browse to that folder and
+select a backup to download, validate and preview before confirming restoration.
+Changing the cloud account clears the previous folder selection.
+
+**Export backup file / Restore from file** work without cloud configuration.
+They also support Quark and other drives through their official apps or OS file
+providers: export locally, upload using the official app, then download on the
+other device and restore. There is no built-in Quark/private-API or cookie-login
+integration. A supported public Quark API was not verified.
+
+The versioned JSON archive contains albums and chapter order, bookmarks,
+album-specific resume positions, playback modes, and bounded listening history.
+It excludes credentials, cookies, cloud tokens, offline files, cached artwork,
+local audio paths, and device preferences such as language. Local chapter titles
+remain, but their audio must be imported again. **Archives are not
+password-encrypted** and contain personal listening history: use private folders.
+SHA-256 detects accidental corruption; it does not authenticate an untrusted
+backup. Only restore files you trust. Exports and downloads are capped at 32 MB.
+
+Restore is deliberately **replace-on-next-launch**, not a live database swap:
+the current player keeps running without interruption. You can cancel the
+scheduled restore before restarting. Changes made after scheduling will also
+be replaced. At startup the complete archive is validated and the allowed
+tables are replaced in one SQLite transaction, with a local pre-restore recovery
+copy committed in the same transaction. Interrupted restores are idempotent;
+failed restores remain cancellable from the backup page. **Export pre-restore
+recovery** exports the previous library as a portable archive. Original media
+files are never deleted; restored libraries do not inherit old download-path
+associations. Only the latest pre-restore recovery copy is retained.
+
+### Cloud provider configuration
+
+The adapters use official OAuth/file APIs; registration is required before a
+release can offer built-in login. Builds without client IDs show an explicit
+configuration notice and still support local backup files. No live cloud account
+is accessed by automated tests.
+
+Provide the appropriate **platform-specific** public OAuth client identifiers
+through Flutter `--dart-define` arguments:
+
+| Provider | Build configuration | Authorization and folder scope |
+| --- | --- | --- |
+| Google Drive | `BPLAYER_GOOGLE_CLIENT_ID`; Android additionally uses `BPLAYER_GOOGLE_SERVER_CLIENT_ID` for its registered Web/server client ID | Native Google SDK on Android/iOS/macOS; external browser + PKCE on Windows/Linux. `drive.file` shows files/folders created or granted to this app, not arbitrary Drive contents. Use client IDs in the same Google Cloud project across devices. |
+| OneDrive | `BPLAYER_ONEDRIVE_CLIENT_ID` | Personal Microsoft accounts, public-client authorization-code + PKCE. `Files.ReadWrite offline_access` enables user-selected folder browsing. Microsoft work/school and sovereign-cloud accounts are not included in this initial adapter. |
+| Baidu Netdisk | `BPLAYER_BAIDU_CLIENT_ID` (AppKey), `BPLAYER_BAIDU_APP_NAME` (exact approved app name) | Official serverless implicit flow, `basic,netdisk`; no app SecretKey is shipped. Tokens expire and require reauthorization. All paths stay under `/apps/{appname}`. |
+
+Desktop browser callbacks use `http://127.0.0.1:43827/oauth/google`,
+`http://127.0.0.1:43827/oauth/oneDrive`, and
+`http://127.0.0.1:43827/oauth/baidu`, respectively. OneDrive/Baidu native-mobile
+callbacks use `bplayer-backup://oauth/oneDrive` and
+`bplayer-backup://oauth/baidu`; register these with the provider. Confirm that
+your approved Baidu application accepts its platform's callback before enabling
+it. The ephemeral desktop listener is loopback-only, state-validated, timed out,
+and closed after completion/cancellation. Baidu's implicit fragment is forwarded
+only by the local callback page; no external token broker is used.
+
+Google requires native platform registration: Android signing fingerprints and
+package name, and the reversed iOS/macOS client-ID URL scheme in the platform
+Info.plist files. Follow the Google plugin setup instructions linked below.
+Some Google **Desktop app** clients require their issued non-confidential
+installed-app `client_secret` parameter during token exchange; supply it as
+`BPLAYER_GOOGLE_DESKTOP_SECRET` only for that client type. Never substitute a
+confidential Web application secret or commit any credential/configuration file.
+User access/refresh tokens are stored in platform secure storage, separately for
+demo and production, never in the library or archive.
+
+Baidu requires developer identity verification and application approval before
+production use. Its documented unapproved limit is 10 users and 10 API calls/hour,
+which can be insufficient even for a multipart backup. The adapter requests an
+upload host per operation, uploads 4 MB chunks and respects folder restrictions;
+permission/quota failures are shown rather than worked around. Download limits,
+regional reachability and provider terms still apply. No provider is guaranteed
+free or reachable forever.
+
+Official references checked on 2026-09-21 (live OAuth/upload/download still
+requires registered application credentials and account-owner authorization):
+[Google native OAuth](https://developers.google.com/identity/protocols/oauth2/native-app),
+[Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth),
+[Google Flutter SDK setup](https://pub.dev/packages/google_sign_in),
+[Microsoft native OAuth](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow),
+[OneDrive file API](https://learn.microsoft.com/en-us/graph/api/resources/driveitem),
+[Baidu authorization](https://pan.baidu.com/union/doc/使用入门/接入授权/授权介绍/),
+[Baidu permissions](https://pan.baidu.com/union/doc/使用入门/权限与配额/),
+[Baidu upload host discovery](https://pan.baidu.com/union/doc/基础网盘服务/上传/获取上传域名/).
+
+For deterministic native UI evidence, build the isolated fixture with
+`flutter build windows --flavor demo -t tool/backup_fixture.dart` in the
+Windows-local workspace. It uses fake cloud data and no live credentials.
+
 ## Language
 
 English is the default, including on Chinese-language systems. Choose

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../features/discovery/discovery_hub.dart';
 import '../features/downloads/download_view.dart';
 import '../features/history/history_view.dart';
@@ -93,6 +95,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(widget.services.session.restore());
+      if (mounted && widget.services.backup?.startupRestoreFailed == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.backupRestoreFailed),
+            duration: const Duration(seconds: 15),
+            action: SnackBarAction(
+              label: context.l10n.account,
+              onPressed: () => navigate(3),
+            ),
+          ),
+        );
+      }
     });
   }
 
@@ -178,6 +192,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               _ => SessionView(
                 session: services.session,
                 settings: services.settings,
+                backup: services.backup,
               ),
             };
             return Scaffold(
