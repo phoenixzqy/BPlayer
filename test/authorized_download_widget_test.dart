@@ -18,14 +18,21 @@ class _ProgressDownloadController extends DownloadController {
         Directory('.scratch/widget-downloads'),
       );
 
+  int completed = 30;
+
   @override
-  int get batchCompletedCount => 30;
+  int get batchCompletedCount => completed;
 
   @override
   int get batchTotalCount => 100;
 
   @override
   bool get batchInProgress => true;
+
+  void publishCompleted(int value) {
+    completed = value;
+    notifyListeners();
+  }
 }
 
 void main() {
@@ -134,6 +141,52 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+    'batch progress is one live semantic region and publishes updates',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final downloads = _ProgressDownloadController();
+      addTearDown(downloads.dispose);
+      final library = LibraryController(MemoryLibrary(), FakePicker());
+      addTearDown(library.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: DownloadView(downloads: downloads, library: library),
+          ),
+        ),
+      );
+      final context = tester.element(find.byType(DownloadView));
+      final initialLabel = context.l10n.downloadBatchProgress(30, 100);
+      final initialNode = tester.getSemantics(
+        find.byKey(const ValueKey('download-batch-progress')),
+      );
+      final initialData = initialNode.getSemanticsData();
+      expect(initialData.label, initialLabel);
+      expect(initialData.value, '30%');
+      expect(initialData.flagsCollection.isLiveRegion, isTrue);
+      expect(initialNode.childrenCount, 0);
+
+      downloads.publishCompleted(31);
+      await tester.pump();
+      final updatedLabel = context.l10n.downloadBatchProgress(31, 100);
+      final updatedNode = tester.getSemantics(
+        find.byKey(const ValueKey('download-batch-progress')),
+      );
+      final updatedData = updatedNode.getSemanticsData();
+      expect(updatedData.label, updatedLabel);
+      expect(updatedData.label, isNot(initialLabel));
+      expect(updatedData.value, '31%');
+      expect(updatedData.flagsCollection.isLiveRegion, isTrue);
+      expect(updatedNode.childrenCount, 0);
+      semantics.dispose();
+    },
+  );
 
   testWidgets('Offline bulk mode removes selected copies together', (
     tester,

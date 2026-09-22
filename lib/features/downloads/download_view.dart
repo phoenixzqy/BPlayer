@@ -118,6 +118,10 @@ class _DownloadViewState extends State<DownloadView> {
     }
     final label = context.l10n.downloadBatchProgress(completed, total);
     return Semantics(
+      key: const ValueKey('download-batch-progress'),
+      container: true,
+      liveRegion: true,
+      excludeSemantics: true,
       label: label,
       value: '${(completed / total * 100).round()}%',
       child: Column(

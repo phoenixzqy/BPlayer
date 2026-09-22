@@ -59,8 +59,18 @@ Future<void> main() async {
     NativeCapture(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
+        locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.noScaling),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: child!,
+          ),
+        ),
         home: Scaffold(
           body: SafeArea(
             child: DownloadView(
