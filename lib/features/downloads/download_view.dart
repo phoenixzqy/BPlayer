@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
@@ -30,6 +32,8 @@ class DownloadView extends StatefulWidget {
 
 class _DownloadViewState extends State<DownloadView> {
   late String? _selectedSection;
+  final Set<String> _selected = {};
+  bool _bulkMode = false;
 
   @override
   void initState() {
@@ -58,6 +62,83 @@ class _DownloadViewState extends State<DownloadView> {
     if (confirmed != true || !context.mounted) return;
     await perform(context, () async {
       await widget.downloads.remove(id);
+      await widget.cache?.refresh();
+    });
+  }
+
+  void _closeBulkMode() => setState(() {
+    _bulkMode = false;
+    _selected.clear();
+  });
+
+  void _setSelected(String id, bool selected) => setState(() {
+    if (selected) {
+      _selected.add(id);
+    } else {
+      _selected.remove(id);
+    }
+  });
+
+  Future<void> _removeSelected(BuildContext context) async {
+    final ids = _selected.toList(growable: false);
+    if (ids.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.removeSelectedDownloads),
+        content: Text(context.l10n.removeSelectedDownloadsQuestion(ids.length)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.removeDownload),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await perform(context, () async {
+      await widget.downloads.removeAll(ids);
+      await widget.cache?.refresh();
+    });
+    if (mounted) _closeBulkMode();
+  }
+
+  double _megabytes(Iterable<DownloadItem> items) =>
+      items.fold<int>(0, (sum, item) => sum + item.bytes) / 1024 / 1024;
+
+  Future<void> _clearAll(BuildContext context, List<DownloadItem> items) async {
+    if (items.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.clearAllDownloads),
+        content: Text(
+          context.l10n.clearAllDownloadsQuestion(
+            items.length,
+            _megabytes(items),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.clearAllDownloads),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await perform(context, () async {
+      await widget.downloads.removeAll(
+        items.map((item) => item.track.id).toList(growable: false),
+      );
       await widget.cache?.refresh();
     });
   }
@@ -114,36 +195,47 @@ class _DownloadViewState extends State<DownloadView> {
     _DownloadSection section,
   ) {
     final playable = item.state == DownloadState.ready && widget.player != null;
+    final selected = _selected.contains(item.track.id);
     return ListTile(
       contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 4),
-      leading: IconButton(
-        tooltip: item.resumable
-            ? context.l10n.resumeDownload
-            : playable
-            ? context.l10n.playTrack(context.trackTitle(item.track))
-            : null,
-        onPressed: item.resumable
-            ? widget.downloads.busy
-                  ? null
-                  : () => perform(
-                      context,
-                      () => widget.downloads.save(item.track),
-                    )
-            : playable
-            ? () => perform(context, () => _play(section, item))
-            : null,
-        icon: Icon(
-          item.resumable
-              ? Icons.downloading_outlined
-              : playable
-              ? Icons.play_circle_outline
-              : switch (item.state) {
-                  DownloadState.ready => Icons.offline_pin,
-                  DownloadState.queued => Icons.schedule,
-                  _ => Icons.downloading,
-                },
-        ),
-      ),
+      leading: _bulkMode
+          ? Semantics(
+              label: context.trackTitle(item.track),
+              checked: selected,
+              child: Checkbox(
+                value: selected,
+                onChanged: (value) =>
+                    _setSelected(item.track.id, value ?? false),
+              ),
+            )
+          : IconButton(
+              tooltip: item.resumable
+                  ? context.l10n.resumeDownload
+                  : playable
+                  ? context.l10n.playTrack(context.trackTitle(item.track))
+                  : null,
+              onPressed: item.resumable
+                  ? widget.downloads.busy
+                        ? null
+                        : () => perform(
+                            context,
+                            () => widget.downloads.save(item.track),
+                          )
+                  : playable
+                  ? () => perform(context, () => _play(section, item))
+                  : null,
+              icon: Icon(
+                item.resumable
+                    ? Icons.downloading_outlined
+                    : playable
+                    ? Icons.play_circle_outline
+                    : switch (item.state) {
+                        DownloadState.ready => Icons.offline_pin,
+                        DownloadState.queued => Icons.schedule,
+                        _ => Icons.downloading,
+                      },
+              ),
+            ),
       title: Text(
         item.track.title.isEmpty
             ? context.l10n.orphanAudio
@@ -162,7 +254,8 @@ class _DownloadViewState extends State<DownloadView> {
               }, item.bytes / 1024 / 1024),
       ),
       trailing:
-          item.state != DownloadState.copying &&
+          !_bulkMode &&
+              item.state != DownloadState.copying &&
               item.state != DownloadState.queued
           ? IconButton(
               tooltip: context.l10n.removeDownload,
@@ -172,7 +265,9 @@ class _DownloadViewState extends State<DownloadView> {
               icon: const Icon(Icons.delete_outline),
             )
           : null,
-      onTap: playable
+      onTap: _bulkMode
+          ? () => _setSelected(item.track.id, !selected)
+          : playable
           ? () => perform(context, () => _play(section, item))
           : null,
     );
@@ -196,6 +291,19 @@ class _DownloadViewState extends State<DownloadView> {
               ),
               const SizedBox(height: 8),
               Text(context.l10n.offlineDescription),
+              const SizedBox(height: 8),
+              Text(
+                context.l10n.downloadStorageUsed(_megabytes(items)),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                onPressed: items.isEmpty || widget.downloads.busy
+                    ? null
+                    : () => _clearAll(context, items),
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: Text(context.l10n.clearAllDownloads),
+              ),
               if (widget.downloads.transferring)
                 TextButton.icon(
                   onPressed: widget.downloads.cancel,
@@ -222,12 +330,19 @@ class _DownloadViewState extends State<DownloadView> {
           final section = sections[index];
           return AlbumCard(
             title: _title(context, section),
-            subtitle: context.l10n.offlineAlbumItems(section.items.length),
+            subtitle: context.l10n.offlineAlbumSummary(
+              section.items.length,
+              _megabytes(section.items),
+            ),
             cover: section.album?.artwork,
             leading: section.album == null
                 ? const Icon(Icons.folder_off_outlined, size: 40)
                 : null,
-            onTap: () => setState(() => _selectedSection = section.id),
+            onTap: () => setState(() {
+              _selectedSection = section.id;
+              _bulkMode = false;
+              _selected.clear();
+            }),
           );
         },
       ),
@@ -243,7 +358,11 @@ class _DownloadViewState extends State<DownloadView> {
           children: [
             IconButton(
               tooltip: context.l10n.offline,
-              onPressed: () => setState(() => _selectedSection = null),
+              onPressed: () => setState(() {
+                _selectedSection = null;
+                _bulkMode = false;
+                _selected.clear();
+              }),
               icon: const Icon(Icons.arrow_back),
             ),
             Expanded(
@@ -255,6 +374,42 @@ class _DownloadViewState extends State<DownloadView> {
               ),
             ),
           ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: BulkSelectionToolbar(
+            active: _bulkMode,
+            selectedCount: _selected.length,
+            totalCount: section.items.length,
+            onBegin: () => setState(() => _bulkMode = true),
+            onClose: _closeBulkMode,
+            onSelectAll: () => setState(
+              () =>
+                  _selected.addAll(section.items.map((item) => item.track.id)),
+            ),
+            onClear: () => setState(_selected.clear),
+            canDownload: section.items.any(
+              (item) =>
+                  _selected.contains(item.track.id) &&
+                  item.state != DownloadState.ready &&
+                  widget.downloads.canSaveAudio(item.track),
+            ),
+            canRemove: _selected.isNotEmpty,
+            onDownload: () {
+              final tracks = section.items
+                  .where((item) => _selected.contains(item.track.id))
+                  .map((item) => item.track)
+                  .toList(growable: false);
+              _closeBulkMode();
+              unawaited(
+                perform(context, () => widget.downloads.saveTracks(tracks)),
+              );
+            },
+            onRemove: () => unawaited(_removeSelected(context)),
+          ),
         ),
       ),
       Expanded(

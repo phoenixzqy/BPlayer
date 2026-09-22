@@ -108,35 +108,48 @@ class TrackTile extends StatelessWidget {
     required this.onPlay,
     this.trailing,
     this.selected = false,
+    this.bulkSelected,
+    this.onBulkSelected,
   });
   final Track track;
   final VoidCallback? onPlay;
   final Widget? trailing;
   final bool selected;
+  final bool? bulkSelected;
+  final ValueChanged<bool>? onBulkSelected;
   @override
   Widget build(BuildContext context) => ListTile(
     selected: selected,
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    leading: IconButton(
-      tooltip: context.l10n.playTrack(context.trackTitle(track)),
-      icon: Stack(
-        children: [
-          AlbumArtwork(cover: track.cover, size: 40),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.play_arrow_rounded, size: 20),
+    leading: onBulkSelected != null
+        ? Semantics(
+            label: context.trackTitle(track),
+            checked: bulkSelected ?? false,
+            child: Checkbox(
+              value: bulkSelected ?? false,
+              onChanged: (value) => onBulkSelected!(value ?? false),
             ),
+          )
+        : IconButton(
+            tooltip: context.l10n.playTrack(context.trackTitle(track)),
+            icon: Stack(
+              children: [
+                AlbumArtwork(cover: track.cover, size: 40),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.play_arrow_rounded, size: 20),
+                  ),
+                ),
+              ],
+            ),
+            onPressed: onPlay,
           ),
-        ],
-      ),
-      onPressed: onPlay,
-    ),
     title: Text(
       context.trackTitle(track),
       maxLines: 2,
@@ -148,8 +161,93 @@ class TrackTile extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
     ),
     trailing: trailing,
-    onTap: onPlay,
+    onTap: onBulkSelected != null
+        ? () => onBulkSelected!(!(bulkSelected ?? false))
+        : onPlay,
   );
+}
+
+class BulkSelectionToolbar extends StatelessWidget {
+  const BulkSelectionToolbar({
+    super.key,
+    required this.active,
+    required this.selectedCount,
+    required this.totalCount,
+    required this.onBegin,
+    required this.onClose,
+    required this.onSelectAll,
+    required this.onClear,
+    required this.onDownload,
+    required this.onRemove,
+    required this.canDownload,
+    required this.canRemove,
+  });
+  final bool active;
+  final int selectedCount;
+  final int totalCount;
+  final VoidCallback onBegin;
+  final VoidCallback onClose;
+  final VoidCallback onSelectAll;
+  final VoidCallback onClear;
+  final VoidCallback onDownload;
+  final VoidCallback onRemove;
+  final bool canDownload;
+  final bool canRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!active) {
+      return OutlinedButton.icon(
+        onPressed: totalCount == 0 ? null : onBegin,
+        icon: const Icon(Icons.checklist),
+        label: Text(context.l10n.bulkOperations),
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(context.l10n.selectedChapters(selectedCount)),
+        TextButton(
+          onPressed: selectedCount == totalCount ? onClear : onSelectAll,
+          child: Text(
+            selectedCount == totalCount
+                ? context.l10n.clearSelection
+                : context.l10n.selectAll,
+          ),
+        ),
+        PopupMenuButton<String>(
+          tooltip: context.l10n.bulkActions,
+          icon: const Icon(Icons.more_horiz),
+          onSelected: (value) {
+            if (value == 'download') {
+              onDownload();
+            } else {
+              onRemove();
+            }
+          },
+          itemBuilder: (context) => [
+            PopupMenuItem(
+              value: 'download',
+              enabled: canDownload,
+              child: Text(context.l10n.downloadSelected),
+            ),
+            PopupMenuItem(
+              value: 'remove',
+              enabled: canRemove,
+              child: Text(context.l10n.removeSelectedDownloads),
+            ),
+          ],
+        ),
+        IconButton(
+          tooltip: context.l10n.exitBulkOperations,
+          onPressed: onClose,
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    );
+  }
 }
 
 class AlbumCard extends StatelessWidget {

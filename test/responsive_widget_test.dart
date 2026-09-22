@@ -138,6 +138,57 @@ void main() {
     await tester.runAsync(services.close);
   });
 
+  testWidgets('Library bulk mode queues only selected chapters', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = fixture(playbackResolver: _FailingResolver());
+    const tracks = [
+      Track(
+        id: 'bulk-1',
+        title: 'Bulk chapter one',
+        kind: SourceKind.demo,
+        source: 'one.wav',
+      ),
+      Track(
+        id: 'bulk-2',
+        title: 'Bulk chapter two',
+        kind: SourceKind.demo,
+        source: 'two.wav',
+      ),
+      Track(
+        id: 'bulk-3',
+        title: 'Bulk chapter three',
+        kind: SourceKind.demo,
+        source: 'three.wav',
+      ),
+    ];
+    await services.library.create('Bulk album', tracks);
+    await tester.pumpWidget(BPlayerApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bulk album'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bulk operations'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox).at(0));
+    await tester.tap(find.byType(Checkbox).at(2));
+    await tester.pump();
+    expect(find.text('2 selected chapters'), findsOneWidget);
+    await tester.tap(find.byTooltip('Actions for selected chapters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Download selected'));
+    await tester.pumpAndSettle();
+    expect(services.downloads.items, contains('bulk-1'));
+    expect(services.downloads.items, isNot(contains('bulk-2')));
+    expect(services.downloads.items, contains('bulk-3'));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+  });
+
   testWidgets(
     'named navigation preserves selection and playback across resize',
     (tester) async {

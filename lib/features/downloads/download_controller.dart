@@ -164,13 +164,14 @@ class DownloadController extends ChangeNotifier {
     await jobs.single.done.future;
   }
 
-  Future<void> saveAlbum(Album album) async {
-    final tracks = album.tracks
+  Future<void> saveTracks(Iterable<Track> selected) async {
+    final source = selected.toList(growable: false);
+    final tracks = source
         .where(canSaveAudio)
         .where((track) => items[track.id]?.state != DownloadState.ready)
         .toList();
     if (tracks.isEmpty) {
-      if (album.tracks.any(canSaveAudio)) return;
+      if (source.any(canSaveAudio)) return;
       throw const AppFailure.localized(MessageKey.offlineUnsupported);
     }
     final jobs = _enqueue(tracks);
@@ -178,6 +179,8 @@ class DownloadController extends ChangeNotifier {
     _startDrain();
     await Future.wait(jobs.map((job) => job.done.future));
   }
+
+  Future<void> saveAlbum(Album album) => saveTracks(album.tracks);
 
   List<_QueuedDownload> _enqueue(List<Track> tracks) {
     if (_closing) {
@@ -430,42 +433,51 @@ class DownloadController extends ChangeNotifier {
     await (_drainDone?.future ?? _activeDone?.future);
   }
 
-  Future<void> remove(String trackId) async {
+  Future<void> remove(String trackId) => removeAll([trackId]);
+
+  Future<void> removeAll(Iterable<String> trackIds) async {
     if (busy || _closing) {
       throw const AppFailure.localized(MessageKey.waitForCopy);
     }
-    if (isInUse?.call(trackId) ?? false) {
+    final ids = trackIds.toSet();
+    if (ids.any((id) => isInUse?.call(id) ?? false)) {
       throw const AppFailure.localized(MessageKey.cacheAudioInUse);
     }
     _maintaining = true;
     _activeDone = Completer<void>();
     try {
-      final path = await repository.offlinePath(trackId);
-      if (path != null) {
-        final expected = sha256.convert(utf8.encode(trackId)).toString();
-        final absolute = p.normalize(File(path).absolute.path);
-        if (p.dirname(absolute) != p.normalize(directory.absolute.path) ||
-            !_completedName.hasMatch(p.basename(absolute)) ||
-            !p.basename(absolute).startsWith(expected)) {
-          throw const AppFailure.localized(MessageKey.cacheUnsafePath);
-        }
-        if (await FileSystemEntity.type(path, followLinks: false) ==
-            FileSystemEntityType.file) {
-          if (isInUse?.call(trackId) ?? false) {
-            throw const AppFailure.localized(MessageKey.cacheAudioInUse);
-          }
-          await File(path).delete();
-        }
+      for (final trackId in ids) {
+        await _removeNow(trackId);
       }
-      await remoteStore?.remove(trackId);
-      await repository.setOfflinePath(trackId, null);
-      items.remove(trackId);
     } finally {
       _maintaining = false;
       _activeDone?.complete();
       _activeDone = null;
       if (!_closing) notifyListeners();
     }
+  }
+
+  Future<void> _removeNow(String trackId) async {
+    final path = await repository.offlinePath(trackId);
+    if (path != null) {
+      final expected = sha256.convert(utf8.encode(trackId)).toString();
+      final absolute = p.normalize(File(path).absolute.path);
+      if (p.dirname(absolute) != p.normalize(directory.absolute.path) ||
+          !_completedName.hasMatch(p.basename(absolute)) ||
+          !p.basename(absolute).startsWith(expected)) {
+        throw const AppFailure.localized(MessageKey.cacheUnsafePath);
+      }
+      if (await FileSystemEntity.type(path, followLinks: false) ==
+          FileSystemEntityType.file) {
+        if (isInUse?.call(trackId) ?? false) {
+          throw const AppFailure.localized(MessageKey.cacheAudioInUse);
+        }
+        await File(path).delete();
+      }
+    }
+    await remoteStore?.remove(trackId);
+    await repository.setOfflinePath(trackId, null);
+    items.remove(trackId);
   }
 
   static final _completedName = RegExp(

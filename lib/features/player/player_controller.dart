@@ -8,6 +8,8 @@ import '../../core/mobile_audio.dart';
 import '../../core/media.dart';
 import '../../core/video_output.dart';
 
+enum PlaybackLocation { offline, streaming }
+
 class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   PlayerController(
     this.engine,
@@ -169,6 +171,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   bool buffering = false;
   bool _opening = false;
   Completer<void>? _transitionDone;
+  PlaybackLocation? playbackLocation;
   @override
   bool get loading => _opening;
   @override
@@ -738,6 +741,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     _historyOwner = null;
     position.value = Duration.zero;
     duration.value = track.duration;
+    playbackLocation = null;
     notifyListeners();
     try {
       await engine.pause();
@@ -782,6 +786,11 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
       _checkOpen(generation);
       await engine.open(source, initialPosition: resume);
       _checkOpen(generation);
+      playbackLocation = switch (Uri.tryParse(source.uri)?.scheme) {
+        'http' || 'https' => PlaybackLocation.streaming,
+        _ => PlaybackLocation.offline,
+      };
+      notifyListeners();
       await engine.setRate(rate);
       _checkOpen(generation);
       _loaded = true;

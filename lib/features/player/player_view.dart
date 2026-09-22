@@ -88,7 +88,14 @@ class MiniPlayer extends StatelessWidget {
                     ? player.mediaMode == MediaMode.video
                           ? context.l10n.videoBuffering
                           : context.l10n.bufferingAudio
-                    : context.l10n.playingRate(player.rate),
+                    : player.playbackLocation == null
+                    ? context.l10n.playingRate(player.rate)
+                    : context.l10n.playingRateFrom(
+                        player.rate,
+                        player.playbackLocation == PlaybackLocation.offline
+                            ? context.l10n.playbackOffline
+                            : context.l10n.playbackStreaming,
+                      ),
                 maxLines: player.errorMessage == null ? 1 : 2,
                 overflow: TextOverflow.ellipsis,
                 style: player.errorMessage == null
@@ -185,8 +192,15 @@ class PlayerView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '${context.sourceLabel(track.kind)} · ${context.trackAuthor(track)}',
-            maxLines: 2,
+            [
+              if (player.playbackLocation != null)
+                player.playbackLocation == PlaybackLocation.offline
+                    ? context.l10n.playbackOffline
+                    : context.l10n.playbackStreaming,
+              context.sourceLabel(track.kind),
+              context.trackAuthor(track),
+            ].join(' · '),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall,
           ),

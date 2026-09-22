@@ -83,8 +83,17 @@ void main() {
           tester.element(find.byType(DownloadView)),
         );
         expect(find.text('离线专辑 — Offline album'), findsOneWidget);
-        expect(find.text(l10n.offlineAlbumItems(2)), findsOneWidget);
+        expect(
+          find.text(l10n.offlineAlbumSummary(2, 1024 / 1024 / 1024)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.downloadStorageUsed(1024 / 1024 / 1024)),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('离线专辑 — Offline album'));
         await tester.pumpAndSettle();
         expect(find.text(denied.title), findsOneWidget);
@@ -100,4 +109,126 @@ void main() {
       });
     }
   }
+
+  testWidgets('Offline bulk mode removes selected copies together', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = MemoryLibrary();
+    final downloads = DownloadController(
+      repository,
+      FakeResolver(),
+      Directory('.scratch/widget-bulk-downloads'),
+    );
+    final library = LibraryController(repository, FakePicker());
+    addTearDown(downloads.dispose);
+    addTearDown(library.dispose);
+    const tracks = [
+      Track(
+        id: 'saved-1',
+        title: 'Saved chapter one',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+        cid: 1,
+      ),
+      Track(
+        id: 'saved-2',
+        title: 'Saved chapter two',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+        cid: 2,
+      ),
+    ];
+    downloads.items.addAll({
+      for (final track in tracks)
+        track.id: DownloadItem(track, DownloadState.ready, bytes: 1024),
+    });
+    library.albums = const [
+      Album(id: 'saved-album', title: 'Saved album', tracks: tracks),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: DownloadView(downloads: downloads, library: library),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saved album'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bulk operations'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select all'));
+    await tester.pump();
+    expect(find.text('2 selected chapters'), findsOneWidget);
+    await tester.tap(find.byTooltip('Actions for selected chapters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove selected downloads'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Remove the offline copies for 2 selected chapters?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Remove download'));
+    await tester.pumpAndSettle();
+    expect(downloads.items, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Offline clear all removes files but keeps Library albums', (
+    tester,
+  ) async {
+    final repository = MemoryLibrary();
+    final downloads = DownloadController(
+      repository,
+      FakeResolver(),
+      Directory('.scratch/widget-clear-downloads'),
+    );
+    final library = LibraryController(repository, FakePicker());
+    addTearDown(downloads.dispose);
+    addTearDown(library.dispose);
+    const track = Track(
+      id: 'clear-saved',
+      title: 'Saved chapter',
+      kind: SourceKind.bilibili,
+      source: 'BV1xx411c7mD',
+      cid: 1,
+    );
+    downloads.items[track.id] = const DownloadItem(
+      track,
+      DownloadState.ready,
+      bytes: 2 * 1024 * 1024,
+    );
+    library.albums = const [
+      Album(id: 'kept-album', title: 'Kept album', tracks: [track]),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: DownloadView(downloads: downloads, library: library),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Downloaded audio uses 2.0 MB'), findsOneWidget);
+    await tester.tap(find.text('Clear all downloads'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Remove 1 downloaded audio file using 2.0 MB? Albums and chapters stay in your Library.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Clear all downloads').last);
+    await tester.pumpAndSettle();
+    expect(downloads.items, isEmpty);
+    expect(library.albums.single.tracks, [track]);
+  });
 }

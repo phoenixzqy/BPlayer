@@ -47,6 +47,41 @@ void main() {
       player.dispose();
     },
   );
+  test('reports whether the opened audio is streamed or offline', () async {
+    final streamed = PlayerController(
+      FakeEngine(),
+      CountingResolver(),
+      MemoryLibrary(),
+    );
+    await streamed.start(const [
+      Track(
+        id: 'streamed',
+        title: 'Streamed',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+      ),
+    ], 0);
+    expect(streamed.playbackLocation, PlaybackLocation.streaming);
+    await streamed.shutdown();
+    streamed.dispose();
+
+    final offline = PlayerController(
+      FakeEngine(),
+      FakeResolver(),
+      MemoryLibrary(),
+    );
+    await offline.start(const [
+      Track(
+        id: 'offline',
+        title: 'Offline',
+        kind: SourceKind.local,
+        source: 'saved.m4a',
+      ),
+    ], 0);
+    expect(offline.playbackLocation, PlaybackLocation.offline);
+    await offline.shutdown();
+    offline.dispose();
+  });
   test(
     'an expired CDN stream is resolved again once, never in an endless retry',
     () async {

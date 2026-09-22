@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:bplayer/core/downloads.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'support/fakes.dart';
 
@@ -61,7 +64,11 @@ class _AuthorizedResolver implements AuthorizedAudioDownloadResolver {
 }
 
 class _SerialStore implements RemoteDownloadStore {
+  _SerialStore({this.managedDirectory});
+
+  final Directory? managedDirectory;
   final List<String> started = [];
+  final List<String> removed = [];
   final List<Completer<bool>> gates = [];
   int active = 0;
   int maxActive = 0;
@@ -85,11 +92,17 @@ class _SerialStore implements RemoteDownloadStore {
     final completed = await gate.future;
     cancellation.detach();
     active--;
+    final completedPath = managedDirectory == null
+        ? '/managed/${track.id}.m4a'
+        : p.join(
+            managedDirectory!.path,
+            '${sha256.convert(utf8.encode(track.id))}.m4a',
+          );
     return RecoveredDownload(
       track,
       completed ? 1 : 0,
       1,
-      completedPath: completed ? '/managed/${track.id}.m4a' : null,
+      completedPath: completed ? completedPath : null,
     );
   }
 
@@ -103,7 +116,9 @@ class _SerialStore implements RemoteDownloadStore {
   Future<void> acknowledge(String trackId) async {}
 
   @override
-  Future<void> remove(String trackId) async {}
+  Future<void> remove(String trackId) async {
+    removed.add(trackId);
+  }
 }
 
 Future<void> _waitFor(bool Function() condition) async {
@@ -126,7 +141,7 @@ void main() {
     'album downloads resolve permission and transfer serially in order',
     () async {
       final resolver = _AuthorizedResolver();
-      final store = _SerialStore();
+      final store = _SerialStore(managedDirectory: directory);
       final controller = DownloadController(
         MemoryLibrary(),
         FakeResolver(),
@@ -166,7 +181,7 @@ void main() {
     'a denied chapter fails closed without stopping later queued work',
     () async {
       final resolver = _AuthorizedResolver()..denied.add('bili:2');
-      final store = _SerialStore();
+      final store = _SerialStore(managedDirectory: directory);
       final controller = DownloadController(
         MemoryLibrary(),
         FakeResolver(),
@@ -195,6 +210,32 @@ void main() {
       expect(controller.items['bili:3']!.state, DownloadState.ready);
     },
   );
+
+  test('selected chapters queue in album order and remove together', () async {
+    final repository = MemoryLibrary();
+    final resolver = _AuthorizedResolver();
+    final store = _SerialStore(managedDirectory: directory);
+    final controller = DownloadController(
+      repository,
+      FakeResolver(),
+      directory,
+      remoteStore: store,
+      downloadResolver: resolver,
+    );
+    addTearDown(controller.dispose);
+
+    final saving = controller.saveTracks([_tracks.first, _tracks.last]);
+    await _waitFor(() => store.started.length == 1);
+    store.completeNext();
+    await _waitFor(() => store.started.length == 2);
+    store.completeNext();
+    await saving;
+
+    expect(store.started, ['bili:1', 'bili:3']);
+    await controller.removeAll(['bili:1', 'bili:3']);
+    expect(store.removed, ['bili:1', 'bili:3']);
+    expect(controller.items, isEmpty);
+  });
 
   test(
     'cancelling an album stops the active transfer and pending queue',
