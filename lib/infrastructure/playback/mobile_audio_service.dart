@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/mobile_audio.dart';
 import '../../features/player/mobile_audio_coordinator.dart';
@@ -22,9 +23,11 @@ class MobileAudioService {
     if (session == null) {
       throw StateError('Mobile audio requires an initialized audio session');
     }
+    final networkLock = await PlatformPlaybackNetworkLock.create();
     return initializeBinding(
       player: player,
       session: session,
+      networkLock: networkLock,
       initializePlatform: (handler) async {
         await AudioService.init<BPlayerAudioHandler>(
           builder: () => handler,
@@ -45,9 +48,10 @@ class MobileAudioService {
   static Future<MobileAudioService> initializeBinding({
     required MobileMediaPlayer player,
     required MobileAudioSession session,
+    PlaybackNetworkLock? networkLock,
     required Future<void> Function(BPlayerAudioHandler) initializePlatform,
   }) async {
-    final handler = BPlayerAudioHandler(player);
+    final handler = BPlayerAudioHandler(player, networkLock: networkLock);
     try {
       await initializePlatform(handler);
     } catch (_) {
@@ -74,11 +78,40 @@ class MobileAudioService {
   }
 }
 
+class PlatformPlaybackNetworkLock implements PlaybackNetworkLock {
+  PlatformPlaybackNetworkLock._();
+
+  static const _channel = MethodChannel('dev.bplayer/playback_network');
+
+  static Future<PlatformPlaybackNetworkLock?> create() async {
+    if (!Platform.isAndroid) return null;
+    final lock = PlatformPlaybackNetworkLock._();
+    await lock.setActive(false);
+    return lock;
+  }
+
+  bool? _active;
+
+  @override
+  Future<void> setActive(bool active) async {
+    if (_active == active) return;
+    await _channel.invokeMethod<void>('setStreamingActive', active);
+    _active = active;
+  }
+
+  @override
+  Future<void> dispose() => setActive(false);
+}
+
 /// System transport forwards to the same typed controller as the UI. There is
 /// no second player, URL resolver, queue, or source of playback truth.
 class BPlayerAudioHandler extends BaseAudioHandler {
-  BPlayerAudioHandler(this._player, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now {
+  BPlayerAudioHandler(
+    this._player, {
+    PlaybackNetworkLock? networkLock,
+    DateTime Function()? clock,
+  }) : _networkLock = networkLock,
+       _clock = clock ?? DateTime.now {
     _player.addListener(_publish);
     _player.position.addListener(_positionChanged);
     _player.duration.addListener(_publish);
@@ -86,6 +119,7 @@ class BPlayerAudioHandler extends BaseAudioHandler {
   }
 
   final MobileMediaPlayer _player;
+  final PlaybackNetworkLock? _networkLock;
   final DateTime Function() _clock;
   bool _closed = false;
   bool _stopped = false;
@@ -95,6 +129,51 @@ class BPlayerAudioHandler extends BaseAudioHandler {
   Duration _publishedPosition = Duration.zero;
   bool _publishedAdvancing = false;
   double _publishedRate = 1;
+  bool _networkLockRequested = false;
+  bool _networkLockApplied = false;
+  bool _networkLockUpdating = false;
+  bool _networkLockFailed = false;
+  Future<void> _networkLockUpdate = Future.value();
+
+  bool get _shouldProtectNetwork =>
+      (_player.isStreaming &&
+          (_player.isPlaying || _player.loading || _player.buffering)) ||
+      (_player.loading && _networkLockRequested);
+
+  void _syncNetworkLock() {
+    if (_closed || _networkLock == null) return;
+    _requestNetworkLock(_shouldProtectNetwork);
+  }
+
+  void _requestNetworkLock(bool active) {
+    if (!active) _networkLockFailed = false;
+    if (_networkLockFailed || _networkLockRequested == active) return;
+    _networkLockRequested = active;
+    if (_networkLockUpdating) return;
+    _networkLockUpdating = true;
+    _networkLockUpdate = _drainNetworkLock();
+  }
+
+  Future<void> _drainNetworkLock() async {
+    try {
+      while (_networkLockApplied != _networkLockRequested) {
+        final active = _networkLockRequested;
+        await _networkLock!.setActive(active);
+        _networkLockApplied = active;
+      }
+    } catch (_) {
+      _networkLockRequested = _networkLockApplied;
+      _networkLockFailed = true;
+      if (!_closed && _player.errorMessage == null) {
+        _player.reportMobileAudioFailure();
+      }
+    } finally {
+      _networkLockUpdating = false;
+    }
+  }
+
+  @visibleForTesting
+  Future<void> settleNetworkLock() => _networkLockUpdate;
 
   void _positionChanged() {
     if (_closed) return;
@@ -115,6 +194,7 @@ class BPlayerAudioHandler extends BaseAudioHandler {
 
   void _publish({bool force = false}) {
     if (_closed) return;
+    _syncNetworkLock();
     final track = _player.current;
     final metadata = (
       track?.id,
@@ -230,6 +310,7 @@ class BPlayerAudioHandler extends BaseAudioHandler {
     // Reassert the current media-session state when Android removes the app's
     // recent-task UI. Active playback remains owned by the foreground service.
     _publish(force: true);
+    if (_networkLock != null) await _networkLockUpdate;
   }
 
   Future<void> close() async {
@@ -242,5 +323,10 @@ class BPlayerAudioHandler extends BaseAudioHandler {
       PlaybackState(processingState: AudioProcessingState.idle, playing: false),
     );
     mediaItem.add(null);
+    if (_networkLock != null) {
+      _requestNetworkLock(false);
+      await _networkLockUpdate;
+      await _networkLock.dispose();
+    }
   }
 }

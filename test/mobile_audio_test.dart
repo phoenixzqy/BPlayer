@@ -64,6 +64,22 @@ class FakeSession implements MobileAudioSession {
       controller.add(MobileRouteEvent(added: {id}));
 }
 
+class FakeNetworkLock implements PlaybackNetworkLock {
+  final states = <bool>[];
+  @override
+  Future<void> setActive(bool active) async => states.add(active);
+  @override
+  Future<void> dispose() async {
+    if (states.isEmpty || states.last != false) states.add(false);
+  }
+}
+
+class StreamingResolver extends FakeResolver {
+  @override
+  Future<PlaybackSource> resolve(Track track) async =>
+      const PlaybackSource('https://media.example/audio.m4a');
+}
+
 class Rig {
   Rig() {
     player = PlayerController(
@@ -124,6 +140,7 @@ void main() {
       ),
       isNull,
     );
+    expect(await PlatformPlaybackNetworkLock.create(), isNull);
   });
 
   test(
@@ -574,6 +591,57 @@ void main() {
       expect(rig.engine.active, isTrue);
     },
   );
+
+  test('stream playback owns Wi-Fi only while active', () async {
+    final engine = FakeEngine();
+    final player = PlayerController(
+      engine,
+      StreamingResolver(),
+      MemoryLibrary(),
+    );
+    final networkLock = FakeNetworkLock();
+    final handler = BPlayerAudioHandler(player, networkLock: networkLock);
+    addTearDown(() async {
+      await handler.close();
+      await player.shutdown();
+      player.dispose();
+    });
+    await player.start([
+      const Track(
+        id: 'remote',
+        title: 'Remote chapter',
+        kind: SourceKind.bilibili,
+        source: 'BV1xx411c7mD',
+      ),
+    ], 0);
+    await handler.settleNetworkLock();
+    expect(networkLock.states, [true]);
+    await handler.onTaskRemoved();
+    expect(networkLock.states, [true]);
+    await handler.pause();
+    await handler.settleNetworkLock();
+    expect(networkLock.states, [true, false]);
+    await handler.play();
+    await handler.settleNetworkLock();
+    expect(networkLock.states, [true, false, true]);
+    await handler.close();
+    expect(networkLock.states, [true, false, true, false]);
+  });
+
+  test('local playback never owns the Wi-Fi lock', () async {
+    final engine = FakeEngine();
+    final player = PlayerController(engine, FakeResolver(), MemoryLibrary());
+    final networkLock = FakeNetworkLock();
+    final handler = BPlayerAudioHandler(player, networkLock: networkLock);
+    addTearDown(() async {
+      await handler.close();
+      await player.shutdown();
+      player.dispose();
+    });
+    await player.start([track], 0);
+    await handler.settleNetworkLock();
+    expect(networkLock.states, isEmpty);
+  });
 
   testWidgets(
     'continuous positions are extrapolated, not continuously broadcast',

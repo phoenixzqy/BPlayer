@@ -264,7 +264,9 @@ background-audio configuration. Screen lock/backgrounding does not dispose the
 player. System play/pause, seek, next/previous and metadata use the same player
 controller as the app; there is no second playback engine. On Android, active
 playback remains owned by the foreground media service when the app's recent
-task is removed. Force-stop and OS process termination still stop playback.
+task is removed. Remote playback holds a playback-scoped Wi-Fi lock while active
+and refreshes its ephemeral URL once after a transient transport failure.
+Force-stop and OS process termination still stop playback.
 
 Disconnecting a headset pauses playback. Reconnect can resume only a pause
 caused by route loss, for the same eligible output within ten minutes, after
