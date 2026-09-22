@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -24,102 +25,167 @@ Future<void> main() async {
   }
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  final directory = await Directory(
-    '${(await getTemporaryDirectory()).path}/android-playback-probe',
-  ).create(recursive: true);
-  final audio = '${directory.path}/synthetic.wav';
-  await Isolate.run(() => _writeAudio(audio));
-  final repository = await SqliteLibrary.open(
-    databaseFactory,
-    '${directory.path}/library.db',
-  );
-  final engine = MediaKitEngine();
-  final session = await PlatformMobileAudioSession.create();
-  final player = PlayerController(
-    engine,
-    _ProbeResolver(audio),
-    repository,
-    audioFocus: session,
-  );
-  final binding = await MobileAudioService.initialize(
-    player: player,
-    session: session,
-    notificationChannelName: 'SYNTHETIC playback probe',
-  );
+  Directory? directory;
+  SqliteLibrary? repository;
+  MediaKitEngine? engine;
+  PlatformMobileAudioSession? session;
+  PlayerController? player;
+  MobileAudioService? binding;
+  StreamSubscription<dynamic>? errors;
+  HttpServer? server;
   var nativeErrors = 0;
-  final errors = engine.errors.listen((_) => nativeErrors++);
-  runApp(
-    const MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: Text('ANDROID PLAYBACK PROBE\nSYNTHETIC AUDIO ONLY'),
-        ),
-      ),
-    ),
-  );
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
+  Object? failure;
+  StackTrace? failureStack;
+  final cleanupFailures = <({Object error, StackTrace stack})>[];
+  Future<void> cleanUp(FutureOr<void> Function() action) async {
+    try {
+      await action();
+    } catch (error, stack) {
+      cleanupFailures.add((error: error, stack: stack));
+    }
+  }
+
   try {
-    await for (final request in server) {
-      final action = request.uri.path;
-      try {
-        if (request.method == 'POST' &&
-            (action == '/local' || action == '/stream')) {
-          await player.stop();
-          for (var index = 0; index < 2; index++) {
-            await repository.savePosition(
-              '${action.substring(1)}-$index',
-              Duration.zero,
-            );
+    try {
+      directory = await Directory(
+        '${(await getTemporaryDirectory()).path}/android-playback-probe',
+      ).create(recursive: true);
+      final audio = '${directory.path}/synthetic.wav';
+      await Isolate.run(() => _writeAudio(audio));
+      repository = await SqliteLibrary.open(
+        databaseFactory,
+        '${directory.path}/library.db',
+      );
+      engine = MediaKitEngine();
+      session = await PlatformMobileAudioSession.create();
+      player = PlayerController(
+        engine,
+        _ProbeResolver(audio),
+        repository,
+        audioFocus: session,
+      );
+      binding = await MobileAudioService.initialize(
+        player: player,
+        session: session,
+        notificationChannelName: 'SYNTHETIC playback probe',
+      );
+      errors = engine.errors.listen((_) => nativeErrors++);
+      runApp(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: Text('ANDROID PLAYBACK PROBE\nSYNTHETIC AUDIO ONLY'),
+            ),
+          ),
+        ),
+      );
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
+      await for (final request in server) {
+        final action = request.uri.path;
+        try {
+          if (request.method == 'POST' &&
+              (action == '/local' || action == '/stream')) {
+            await player.stop();
+            for (var index = 0; index < 2; index++) {
+              await repository.savePosition(
+                '${action.substring(1)}-$index',
+                Duration.zero,
+              );
+            }
+            await player.start([
+              for (var index = 0; index < 2; index++)
+                Track(
+                  id: '${action.substring(1)}-$index',
+                  title: 'Synthetic chapter ${index + 1}',
+                  kind: SourceKind.local,
+                  source: action.substring(1),
+                  duration: const Duration(minutes: 15),
+                ),
+            ], 0);
+          } else if (request.method == 'POST' && action == '/close') {
+            request.response.write('closed');
+            await request.response.close();
+            break;
+          } else if (request.method != 'GET' || action != '/state') {
+            request.response.statusCode = HttpStatus.notFound;
+            await request.response.close();
+            continue;
           }
-          await player.start([
-            for (var index = 0; index < 2; index++)
-              Track(
-                id: '${action.substring(1)}-$index',
-                title: 'Synthetic chapter ${index + 1}',
-                kind: SourceKind.local,
-                source: action.substring(1),
-                duration: const Duration(minutes: 15),
-              ),
-          ], 0);
-        } else if (request.method == 'POST' && action == '/close') {
-          request.response.write('closed');
-          await request.response.close();
-          break;
-        } else if (request.method != 'GET' || action != '/state') {
-          request.response.statusCode = HttpStatus.notFound;
-          await request.response.close();
-          continue;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'playing': player.isPlaying,
+              'loading': player.loading,
+              'buffering': player.buffering,
+              'streaming': player.isStreaming,
+              'positionMs': player.position.value.inMilliseconds,
+              'nativePositionMs': engine.player.state.position.inMilliseconds,
+              'track': player.current?.id,
+              'error': player.errorMessage?.key.name,
+              'nativeErrors': nativeErrors,
+            }),
+          );
+        } catch (error, stack) {
+          request.response.statusCode = HttpStatus.internalServerError;
+          request.response.write('Synthetic probe command failed');
+          debugPrint('$error\n$stack');
         }
-        request.response.headers.contentType = ContentType.json;
-        request.response.write(
-          jsonEncode({
-            'playing': player.isPlaying,
-            'loading': player.loading,
-            'buffering': player.buffering,
-            'streaming': player.isStreaming,
-            'positionMs': player.position.value.inMilliseconds,
-            'nativePositionMs': engine.player.state.position.inMilliseconds,
-            'track': player.current?.id,
-            'error': player.errorMessage?.key.name,
-            'nativeErrors': nativeErrors,
-          }),
-        );
-      } catch (error, stack) {
-        request.response.statusCode = HttpStatus.internalServerError;
-        request.response.write('Synthetic probe command failed');
-        debugPrint('$error\n$stack');
+        await request.response.close();
       }
-      await request.response.close();
+    } catch (error, stack) {
+      failure = error;
+      failureStack = stack;
     }
   } finally {
-    await server.close(force: true);
-    await errors.cancel();
-    await binding?.dispose();
-    await player.shutdown();
-    player.dispose();
-    await session?.dispose();
-    await repository.close();
-    await directory.delete(recursive: true);
+    await cleanUp(() => server?.close(force: true));
+    await cleanUp(() => errors?.cancel());
+    await cleanUp(() => binding?.dispose());
+    if (player case final ownedPlayer?) {
+      await cleanUp(ownedPlayer.shutdown);
+      await cleanUp(ownedPlayer.dispose);
+    } else {
+      await cleanUp(() => engine?.dispose());
+    }
+    await cleanUp(() => session?.dispose());
+    await cleanUp(() => repository?.close());
+    await cleanUp(() => directory?.delete(recursive: true));
+  }
+
+  if (failure != null) {
+    if (cleanupFailures.isEmpty) {
+      Error.throwWithStackTrace(failure, failureStack!);
+    }
+    Error.throwWithStackTrace(
+      _ProbeFailure(failure, cleanupFailures),
+      failureStack!,
+    );
+  }
+  if (cleanupFailures.isNotEmpty) {
+    final first = cleanupFailures.first;
+    if (cleanupFailures.length == 1) {
+      Error.throwWithStackTrace(first.error, first.stack);
+    }
+    Error.throwWithStackTrace(
+      _ProbeFailure(null, cleanupFailures),
+      first.stack,
+    );
+  }
+}
+
+class _ProbeFailure implements Exception {
+  const _ProbeFailure(this.failure, this.cleanupFailures);
+
+  final Object? failure;
+  final List<({Object error, StackTrace stack})> cleanupFailures;
+
+  @override
+  String toString() {
+    final buffer = StringBuffer('Android playback probe failed');
+    if (failure != null) buffer.write(': $failure');
+    for (final cleanup in cleanupFailures) {
+      buffer.write('\nCleanup failed: ${cleanup.error}\n${cleanup.stack}');
+    }
+    return buffer.toString();
   }
 }
 

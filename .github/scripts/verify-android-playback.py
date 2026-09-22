@@ -131,9 +131,12 @@ def main():
         assert match, stacks
         adb("shell", "am", "stack", "remove", match[1])
         wait_for_android(
-            lambda: PACKAGE not in adb("shell", "am", "stack", "list"),
+            task_absent,
             "removing the app task",
         )
+
+    def task_absent():
+        return PACKAGE not in adb("shell", "am", "stack", "list")
 
     def wait_for_probe():
         deadline = time.monotonic() + 30
@@ -223,6 +226,7 @@ def main():
             )
             sent = AudioHandler.bytes_sent
             advancing(args.screen_off_seconds)
+            assert "mWakefulness=Asleep" in adb("shell", "dumpsys", "power")
             assert_service()
             if source == "stream":
                 assert AudioHandler.bytes_sent - sent > BYTE_RATE * 60
@@ -239,12 +243,14 @@ def main():
         # Removing this exact app task invokes task removal, not force-stop.
         remove_task()
         advancing(60)
+        assert task_absent(), "BPlayer task returned during headless playback"
         assert_service()
         dispatch("pause")
         wait_for(lambda value: not value["playing"])
         dispatch("play")
         wait_for(lambda value: value["playing"])
         advancing(10)
+        assert task_absent(), "BPlayer task returned after headless OS controls"
         adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity")
         assert adb("shell", "pidof", PACKAGE).strip() == pid
         advancing(10)
