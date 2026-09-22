@@ -22,41 +22,35 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
+      build_name: ${{ steps.release.outputs.build_name }}
+      build_number: ${{ steps.release.outputs.build_number }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Validate release version
+      - name: Test release version allocation
+        run: python3 -m unittest discover -s .github/scripts -p 'test_release_version.py'
+
+      - name: Create read-only Pages repository token
+        id: pages-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.PAGES_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PAGES_RELEASE_APP_PRIVATE_KEY }}
+          owner: phoenixzqy
+          repositories: phoenixzqy.github.io
+          permission-contents: read
+
+      - name: Allocate release version
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
+          PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "Releases must be dispatched from the main branch." >&2
-            exit 1
-          fi
-
-          version="$(sed -n 's/^version: //p' pubspec.yaml)"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]; then
-            echo "pubspec.yaml has an unsupported release version: $version" >&2
-            exit 1
-          fi
-
-          tag="bplayer-v$version"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-             git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1 ||
-             gh release view "$tag" --repo "$PAGES_REPOSITORY" >/dev/null 2>&1 ||
-             git ls-remote --exit-code --tags \
-               "https://github.com/$PAGES_REPOSITORY.git" "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "Release tag $tag already exists in BPlayer or the public app repository. Bump pubspec.yaml before releasing." >&2
-            exit 1
-          fi
-
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          python3 .github/scripts/release_version.py
 
   android:
     name: Build Android
@@ -85,6 +79,8 @@ jobs:
       - name: Build self-signed Android packages
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NAME: ${{ needs.prepare.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
           BPLAYER_ANDROID_KEYSTORE: ${{ runner.temp }}/bplayer-release.jks
           BPLAYER_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           BPLAYER_ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
@@ -102,8 +98,8 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" |
             base64 --decode > "$BPLAYER_ANDROID_KEYSTORE"
           flutter pub get --enforce-lockfile
-          flutter build apk --release
-          flutter build appbundle --release
+          flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f |
             sort -V |
@@ -161,10 +157,12 @@ jobs:
       - name: Build ad-hoc signed iOS package
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NAME: ${{ needs.prepare.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
           output="$RUNNER_TEMP/release"
           payload="$RUNNER_TEMP/ios-payload/Payload"
@@ -211,10 +209,12 @@ jobs:
       - name: Build ad-hoc signed macOS package
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NAME: ${{ needs.prepare.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter build macos --release
+          flutter build macos --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
           output="$RUNNER_TEMP/release"
           mkdir -p "$output"
@@ -264,6 +264,8 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NAME: ${{ needs.prepare.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
           WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
           WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
         run: |
@@ -273,7 +275,9 @@ jobs:
               throw "Windows release signing credentials are incomplete."
           }
           flutter pub get --enforce-lockfile
-          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { throw "Flutter dependency resolution failed." }
+          flutter build windows --release --build-name "$env:BUILD_NAME" --build-number "$env:BUILD_NUMBER"
+          if ($LASTEXITCODE -ne 0) { throw "Flutter Windows build failed." }
 
           $output = Join-Path $env:RUNNER_TEMP "release"
           $signed = Join-Path $env:RUNNER_TEMP "signed-windows"
@@ -318,6 +322,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: release-source
+          persist-credentials: false
+
       - name: Create Pages repository token
         id: pages-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -327,6 +337,13 @@ jobs:
           owner: phoenixzqy
           repositories: phoenixzqy.github.io
           permission-contents: write
+
+      - name: Reject version collisions and stale retries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 release-source/.github/scripts/release_version.py --check-publish "$VERSION"
 
       - name: Check out public app repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

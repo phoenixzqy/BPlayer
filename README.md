@@ -428,6 +428,12 @@ Pinned validation SDK: **Flutter 3.47.5 / Dart 3.13.4**, stable framework
 Windows requires Visual Studio's **Desktop development with C++** workload.
 No Android SDK is required for this Windows development cycle.
 
+Select checks using [the change-scoped development skill](.github/skills/flutter-dev-cycle/SKILL.md).
+UI/widget flows and visual checks are required only for UI-affecting changes.
+Release/CI-only changes use focused script/workflow checks and relevant package
+builds; non-UI logic and native changes use their affected tests. The commands
+below describe the broad cycle, not a mandatory checklist for every change.
+
 ```sh
 flutter pub get
 dart format --output=none --set-exit-if-changed lib test integration_test
@@ -489,7 +495,8 @@ otherwise screenshots use light theme. No fixture requests Bilibili credentials
 or silently replaces live results.
 
 From WSL, use the checked-in `.github/scripts/flutter-win.sh` bridge; its
-`verify` action is the repository's native Windows verification entry point.
+`verify` action runs the full native Windows cycle, including UI flows; use
+narrower checks for changes that do not affect UI.
 The bridge detects Windows Flutter on PATH or the scoped installation at
 `%LOCALAPPDATA%\BPlayerToolchain\flutter` and stages source under
 `%LOCALAPPDATA%\BPlayerBuilds`. `flutter-win.sh path` prints that build directory.
@@ -539,14 +546,31 @@ not allocate a video controller or surface.
 
 ### Manual cross-platform releases
 
-Run the **Release** workflow from the `main` branch in GitHub Actions after
-updating the `version` in `pubspec.yaml`. A successful run creates a prerelease
-tagged `bplayer-v<version>` in both this private repository and the public
-`phoenixzqy/phoenixzqy.github.io` app repository, with Android APK/AAB, iOS IPA,
+Run the **Release** workflow from the `main` branch in GitHub Actions; no version
+input or manual version bump is needed. The workflow reads all release tags and
+releases (including drafts) in both repositories, then increments the latest
+semantic version's patch and the highest build number independently:
+`0.7.4+11` becomes `0.7.5+12`, then `0.7.6+13`. The `version` in `pubspec.yaml`
+is a minimum for each component (semantic version and build number), so raising it can start a
+new minor or major release. With no release history, that minimum is used,
+with a build number of at least 1. Release automation does not commit version
+bumps to `main`.
+
+The allocated version is embedded in every native build and used for its
+filenames, release tag, and public download manifest. A successful run creates a
+prerelease tagged `bplayer-v<version>` in both this private repository and the
+public `phoenixzqy/phoenixzqy.github.io` app repository, with Android APK/AAB, iOS IPA,
 macOS app ZIP, and Windows x64 ZIP assets plus SHA-256 manifests. It then
 validates and updates the public `/releases/bplayer/latest/manifest.json` used by
-the Pages download UI. The workflow rejects duplicate versions in either
-repository and dispatches from branches other than `main`.
+the Pages download UI. Dispatches from branches other than `main` are rejected.
+Runs are serialized. Before publishing, the workflow checks both repositories
+again and rejects collisions or stale retries rather than replacing a newer
+download-page entry. A failure before publication does not consume a version;
+leftover tags or drafts do count as used. Re-running failed jobs retains the
+original allocation; if another release has overtaken it, start a new workflow
+dispatch instead. Re-running all jobs allocates again and rebuilds all packages.
+History lookup failures stop the run instead of guessing a version. Keep the
+newest release/tag when managing history manually; retention preserves it.
 
 Cross-repository publishing uses a GitHub App installed only on
 `phoenixzqy/phoenixzqy.github.io` with Contents read/write permission. Store its

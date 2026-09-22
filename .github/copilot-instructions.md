@@ -13,7 +13,8 @@ URL immediately before streaming unless a permitted local download is present.
 
 ## Required skills
 
-- Use `.github/skills/flutter-dev-cycle` for every implementation change.
+- Use `.github/skills/flutter-dev-cycle` to select validation appropriate to each
+  implementation change; the full UI cycle is not required for every change.
 - Use `.github/skills/flutter-performance-first` before designing, implementing,
   or reviewing runtime behavior.
 - Use `.github/skills/adaptive-player-design` for UI and interaction work.
@@ -69,9 +70,15 @@ URL immediately before streaming unless a permitted local download is present.
   waveform generation off the UI isolate.
 - Use lazy, bounded collections and caches. Never retain unbounded artwork,
   search results, playback events, logs, or downloaded temporary files.
-- Run the Windows-native verification cycle after every meaningful change. Its
-  compact viewport is the fast cross-platform UI check, not proof that Android
-  or iOS background audio and lifecycle behavior work.
+- Scope verification to the changed behavior. Run UI/widget flows, compact
+  viewport checks, goldens, and screenshots only for UI-affecting changes
+  (including interaction state, localization, assets, and UI dependencies).
+  Release/CI/script-only changes need focused script/workflow tests and relevant
+  build/package checks, not UI flows. Shared non-UI logic needs targeted tests;
+  native behavior needs the affected native integration checks.
+- Keep Windows as the fast native verification host and build when application
+  compilation or packaging is affected. Compact viewport checks are not proof
+  that Android or iOS background audio and lifecycle behavior work.
 - Do not install or configure an Android SDK during routine development. Add
   native mobile validation only when requested or before a mobile release.
 - Keep all durable LLM guidance under `.github`. Root-level compatibility files

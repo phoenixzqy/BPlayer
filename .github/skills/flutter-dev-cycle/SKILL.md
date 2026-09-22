@@ -1,6 +1,6 @@
 ---
 name: flutter-dev-cycle
-description: Run BPlayer's Windows-first Flutter development cycle from WSL, including formatting, analysis, tests, compact mobile-shaped UI coverage, integration tests, and a Windows build. Use for every Flutter or Dart implementation change.
+description: Select change-scoped verification for BPlayer from WSL. Use for every implementation change; run UI flows only for UI-affecting changes, targeted checks for logic/native code, and workflow/package checks for release changes.
 ---
 
 # Windows-first Flutter development cycle
@@ -44,13 +44,26 @@ isolation: media_kit's debug hot-restart pointer file is keyed only by PID, and
 Windows PID reuse can otherwise dereference a stale pointer from an earlier
 process. This is test-host isolation, not a production playback workaround.
 
-```bash
-.github/scripts/flutter-win.sh verify
-```
+## Change-scoped inner loop
 
-## Required inner loop
+Choose the smallest validation that proves the changed behavior. Do not run the
+full `verify` cycle merely because a file changed.
 
-For a meaningful change, run:
+| Changed surface | Required validation |
+|---|---|
+| Release workflow, CI, or tooling only | Focused script tests and workflow/shell validation. Build and inspect affected package metadata, signatures, or assets when their generation changes. Do not run UI flows. |
+| Documentation or instructions only | Check directly related documentation tests if present. No application build or UI flows. |
+| Shared non-UI Dart/domain/provider logic | Formatting, analysis, and targeted unit/contract tests. Build when compilation, dependencies, or platform integration is affected. |
+| Native playback, storage, networking, or lifecycle | Targeted tests plus the affected real-native integration checks and relevant platform build. No unrelated UI flows. |
+| UI, navigation, interaction state, localization, themes, rendered assets, or UI-affecting dependencies | Formatting, analysis, targeted widget/interaction tests at the affected viewports below, and a Windows build. Use screenshot/golden checks when rendered UI changes. |
+
+Determine UI impact by behavior, not just file location: a controller or
+dependency change that changes visible state or navigation is UI-related.
+Conversely, release numbering and signing changes do not require browsing or
+playback UI flows when application behavior is unchanged.
+
+Use the full cycle for broad changes that actually span its surfaces, or when
+explicitly requested:
 
 ```bash
 .github/scripts/flutter-win.sh verify
@@ -58,9 +71,11 @@ For a meaningful change, run:
 
 `verify` performs lockfile-enforced dependency resolution, formatting
 verification, static analysis, unit/widget tests, Windows integration tests, and
-`flutter build windows`. Do not replace the build with tests alone.
+`flutter build windows`. It intentionally includes UI and native flows and is
+not the default for release/CI-only or other narrowly scoped work. Do not
+replace a required build with tests alone.
 
-Use narrower actions while iterating:
+Use the affected actions while iterating and for final verification:
 
 ```bash
 .github/scripts/flutter-win.sh analyze
@@ -87,19 +102,27 @@ and assets under `build/windows/x64/demo/runner/Release/`.
 `frames` runs profile-mode integration through `flutter drive`; the installed
 Flutter does not support `flutter test --profile`.
 
-Fix failures at their cause. Do not disable analyzers, skip tests, update
-goldens blindly, or substitute a Linux/web build for the required Windows build.
+The `test` action runs the whole unit/widget suite; for a non-UI change, run
+only the affected test files with the Windows Flutter SDK in the isolated
+workspace (`flutter-win.sh path`). Likewise, `integration` runs every native
+test; prefer a relevant narrower action or test-file selector.
+
+Fix failures at their cause. Selecting relevant tests is not permission to
+disable them or ignore failures. Do not suppress diagnostics, update goldens
+blindly, or substitute a Linux/web build for a required Windows build.
 
 ## Compact viewport contract
 
-Every screen and major state needs widget coverage at these logical sizes:
+For UI-affecting changes, affected screens and major states need widget
+coverage at these logical sizes:
 
 - Compact phone: `390 x 844`
 - Narrow phone: `360 x 800`
 - Medium/tablet: `700 x 900`
 - Expanded desktop: `1280 x 800`
 
-The compact phone size is mandatory in the Windows-hosted test cycle. Set the
+The compact phone size is mandatory when validating UI changes, not for
+release/CI-only or non-UI changes. Set the
 test view explicitly and restore it after each test. Prefer modern
 `tester.view.physicalSize` and `tester.view.devicePixelRatio` APIs supported by
 the pinned Flutter SDK rather than deprecated window overrides.
