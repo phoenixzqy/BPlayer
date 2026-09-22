@@ -82,21 +82,48 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build unsigned Android packages
+      - name: Build self-signed Android packages
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BPLAYER_ANDROID_KEYSTORE: ${{ runner.temp }}/bplayer-release.jks
+          BPLAYER_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BPLAYER_ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          BPLAYER_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" ||
+                -z "$BPLAYER_ANDROID_KEYSTORE_PASSWORD" ||
+                -z "$BPLAYER_ANDROID_KEY_ALIAS" ||
+                -z "$BPLAYER_ANDROID_KEY_PASSWORD" ]]; then
+            echo "Android release signing credentials are incomplete." >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" |
+            base64 --decode > "$BPLAYER_ANDROID_KEYSTORE"
           flutter pub get --enforce-lockfile
           flutter build apk --release
           flutter build appbundle --release
 
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f |
+            sort -V |
+            tail -n 1)"
+          if [[ -z "$apksigner" ]]; then
+            echo "Android SDK apksigner was not found." >&2
+            exit 1
+          fi
+          "$apksigner" verify --verbose --print-certs \
+            build/app/outputs/flutter-apk/app-release.apk
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab |
+            grep -F "jar verified."
+
           output="$RUNNER_TEMP/release"
           mkdir -p "$output"
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "$output/BPlayer-$VERSION-android-unsigned.apk"
+            "$output/BPlayer-$VERSION-android-selfsigned.apk"
           cp build/app/outputs/bundle/release/app-release.aab \
-            "$output/BPlayer-$VERSION-android-unsigned.aab"
+            "$output/BPlayer-$VERSION-android-selfsigned.aab"
+          rm -f "$BPLAYER_ANDROID_KEYSTORE"
           (
             cd "$output"
             sha256sum ./* > "BPlayer-$VERSION-android.sha256"
@@ -128,7 +155,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build unsigned iOS package
+      - name: Build ad-hoc signed iOS package
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
@@ -138,10 +165,15 @@ jobs:
 
           output="$RUNNER_TEMP/release"
           payload="$RUNNER_TEMP/ios-payload/Payload"
+          app="build/ios/iphoneos/Runner.app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=4 "$app" 2>&1 |
+            grep -F "Signature=adhoc"
           mkdir -p "$output" "$payload"
-          cp -R build/ios/iphoneos/Runner.app "$payload/"
+          cp -R "$app" "$payload/"
           ditto -c -k --sequesterRsrc --keepParent \
-            "$payload" "$output/BPlayer-$VERSION-ios-unsigned.ipa"
+            "$payload" "$output/BPlayer-$VERSION-ios-adhoc-signed.ipa"
           (
             cd "$output"
             shasum -a 256 ./* > "BPlayer-$VERSION-ios.sha256"
@@ -173,7 +205,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build macOS package
+      - name: Build ad-hoc signed macOS package
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
@@ -188,8 +220,12 @@ jobs:
             echo "The macOS release app was not produced." >&2
             exit 1
           fi
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=4 "$app" 2>&1 |
+            grep -F "Signature=adhoc"
           ditto -c -k --sequesterRsrc --keepParent \
-            "$app" "$output/BPlayer-$VERSION-macos-unsigned.zip"
+            "$app" "$output/BPlayer-$VERSION-macos-adhoc-signed.zip"
           (
             cd "$output"
             shasum -a 256 ./* > "BPlayer-$VERSION-macos.sha256"
@@ -225,17 +261,38 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64) -or
+              [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PASSWORD)) {
+              throw "Windows release signing credentials are incomplete."
+          }
           flutter pub get --enforce-lockfile
           flutter build windows --release
 
           $output = Join-Path $env:RUNNER_TEMP "release"
+          $signed = Join-Path $env:RUNNER_TEMP "signed-windows"
+          $pfx = Join-Path $env:RUNNER_TEMP "bplayer-signing.pfx"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
-          $archive = Join-Path $output "BPlayer-$env:VERSION-windows-x64-unsigned.zip"
-          & .github/scripts/package-windows.ps1 `
-            -ReleaseDirectory build/windows/x64/runner/Release `
-            -OutputPath $archive
+          try {
+              [IO.File]::WriteAllBytes(
+                  $pfx,
+                  [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64)
+              )
+              & .github/scripts/sign-windows-dev.ps1 `
+                -ReleaseDirectory build/windows/x64/runner/Release `
+                -OutputDirectory $signed `
+                -PfxPath $pfx `
+                -PfxPassword $env:WINDOWS_SIGNING_PASSWORD
+              $archive = Join-Path $output "BPlayer-$env:VERSION-windows-x64-selfsigned.zip"
+              & .github/scripts/package-windows.ps1 `
+                -ReleaseDirectory $signed `
+                -OutputPath $archive
+          } finally {
+              Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Upload Windows package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -293,11 +350,12 @@ jobs:
           APP_SLUG: ${{ steps.pages-token.outputs.app-slug }}
         run: |
           set -euo pipefail
-          notes="Automated unsigned development build from BPlayer commit \`$RELEASE_SHA\`.
+          notes="Automated signed development build from BPlayer commit \`$RELEASE_SHA\`.
 
-          Android is not release-signed. iOS is not code-signed. macOS is not
-          distribution-signed or notarized. Windows is not Authenticode-signed.
-          Verify each package against the SHA-256 value on the download page."
+          Android and Windows use stable self-signed development identities.
+          iOS and macOS use ad-hoc signatures and are not App Store or Developer
+          ID distributions. Verify each package against the SHA-256 value on
+          the download page."
 
           GH_TOKEN="$PRIVATE_TOKEN" gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
@@ -344,7 +402,8 @@ jobs:
             local platform="$2"
             local architecture="$3"
             local file="$4"
-            local install_notes="$5"
+            local signing="$5"
+            local install_notes="$6"
             local bytes
             local sha256
             bytes="$(stat -c '%s' "release/$file")"
@@ -357,6 +416,7 @@ jobs:
               --arg url "https://github.com/$PAGES_REPOSITORY/releases/download/$TAG/$file" \
               --argjson bytes "$bytes" \
               --arg sha256 "$sha256" \
+              --arg signing "$signing" \
               --arg installNotes "$install_notes" \
               '{
                 name: $name,
@@ -366,7 +426,7 @@ jobs:
                 url: $url,
                 bytes: $bytes,
                 sha256: $sha256,
-                signing: "unsigned",
+                signing: $signing,
                 installNotes: $installNotes
               }' >> "$asset_stream"
           }
@@ -374,32 +434,37 @@ jobs:
             "Android APK" \
             "android" \
             "universal" \
-            "BPlayer-$VERSION-android-unsigned.apk" \
-            "Unsigned development APK. It must be signed before Android will install it."
+            "BPlayer-$VERSION-android-selfsigned.apk" \
+            "self-signed" \
+            "Installable self-signed development APK. Future BPlayer upgrades must use the same signing identity."
           add_asset \
             "Android App Bundle" \
             "android" \
             "universal" \
-            "BPlayer-$VERSION-android-unsigned.aab" \
-            "Unsigned publishing bundle for authorized testing or store preparation; it is not directly installable."
+            "BPlayer-$VERSION-android-selfsigned.aab" \
+            "self-signed" \
+            "Signed publishing bundle for authorized testing or store preparation; it is not directly installable."
           add_asset \
             "iOS application archive" \
             "ios" \
             "arm64" \
-            "BPlayer-$VERSION-ios-unsigned.ipa" \
-            "Requires authorized signing and provisioning before installation on an iPhone or iPad."
+            "BPlayer-$VERSION-ios-adhoc-signed.ipa" \
+            "ad-hoc" \
+            "Ad-hoc signed development archive. It still requires authorized signing and provisioning before installation on an iPhone or iPad."
           add_asset \
             "macOS application" \
             "macos" \
             "universal" \
-            "BPlayer-$VERSION-macos-unsigned.zip" \
-            "Unsigned and not notarized. Follow macOS and organization security policy before use."
+            "BPlayer-$VERSION-macos-adhoc-signed.zip" \
+            "ad-hoc" \
+            "Ad-hoc signed but not notarized. Follow macOS and organization security policy before use."
           add_asset \
             "Windows application" \
             "windows" \
             "x64" \
-            "BPlayer-$VERSION-windows-x64-unsigned.zip" \
-            "Extract the complete ZIP and keep every file together. The executable is not Authenticode-signed."
+            "BPlayer-$VERSION-windows-x64-selfsigned.zip" \
+            "self-signed" \
+            "Extract the complete ZIP and keep every file together. The executable has a stable self-signed Authenticode development signature."
 
           published_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           manifest="pages-site/releases/bplayer/latest/manifest.json"
@@ -416,7 +481,7 @@ jobs:
                 notes: [
                   "Cross-platform development packages built from one pinned BPlayer source revision.",
                   "Release assets are mirrored publicly while the application source remains private.",
-                  "All packages are unsigned development builds; review each package note before use."
+                  "Android and Windows are self-signed; iOS and macOS are ad-hoc signed development builds."
                 ],
                 assets: .
               }

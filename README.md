@@ -536,9 +536,21 @@ complete PEM private key in the Actions secret
 `PAGES_RELEASE_APP_PRIVATE_KEY`. The workflow exchanges those credentials for a
 short-lived installation token; do not store a generated token.
 
-These are development artifacts: Android is not release-signed, iOS is not
-code-signed, macOS is not distribution-signed or notarized, and Windows is not
-Authenticode-signed. The iOS IPA therefore requires signing before installation.
+Release signing requires these additional BPlayer Actions values:
+
+- variable `ANDROID_KEY_ALIAS`;
+- secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, and
+  `ANDROID_KEY_PASSWORD`;
+- secrets `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PASSWORD`.
+
+Android uses a persistent self-signed release keystore, producing an installable
+APK and a signed AAB. Windows uses a persistent `CN=BPlayer Development`
+self-signed Authenticode certificate. Keep both private identities stable so
+future builds retain their publisher identity. iOS and macOS are ad-hoc signed;
+the iOS IPA still requires authorized signing and provisioning before
+installation, while macOS is not notarized. These remain development artifacts,
+not publicly trusted store distributions.
+
 Workflow transfer artifacts expire after one day; the release assets are the
 durable copies. After each successful publish, only the newest 20
 `bplayer-v*` automated releases and their tags are retained in each repository.

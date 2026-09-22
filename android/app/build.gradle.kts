@@ -4,6 +4,28 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseKeystorePath = System.getenv("BPLAYER_ANDROID_KEYSTORE")
+val releaseKeystorePassword = System.getenv("BPLAYER_ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("BPLAYER_ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("BPLAYER_ANDROID_KEY_PASSWORD")
+val releaseSigningValues = listOf(
+    releaseKeystorePath,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+)
+val releaseSigningConfigured = releaseSigningValues.all { !it.isNullOrBlank() }
+val releaseSigningPartiallyConfigured = releaseSigningValues.any { !it.isNullOrBlank() }
+val releaseBuildRequested =
+    gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+
+if (releaseSigningPartiallyConfigured && !releaseSigningConfigured) {
+    throw GradleException("All BPLAYER_ANDROID_* signing values must be provided together.")
+}
+if (releaseBuildRequested && !releaseSigningConfigured) {
+    throw GradleException("Android release builds require the BPlayer release signing keystore.")
+}
+
 android {
     namespace = "dev.bplayer.bplayer"
     compileSdk = flutter.compileSdkVersion
@@ -29,6 +51,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword!!
+                keyAlias = releaseKeyAlias!!
+                keyPassword = releaseKeyPassword!!
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
 }
 
 kotlin {
