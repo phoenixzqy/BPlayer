@@ -317,6 +317,8 @@ jobs:
             --latest=false
 
           cleanup_releases() {
+            local status=$?
+            trap - ERR
             set +e
             GH_TOKEN="$PRIVATE_TOKEN" gh release delete "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
@@ -326,6 +328,7 @@ jobs:
               --repo "$PAGES_REPOSITORY" \
               --cleanup-tag \
               --yes
+            exit "$status"
           }
           trap cleanup_releases ERR
 
@@ -446,7 +449,7 @@ jobs:
             --latest=false
 
           GH_TOKEN="$PAGES_TOKEN" gh auth setup-git
-          git -C pages-site push origin HEAD:master
+          GH_TOKEN="$PAGES_TOKEN" git -C pages-site push origin HEAD:master
           trap - ERR
 
       - name: Retain newest 20 automated releases
