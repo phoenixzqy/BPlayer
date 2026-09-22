@@ -97,11 +97,18 @@ class DownloadController extends ChangeNotifier {
   final Set<String> _pauseRequested = {};
   int _enqueueRevision = 0;
   int _lastEnqueuedCount = 0;
+  final Set<String> _batchTrackIds = {};
+  final Set<String> _batchSettledTrackIds = {};
   bool get busy => _busy || _queue.isNotEmpty || _maintaining;
   bool get transferring => _busy;
   int get queuedCount => _queue.length;
   int get enqueueRevision => _enqueueRevision;
   int get lastEnqueuedCount => _lastEnqueuedCount;
+  int get batchCompletedCount => _batchSettledTrackIds.length;
+  int get batchTotalCount => _batchTrackIds.length;
+  bool get batchInProgress =>
+      _batchTrackIds.isNotEmpty &&
+      _batchSettledTrackIds.length < _batchTrackIds.length;
   bool canSaveAlbum(Album album) => album.tracks.any(
     (track) =>
         canSaveAudio(track) &&
@@ -208,6 +215,18 @@ class DownloadController extends ChangeNotifier {
     if (items.length + newItems > 200) {
       throw const AppFailure.localized(MessageKey.offlineListLimit);
     }
+    if (additions.isNotEmpty) {
+      if (_jobs.isEmpty &&
+          _batchTrackIds.isNotEmpty &&
+          additions.every((track) => !_batchTrackIds.contains(track.id))) {
+        _batchTrackIds.clear();
+        _batchSettledTrackIds.clear();
+      }
+      for (final track in additions) {
+        _batchTrackIds.add(track.id);
+        _batchSettledTrackIds.remove(track.id);
+      }
+    }
     final jobs = <_QueuedDownload>[];
     for (final track in unique.values) {
       final existing = _jobs[track.id];
@@ -256,6 +275,8 @@ class DownloadController extends ChangeNotifier {
           notifyListeners();
         } finally {
           _jobs.remove(job.track.id);
+          _batchSettledTrackIds.add(job.track.id);
+          if (!_closing) notifyListeners();
           if (!job.done.isCompleted) {
             if (unexpected == null) {
               job.done.complete();
@@ -448,6 +469,7 @@ class DownloadController extends ChangeNotifier {
     for (final job in queued) {
       _queue.remove(job);
       _jobs.remove(job.track.id);
+      _batchSettledTrackIds.add(job.track.id);
       final previous = items[job.track.id];
       items[job.track.id] = DownloadItem(
         job.track,
@@ -472,6 +494,7 @@ class DownloadController extends ChangeNotifier {
     for (final job in _queue) {
       items[job.track.id] = DownloadItem(job.track, DownloadState.cancelled);
       _jobs.remove(job.track.id);
+      _batchSettledTrackIds.add(job.track.id);
       if (!job.done.isCompleted) job.done.complete();
     }
     _queue.clear();
@@ -531,6 +554,8 @@ class DownloadController extends ChangeNotifier {
     await remoteStore?.remove(trackId);
     await repository.setOfflinePath(trackId, null);
     items.remove(trackId);
+    _batchTrackIds.remove(trackId);
+    _batchSettledTrackIds.remove(trackId);
   }
 
   static final _completedName = RegExp(

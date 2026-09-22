@@ -110,6 +110,34 @@ class _DownloadViewState extends State<DownloadView> {
   double _megabytes(Iterable<DownloadItem> items) =>
       items.fold<int>(0, (sum, item) => sum + item.bytes) / 1024 / 1024;
 
+  Widget _batchProgress(BuildContext context) {
+    final completed = widget.downloads.batchCompletedCount;
+    final total = widget.downloads.batchTotalCount;
+    if (!widget.downloads.batchInProgress || total == 0) {
+      return const SizedBox.shrink();
+    }
+    final label = context.l10n.downloadBatchProgress(completed, total);
+    return Semantics(
+      key: const ValueKey('download-batch-progress'),
+      container: true,
+      liveRegion: true,
+      excludeSemantics: true,
+      label: label,
+      value: '${(completed / total * 100).round()}%',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: completed / total,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _clearAll(BuildContext context, List<DownloadItem> items) async {
     if (items.isEmpty) return;
     final confirmed = await showDialog<bool>(
@@ -290,7 +318,9 @@ class _DownloadViewState extends State<DownloadView> {
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 8),
-              Text(context.l10n.offlineDescription),
+              if (widget.downloads.batchInProgress) _batchProgress(context),
+              if (!widget.downloads.batchInProgress)
+                Text(context.l10n.offlineDescription),
               const SizedBox(height: 8),
               Text(
                 context.l10n.downloadStorageUsed(_megabytes(items)),
@@ -378,73 +408,83 @@ class _DownloadViewState extends State<DownloadView> {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: BulkSelectionToolbar(
-            active: _bulkMode,
-            selectedCount: _selected.length,
-            totalCount: section.items.length,
-            onBegin: () => setState(() => _bulkMode = true),
-            onClose: _closeBulkMode,
-            onSelectAll: () => setState(
-              () =>
-                  _selected.addAll(section.items.map((item) => item.track.id)),
-            ),
-            onClear: () => setState(_selected.clear),
-            canPrimaryAction: section.items.any(
-              (item) =>
-                  _selected.contains(item.track.id) &&
-                  (item.state == DownloadState.paused ||
-                      item.state == DownloadState.cancelled ||
-                      item.state == DownloadState.failed) &&
-                  widget.downloads.canSaveAudio(item.track),
-            ),
-            canPause: section.items.any(
-              (item) =>
-                  _selected.contains(item.track.id) &&
-                  (item.state == DownloadState.queued ||
-                      item.state == DownloadState.copying),
-            ),
-            canRemove:
-                !widget.downloads.busy &&
-                section.items.any(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.downloads.batchInProgress) ...[
+              _batchProgress(context),
+              const SizedBox(height: 8),
+            ],
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: BulkSelectionToolbar(
+                active: _bulkMode,
+                selectedCount: _selected.length,
+                totalCount: section.items.length,
+                onBegin: () => setState(() => _bulkMode = true),
+                onClose: _closeBulkMode,
+                onSelectAll: () => setState(
+                  () => _selected.addAll(
+                    section.items.map((item) => item.track.id),
+                  ),
+                ),
+                onClear: () => setState(_selected.clear),
+                canPrimaryAction: section.items.any(
                   (item) =>
                       _selected.contains(item.track.id) &&
-                      item.state != DownloadState.queued &&
-                      item.state != DownloadState.copying,
+                      (item.state == DownloadState.paused ||
+                          item.state == DownloadState.cancelled ||
+                          item.state == DownloadState.failed) &&
+                      widget.downloads.canSaveAudio(item.track),
                 ),
-            primaryActionLabel: context.l10n.resumeSelectedDownloads,
-            onPrimaryAction: () {
-              final tracks = section.items
-                  .where(
-                    (item) =>
-                        _selected.contains(item.track.id) &&
-                        (item.state == DownloadState.paused ||
-                            item.state == DownloadState.cancelled ||
-                            item.state == DownloadState.failed),
-                  )
-                  .map((item) => item.track)
-                  .toList(growable: false);
-              _closeBulkMode();
-              unawaited(
-                perform(context, () => widget.downloads.saveTracks(tracks)),
-              );
-            },
-            onPause: () {
-              final ids = section.items
-                  .where(
-                    (item) =>
-                        _selected.contains(item.track.id) &&
-                        (item.state == DownloadState.queued ||
-                            item.state == DownloadState.copying),
-                  )
-                  .map((item) => item.track.id)
-                  .toList(growable: false);
-              widget.downloads.pauseAll(ids);
-              _closeBulkMode();
-            },
-            onRemove: () => unawaited(_removeSelected(context)),
-          ),
+                canPause: section.items.any(
+                  (item) =>
+                      _selected.contains(item.track.id) &&
+                      (item.state == DownloadState.queued ||
+                          item.state == DownloadState.copying),
+                ),
+                canRemove:
+                    !widget.downloads.busy &&
+                    section.items.any(
+                      (item) =>
+                          _selected.contains(item.track.id) &&
+                          item.state != DownloadState.queued &&
+                          item.state != DownloadState.copying,
+                    ),
+                primaryActionLabel: context.l10n.resumeSelectedDownloads,
+                onPrimaryAction: () {
+                  final tracks = section.items
+                      .where(
+                        (item) =>
+                            _selected.contains(item.track.id) &&
+                            (item.state == DownloadState.paused ||
+                                item.state == DownloadState.cancelled ||
+                                item.state == DownloadState.failed),
+                      )
+                      .map((item) => item.track)
+                      .toList(growable: false);
+                  _closeBulkMode();
+                  unawaited(
+                    perform(context, () => widget.downloads.saveTracks(tracks)),
+                  );
+                },
+                onPause: () {
+                  final ids = section.items
+                      .where(
+                        (item) =>
+                            _selected.contains(item.track.id) &&
+                            (item.state == DownloadState.queued ||
+                                item.state == DownloadState.copying),
+                      )
+                      .map((item) => item.track.id)
+                      .toList(growable: false);
+                  widget.downloads.pauseAll(ids);
+                  _closeBulkMode();
+                },
+                onRemove: () => unawaited(_removeSelected(context)),
+              ),
+            ),
+          ],
         ),
       ),
       Expanded(

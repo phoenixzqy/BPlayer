@@ -63,6 +63,23 @@ class _AuthorizedResolver implements AuthorizedAudioDownloadResolver {
   }
 }
 
+class _BlockingSecondResolver extends _AuthorizedResolver {
+  final secondStarted = Completer<void>();
+  final releaseSecond = Completer<void>();
+
+  @override
+  Future<PlaybackSource> resolveAudioDownload(
+    Track track, {
+    DownloadCancellation? cancellation,
+  }) async {
+    if (track.id == 'bili:2') {
+      if (!secondStarted.isCompleted) secondStarted.complete();
+      await releaseSecond.future;
+    }
+    return super.resolveAudioDownload(track, cancellation: cancellation);
+  }
+}
+
 class _SerialStore implements RemoteDownloadStore {
   _SerialStore({this.managedDirectory});
 
@@ -156,20 +173,27 @@ void main() {
       );
       await _waitFor(() => store.started.length == 1);
       expect(store.started, ['bili:1']);
+      expect(controller.batchCompletedCount, 0);
+      expect(controller.batchTotalCount, 3);
+      expect(controller.batchInProgress, isTrue);
       expect(controller.items['bili:1']!.state, DownloadState.copying);
       expect(controller.items['bili:2']!.state, DownloadState.queued);
       expect(controller.items['bili:3']!.state, DownloadState.queued);
 
       store.completeNext();
       await _waitFor(() => store.started.length == 2);
+      expect(controller.batchCompletedCount, 1);
       store.completeNext();
       await _waitFor(() => store.started.length == 3);
+      expect(controller.batchCompletedCount, 2);
       store.completeNext();
       await saving;
 
       expect(store.started, ['bili:1', 'bili:2', 'bili:3']);
       expect(resolver.resolved, ['bili:1', 'bili:2', 'bili:3']);
       expect(store.maxActive, 1);
+      expect(controller.batchCompletedCount, 3);
+      expect(controller.batchInProgress, isFalse);
       expect(
         controller.items.values.map((item) => item.state),
         everyElement(DownloadState.ready),
@@ -237,6 +261,39 @@ void main() {
     expect(controller.items, isEmpty);
   });
 
+  test('re-downloading a removed chapter starts a fresh batch', () async {
+    final repository = MemoryLibrary();
+    final store = _SerialStore(managedDirectory: directory);
+    final controller = DownloadController(
+      repository,
+      FakeResolver(),
+      directory,
+      remoteStore: store,
+      downloadResolver: _AuthorizedResolver(),
+    );
+    addTearDown(controller.dispose);
+
+    final initial = controller.saveTracks(_tracks.take(2));
+    await _waitFor(() => store.started.length == 1);
+    store.completeNext();
+    await _waitFor(() => store.started.length == 2);
+    store.completeNext();
+    await initial;
+    expect(controller.batchCompletedCount, 2);
+    expect(controller.batchTotalCount, 2);
+
+    await controller.remove(_tracks.first.id);
+    final redownload = controller.save(_tracks.first);
+    expect(controller.batchCompletedCount, 0);
+    expect(controller.batchTotalCount, 1);
+
+    await _waitFor(() => store.started.length == 3);
+    store.completeNext();
+    await redownload;
+    expect(controller.batchCompletedCount, 1);
+    expect(controller.batchTotalCount, 1);
+  });
+
   test('pausing selected jobs leaves unrelated queued work running', () async {
     final store = _SerialStore(managedDirectory: directory);
     final controller = DownloadController(
@@ -255,14 +312,19 @@ void main() {
     controller.pauseAll(['bili:1', 'bili:2']);
     await _waitFor(() => store.started.length == 2);
     expect(store.started, ['bili:1', 'bili:3']);
+    expect(controller.batchCompletedCount, 2);
+    expect(controller.batchTotalCount, 3);
+    expect(controller.items['bili:1']!.state, DownloadState.paused);
+    expect(controller.items['bili:2']!.state, DownloadState.paused);
+
+    final resumed = controller.saveTracks([_tracks.first, _tracks[1]]);
+    expect(controller.batchCompletedCount, 0);
+    expect(controller.batchTotalCount, 3);
     store.completeNext();
     await saving;
 
-    expect(controller.items['bili:1']!.state, DownloadState.paused);
-    expect(controller.items['bili:2']!.state, DownloadState.paused);
     expect(controller.items['bili:3']!.state, DownloadState.ready);
 
-    final resumed = controller.saveTracks([_tracks.first, _tracks[1]]);
     await _waitFor(() => store.started.length == 3);
     store.completeNext();
     await _waitFor(() => store.started.length == 4);
@@ -272,6 +334,8 @@ void main() {
     expect(store.started, ['bili:1', 'bili:3', 'bili:1', 'bili:2']);
     expect(controller.items['bili:1']!.state, DownloadState.ready);
     expect(controller.items['bili:2']!.state, DownloadState.ready);
+    expect(controller.batchCompletedCount, 3);
+    expect(controller.batchTotalCount, 3);
   });
 
   test(
@@ -295,13 +359,57 @@ void main() {
       await saving;
 
       expect(store.started, ['bili:1']);
+      expect(controller.batchCompletedCount, 3);
+      expect(controller.batchTotalCount, 3);
       expect(
         controller.items.values.map((item) => item.state),
         everyElement(DownloadState.cancelled),
       );
       expect(controller.busy, isFalse);
+
+      final retrying = controller.saveTracks(_tracks.take(2));
+      expect(controller.batchCompletedCount, 1);
+      expect(controller.batchTotalCount, 3);
+      await _waitFor(() => store.started.length == 2);
+      store.completeNext();
+      await _waitFor(() => store.started.length == 3);
+      store.completeNext();
+      await retrying;
+      expect(controller.batchCompletedCount, 3);
+      expect(controller.batchTotalCount, 3);
     },
   );
+
+  test('publishes completion before resolving the next chapter', () async {
+    final resolver = _BlockingSecondResolver();
+    final store = _SerialStore(managedDirectory: directory);
+    final controller = DownloadController(
+      MemoryLibrary(),
+      FakeResolver(),
+      directory,
+      remoteStore: store,
+      downloadResolver: resolver,
+    );
+    addTearDown(controller.dispose);
+    final publishedCompletedCounts = <int>[];
+    controller.addListener(
+      () => publishedCompletedCounts.add(controller.batchCompletedCount),
+    );
+
+    final saving = controller.saveTracks(_tracks.take(2));
+    await _waitFor(() => store.started.length == 1);
+    store.completeNext();
+    await resolver.secondStarted.future;
+
+    expect(controller.batchCompletedCount, 1);
+    expect(publishedCompletedCounts, contains(1));
+    expect(store.started, ['bili:1']);
+
+    resolver.releaseSecond.complete();
+    await _waitFor(() => store.started.length == 2);
+    store.completeNext();
+    await saving;
+  });
 
   test(
     'album enqueue is atomic when the offline item limit is exceeded',

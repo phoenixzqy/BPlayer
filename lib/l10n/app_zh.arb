@@ -380,6 +380,13 @@
       "count": {"type": "int"}
     }
   },
+  "downloadBatchProgress": "{completed}/{total} 已完成 · 仍在下载",
+  "@downloadBatchProgress": {
+    "placeholders": {
+      "completed": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
   "viewOffline": "查看离线内容",
   "cancelTransfer": "取消下载",
   "offlineEmpty": "准备好离线聆听",
