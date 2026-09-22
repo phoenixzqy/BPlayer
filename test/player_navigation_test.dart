@@ -15,6 +15,243 @@ import 'support/video_fakes.dart';
 import 'support/following_fixture.dart';
 
 void main() {
+  testWidgets(
+    'compact discovery preview supports audio and video without durable state',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final resolver = FakeModeResolver();
+      final services = fixture(
+        engine: FakeVideoEngine(),
+        videoOutput: FakeVideoOutput(),
+        playbackResolver: resolver,
+      );
+      await services.discovery.search('quiet station');
+      await tester.pumpWidget(
+        BPlayerApp(
+          services: services,
+          initialDestination: AppDestination.discover,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final audio = find
+          .byKey(const ValueKey('preview-audio-demo:narrated:1'))
+          .first;
+      await tester.scrollUntilVisible(
+        audio,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const PageStorageKey('discovery-search')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(
+        find
+            .byKey(const ValueKey('preview-audio-demo:narrated:1'))
+            .hitTestable()
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(services.player.previewing, isTrue);
+      expect(resolver.requested.last, MediaMode.audio);
+
+      await tester.tap(find.text('01 · The quiet station').hitTestable().first);
+      await tester.pumpAndSettle();
+      expect(find.text('Back to search results'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('preview-audio-demo:narrated:1')),
+        findsWidgets,
+      );
+
+      final video = find
+          .byKey(const ValueKey('preview-video-demo:narrated:1'))
+          .hitTestable()
+          .first;
+      await tester.tap(video);
+      await tester.pumpAndSettle();
+      expect(services.player.previewing, isTrue);
+      expect(services.player.mediaMode, MediaMode.video);
+      expect(resolver.requested.last, MediaMode.video);
+      final repository = services.repository as MemoryLibrary;
+      expect(repository.progress, isEmpty);
+      expect(repository.last, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    },
+  );
+
+  testWidgets('compact back restores search after preview and imported album', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = fixture();
+    services.discovery
+      ..results = List.generate(
+        20,
+        (index) => Track(
+          id: 'search-$index',
+          title: 'Search result $index',
+          kind: SourceKind.demo,
+          source: 'search-$index.wav',
+        ),
+      )
+      ..searched = true;
+    await tester.pumpWidget(
+      BPlayerApp(
+        services: services,
+        initialDestination: AppDestination.discover,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final result = find.text('Search result 19');
+    await tester.scrollUntilVisible(
+      result,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discovery-search')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final searchScroll = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discovery-search')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final searchOffset = searchScroll.position.pixels;
+    expect(searchOffset, greaterThan(0));
+
+    await tester.tap(find.text('Search result 19').hitTestable().first);
+    await tester.pumpAndSettle();
+    expect(find.text('Back to search results'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'New album'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Imported preview',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Imported preview'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Back to search results'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Search result 19'), findsOneWidget);
+    final restoredScroll = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discovery-search')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(restoredScroll.position.pixels, closeTo(searchOffset, 1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+  });
+
+  testWidgets('compact back restores search after browsing Following', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final account = FixtureAccount();
+    final catalog = FollowingFixtureCatalog();
+    final following = FollowingController(
+      following: catalog,
+      creators: catalog,
+      account: account,
+    );
+    final services = fixture(following: following);
+    services.discovery
+      ..results = List.generate(
+        20,
+        (index) => Track(
+          id: 'following-return-$index',
+          title: 'Following return $index',
+          kind: SourceKind.demo,
+          source: 'following-return-$index.wav',
+        ),
+      )
+      ..searched = true;
+    await following.loadFollowing();
+    await tester.pumpWidget(
+      BPlayerApp(
+        services: services,
+        initialDestination: AppDestination.discover,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Following return 19'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discovery-search')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final before = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const PageStorageKey('discovery-search')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Following'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Following'))
+          .selected,
+      isTrue,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Following return 19'), findsOneWidget);
+    final after = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const PageStorageKey('discovery-search')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    expect(after, closeTo(before, 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+    account.dispose();
+  });
+
   for (final size in [const Size(390, 844), const Size(1280, 800)]) {
     testWidgets('queue return preserves the browsing tab at $size', (
       tester,

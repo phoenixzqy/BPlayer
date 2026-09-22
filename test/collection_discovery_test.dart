@@ -539,12 +539,7 @@ void main() {
             .onPressed,
         isNull,
       );
-      await tester.scrollUntilVisible(
-        find.byType(CheckboxListTile),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(Checkbox));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('New album'));
       await tester.tap(find.text('New album'));

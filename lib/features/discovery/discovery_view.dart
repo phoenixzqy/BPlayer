@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../core/artwork.dart';
 import '../../core/catalog.dart';
+import '../../core/media.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../library/library_controller.dart';
+import '../player/player_controller.dart';
 import 'discovery_controller.dart';
 
 class DiscoveryView extends StatefulWidget {
@@ -13,10 +16,16 @@ class DiscoveryView extends StatefulWidget {
     required this.discovery,
     required this.library,
     required this.onImported,
+    this.player,
+    this.onBack,
+    this.onPreviewOpened,
   });
   final DiscoveryController discovery;
   final LibraryController library;
   final VoidCallback onImported;
+  final PlayerController? player;
+  final VoidCallback? onBack;
+  final VoidCallback? onPreviewOpened;
   @override
   State<DiscoveryView> createState() => _DiscoveryViewState();
 }
@@ -24,11 +33,57 @@ class DiscoveryView extends StatefulWidget {
 class _DiscoveryViewState extends State<DiscoveryView> {
   final query = TextEditingController();
   final creator = TextEditingController();
+  final scroll = ScrollController();
   @override
   void dispose() {
     query.dispose();
     creator.dispose();
+    scroll.dispose();
     super.dispose();
+  }
+
+  Future<void> _play(Track track, MediaMode mode) =>
+      perform(context, () => widget.player!.startPreview(track, mode: mode));
+
+  Future<void> _openPreview(
+    String source, {
+    CoverUri? cover,
+    String? title,
+  }) async {
+    await widget.discovery.import(source, cover: cover, title: title);
+    if (widget.discovery.preview.isNotEmpty) {
+      widget.onPreviewOpened?.call();
+    }
+  }
+
+  Widget _previewButtons(Track track) {
+    final player = widget.player;
+    if (player == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) => Wrap(
+        spacing: 4,
+        children: [
+          IconButton(
+            key: ValueKey('preview-audio-${track.id}'),
+            tooltip: context.l10n.previewAudio,
+            onPressed: player.loading
+                ? null
+                : () => _play(track, MediaMode.audio),
+            icon: const Icon(Icons.headphones_outlined),
+          ),
+          if (player.supportsVideo)
+            IconButton(
+              key: ValueKey('preview-video-${track.id}'),
+              tooltip: context.l10n.previewVideo,
+              onPressed: player.loading
+                  ? null
+                  : () => _play(track, MediaMode.video),
+              icon: const Icon(Icons.play_circle_outline),
+            ),
+        ],
+      ),
+    );
   }
 
   List<String> _popularity(BuildContext context, Track track) {
@@ -68,7 +123,140 @@ class _DiscoveryViewState extends State<DiscoveryView> {
             : query.text,
         more: more,
       );
+      if (controller.preview.isNotEmpty) {
+        final previewTrack =
+            controller.selectedTracks.firstOrNull ?? controller.preview.first;
+        return CustomScrollView(
+          key: const PageStorageKey('discovery-preview'),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextButton.icon(
+                      onPressed: widget.onBack ?? controller.clearPreview,
+                      icon: const Icon(Icons.arrow_back),
+                      label: Text(context.l10n.backToSearchResults),
+                    ),
+                    const SizedBox(height: 12),
+                    AlbumArtwork(cover: controller.previewCover, size: 80),
+                    if (controller.previewTitle != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        controller.previewTitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text(context.l10n.previewPlaybackNotice),
+                    const SizedBox(height: 8),
+                    _previewButtons(previewTrack),
+                    const SizedBox(height: 12),
+                    Text(
+                      context.l10n.selectedChapters(controller.selected.length),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton(
+                          onPressed: controller.selected.isEmpty
+                              ? null
+                              : () async {
+                                  final name = await askName(
+                                    context,
+                                    context.l10n.importAsAlbum,
+                                    initial:
+                                        controller.previewTitle ??
+                                        (controller.useDemo
+                                            ? context.l10n.demoListening
+                                            : context.l10n.bilibiliListening),
+                                  );
+                                  if (name != null && context.mounted) {
+                                    await perform(context, () async {
+                                      await widget.library.create(
+                                        name.trim().isEmpty
+                                            ? context.l10n.untitledAlbum
+                                            : name,
+                                        controller.selectedTracks,
+                                        controller.previewCover,
+                                        controller.previewProvenance,
+                                      );
+                                      widget.onImported();
+                                    });
+                                  }
+                                },
+                          child: Text(context.l10n.newAlbum),
+                        ),
+                        if (widget.library.albums.isNotEmpty)
+                          PopupMenuButton<String>(
+                            tooltip: context.l10n.mergeExisting,
+                            onSelected: (id) => perform(context, () async {
+                              final album = widget.library.albums.firstWhere(
+                                (a) => a.id == id,
+                              );
+                              await widget.library.merge(
+                                album,
+                                controller.selectedTracks,
+                              );
+                              widget.library.select(
+                                widget.library.albums.firstWhere(
+                                  (a) => a.id == id,
+                                ),
+                              );
+                              widget.onImported();
+                            }),
+                            itemBuilder: (_) => widget.library.albums
+                                .map(
+                                  (a) => PopupMenuItem(
+                                    value: a.id,
+                                    child: Text(
+                                      a.title.isEmpty
+                                          ? context.l10n.untitledAlbum
+                                          : a.title,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Text(context.l10n.mergeAlbum),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SliverList.builder(
+              itemCount: controller.preview.length,
+              itemBuilder: (context, i) {
+                final track = controller.preview[i];
+                return ListTile(
+                  leading: Checkbox(
+                    value: controller.selected.contains(track.id),
+                    onChanged: (value) =>
+                        controller.toggle(track.id, value ?? false),
+                  ),
+                  title: Text(context.trackTitle(track)),
+                  subtitle: Text(context.trackAuthor(track)),
+                  trailing: _previewButtons(track),
+                );
+              },
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          ],
+        );
+      }
       return CustomScrollView(
+        key: const PageStorageKey('discovery-search'),
+        controller: scroll,
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
@@ -178,7 +366,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     ),
                     onSubmitted: (v) => controller.mode == DiscoveryMode.videos
                         ? controller.search(v)
-                        : controller.import(v),
+                        : _openPreview(v),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -196,7 +384,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                       OutlinedButton.icon(
                         onPressed: controller.busy
                             ? null
-                            : () => controller.import(query.text),
+                            : () => _openPreview(query.text),
                         icon: const Icon(Icons.playlist_add),
                         label: Text(context.l10n.previewSource),
                       ),
@@ -217,107 +405,9 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                         ),
                       ),
                     ),
-                  if (controller.preview.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    AlbumArtwork(cover: controller.previewCover, size: 80),
-                    if (controller.previewTitle != null)
-                      Text(
-                        controller.previewTitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    const SizedBox(height: 12),
-                    Text(
-                      context.l10n.selectedChapters(controller.selected.length),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilledButton(
-                          onPressed: controller.selected.isEmpty
-                              ? null
-                              : () async {
-                                  final name = await askName(
-                                    context,
-                                    context.l10n.importAsAlbum,
-                                    initial:
-                                        controller.previewTitle ??
-                                        (controller.useDemo
-                                            ? context.l10n.demoListening
-                                            : context.l10n.bilibiliListening),
-                                  );
-                                  if (name != null && context.mounted) {
-                                    await perform(context, () async {
-                                      await widget.library.create(
-                                        name.trim().isEmpty
-                                            ? context.l10n.untitledAlbum
-                                            : name,
-                                        controller.selectedTracks,
-                                        controller.previewCover,
-                                        controller.previewProvenance,
-                                      );
-                                      widget.onImported();
-                                    });
-                                  }
-                                },
-                          child: Text(context.l10n.newAlbum),
-                        ),
-                        if (widget.library.albums.isNotEmpty)
-                          PopupMenuButton<String>(
-                            tooltip: context.l10n.mergeExisting,
-                            onSelected: (id) => perform(context, () async {
-                              final album = widget.library.albums.firstWhere(
-                                (a) => a.id == id,
-                              );
-                              await widget.library.merge(
-                                album,
-                                controller.selectedTracks,
-                              );
-                              widget.library.select(
-                                widget.library.albums.firstWhere(
-                                  (a) => a.id == id,
-                                ),
-                              );
-                              widget.onImported();
-                            }),
-                            itemBuilder: (_) => widget.library.albums
-                                .map(
-                                  (a) => PopupMenuItem(
-                                    value: a.id,
-                                    child: Text(
-                                      a.title.isEmpty
-                                          ? context.l10n.untitledAlbum
-                                          : a.title,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Text(context.l10n.mergeAlbum),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),
-          ),
-          SliverList.builder(
-            itemCount: controller.preview.length,
-            itemBuilder: (context, i) {
-              final track = controller.preview[i];
-              return CheckboxListTile(
-                secondary: AlbumArtwork(cover: track.cover, size: 40),
-                value: controller.selected.contains(track.id),
-                onChanged: (v) => controller.toggle(track.id, v ?? false),
-                title: Text(context.trackTitle(track)),
-                subtitle: Text(context.trackAuthor(track)),
-              );
-            },
           ),
           if (controller.mode == DiscoveryMode.videos &&
               controller.relatedChecked > 0)
@@ -364,7 +454,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: controller.busy
                     ? null
-                    : () => controller.import(
+                    : () => _openPreview(
                         collection.source,
                         cover: collection.cover,
                         title: collection.title,
@@ -398,10 +488,10 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                   ],
                 ),
                 isThreeLine: popularity.isNotEmpty,
-                trailing: const Icon(Icons.chevron_right),
+                trailing: _previewButtons(track),
                 onTap: controller.busy
                     ? null
-                    : () => controller.import(track.source),
+                    : () => _openPreview(track.source),
               );
             },
           ),

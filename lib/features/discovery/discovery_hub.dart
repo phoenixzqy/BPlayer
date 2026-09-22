@@ -4,6 +4,7 @@ import '../../l10n/l10n.dart';
 import '../following/following_controller.dart';
 import '../following/following_view.dart';
 import '../library/library_controller.dart';
+import '../player/player_controller.dart';
 import 'discovery_controller.dart';
 import 'discovery_view.dart';
 
@@ -14,6 +15,8 @@ class DiscoveryHub extends StatefulWidget {
     required this.library,
     required this.onImported,
     required this.onAccount,
+    this.player,
+    this.onNavigationChanged,
     this.following,
     this.initialFollowing = false,
   });
@@ -22,20 +25,59 @@ class DiscoveryHub extends StatefulWidget {
   final FollowingController? following;
   final VoidCallback onImported;
   final VoidCallback onAccount;
+  final PlayerController? player;
+  final VoidCallback? onNavigationChanged;
   final bool initialFollowing;
   @override
-  State<DiscoveryHub> createState() => _DiscoveryHubState();
+  State<DiscoveryHub> createState() => DiscoveryHubState();
 }
 
-class _DiscoveryHubState extends State<DiscoveryHub> {
+class DiscoveryHubState extends State<DiscoveryHub> {
   late bool _following = widget.initialFollowing;
   bool _previewing = false;
+  bool _returnToFollowingAfterPreview = false;
+
+  bool get canGoBack =>
+      widget.discovery.preview.isNotEmpty ||
+      (_following && widget.following?.selected != null) ||
+      _following;
+
+  void goBack() {
+    if (widget.discovery.preview.isNotEmpty) {
+      widget.discovery.clearPreview();
+      if (_returnToFollowingAfterPreview) {
+        setState(() {
+          _following = true;
+          _returnToFollowingAfterPreview = false;
+        });
+      }
+      widget.onNavigationChanged?.call();
+      return;
+    }
+    if (_following && widget.following?.selected != null) {
+      widget.following!.backToFollowing();
+      widget.onNavigationChanged?.call();
+      return;
+    }
+    if (_following) {
+      setState(() => _following = false);
+      widget.onNavigationChanged?.call();
+    }
+  }
+
   Future<void> _preview(String source, {CoverUri? cover, String? title}) async {
     if (_previewing || widget.discovery.busy) return;
     setState(() => _previewing = true);
     try {
+      final returnToFollowing = _following;
       await widget.discovery.import(source, cover: cover, title: title);
-      if (mounted) setState(() => _following = false);
+      if (mounted && widget.discovery.preview.isNotEmpty) {
+        setState(() {
+          _returnToFollowingAfterPreview = returnToFollowing;
+          _following = false;
+        });
+        widget.onNavigationChanged?.call();
+      }
     } finally {
       if (mounted) setState(() => _previewing = false);
     }
@@ -47,7 +89,10 @@ class _DiscoveryHubState extends State<DiscoveryHub> {
     final search = DiscoveryView(
       discovery: widget.discovery,
       library: widget.library,
+      player: widget.player,
       onImported: widget.onImported,
+      onBack: goBack,
+      onPreviewOpened: widget.onNavigationChanged,
     );
     if (following == null) return search;
     return Column(
@@ -61,37 +106,44 @@ class _DiscoveryHubState extends State<DiscoveryHub> {
               runSpacing: 8,
               children: [
                 ChoiceChip(
+                  key: const ValueKey('discovery-search-tab'),
                   label: Text(context.l10n.searchAndImport),
                   selected: !_following,
-                  onSelected: (_) => setState(() => _following = false),
+                  onSelected: (_) {
+                    setState(() => _following = false);
+                    widget.onNavigationChanged?.call();
+                  },
                 ),
                 ChoiceChip(
+                  key: const ValueKey('discovery-following-tab'),
                   label: Text(context.l10n.followingHeading),
                   selected: _following,
-                  onSelected: (_) => setState(() => _following = true),
+                  onSelected: (_) {
+                    setState(() => _following = true);
+                    widget.onNavigationChanged?.call();
+                  },
                 ),
               ],
             ),
           ),
         ),
         Expanded(
-          child: _following
-              ? FollowingView(
-                  controller: following,
-                  onAccount: widget.onAccount,
-                  previewBusy: _previewing,
-                  onVideo: (item) => _preview(
-                    item.source,
-                    cover: item.cover,
-                    title: item.title,
-                  ),
-                  onCollection: (item) => _preview(
-                    item.source,
-                    cover: item.cover,
-                    title: item.title,
-                  ),
-                )
-              : search,
+          child: IndexedStack(
+            index: _following ? 1 : 0,
+            children: [
+              search,
+              FollowingView(
+                controller: following,
+                onAccount: widget.onAccount,
+                previewBusy: _previewing,
+                onVideo: (item) =>
+                    _preview(item.source, cover: item.cover, title: item.title),
+                onCollection: (item) =>
+                    _preview(item.source, cover: item.cover, title: item.title),
+                onNavigationChanged: widget.onNavigationChanged,
+              ),
+            ],
+          ),
         ),
       ],
     );

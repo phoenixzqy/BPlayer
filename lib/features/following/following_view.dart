@@ -13,12 +13,14 @@ class FollowingView extends StatelessWidget {
     required this.onVideo,
     required this.onCollection,
     this.previewBusy = false,
+    this.onNavigationChanged,
   });
   final FollowingController controller;
   final VoidCallback onAccount;
   final ValueChanged<Track> onVideo;
   final ValueChanged<CatalogCollection> onCollection;
   final bool previewBusy;
+  final VoidCallback? onNavigationChanged;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -84,7 +86,7 @@ class FollowingView extends StatelessWidget {
           ? controller.loadFavorites()
           : controller.loadFollowing(page: next);
       return CustomScrollView(
-        key: ValueKey('${creator?.id}:${controller.content.name}'),
+        key: PageStorageKey('${creator?.id}:${controller.content.name}'),
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
@@ -94,7 +96,10 @@ class FollowingView extends StatelessWidget {
                 children: [
                   if (creator != null) ...[
                     TextButton.icon(
-                      onPressed: controller.backToFollowing,
+                      onPressed: () {
+                        controller.backToFollowing();
+                        onNavigationChanged?.call();
+                      },
                       icon: const Icon(Icons.arrow_back),
                       label: Text(context.l10n.backToFollowing),
                     ),
@@ -288,7 +293,10 @@ class FollowingView extends StatelessWidget {
                                 : Icons.star_border,
                           ),
                         ),
-                  onTap: () => controller.openCreator(item),
+                  onTap: () {
+                    controller.openCreator(item);
+                    onNavigationChanged?.call();
+                  },
                 );
               }
               if (controller.content == CreatorContent.videos) {

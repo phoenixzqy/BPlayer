@@ -429,6 +429,31 @@ void main() {
     },
   );
 
+  test('preview playback never records history or resume state', () async {
+    final f = await fixture();
+    await f.player.startAlbum(albumOne);
+    await f.player.seek(const Duration(seconds: 23));
+    final before = await f.repository.loadTimeline();
+
+    await f.player.startPreview(historyC);
+    expect(f.player.previewing, isTrue);
+    expect(f.player.albumId, isNull);
+    await f.player.seek(const Duration(seconds: 44));
+    await f.player.persist();
+
+    final after = await f.repository.loadTimeline();
+    expect(after, hasLength(before.length));
+    expect(after.single.id, before.single.id);
+    expect(after.single.track.id, before.single.track.id);
+    expect(after.single.albumId, before.single.albumId);
+    expect(
+      (await f.repository.loadAlbumPosition('one', historyA)).inSeconds,
+      23,
+    );
+    expect(await f.repository.loadPosition(historyC.id), Duration.zero);
+    expect(await f.repository.loadLastTrack(), isNull);
+  });
+
   test(
     'stale album indices are remapped by identity and missing chapters are rejected',
     () async {

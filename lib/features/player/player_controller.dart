@@ -156,6 +156,8 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   ({String? albumId, Track track, Duration position})? _pendingSeek;
   bool _openSequencePlayed = false;
   ({String? albumId, Track track, int? sessionId})? _historyOwner;
+  bool _ephemeral = false;
+  bool get previewing => _ephemeral;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   @override
   final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
@@ -266,6 +268,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   }
 
   Future<void> persist() async {
+    if (_ephemeral) return;
     final owner = _positionTrackId;
     final saved = position.value;
     final historyOwner = _historyOwner;
@@ -454,17 +457,35 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     });
   }
 
+  Future<void> startPreview(
+    Track track, {
+    MediaMode mode = MediaMode.audio,
+  }) async {
+    if (mode == MediaMode.video && !supportsVideo) {
+      throw const AppFailure.localized(MessageKey.videoUnavailable);
+    }
+    await _transition(() async {
+      await persist();
+      if (_closed) return;
+      _selectQueue([track], 0, ephemeral: true, mediaMode: mode);
+      await _open();
+    });
+  }
+
   void _selectQueue(
     List<Track> tracks,
     int at, {
     Album? album,
     PlaybackMode mode = PlaybackMode.sequential,
     Duration? resume,
+    bool ephemeral = false,
+    MediaMode mediaMode = MediaMode.audio,
   }) {
     queue = List.unmodifiable(tracks);
     index = at;
     _album = album;
-    _mediaMode = MediaMode.audio;
+    _mediaMode = mediaMode;
+    _ephemeral = ephemeral;
     _retainingAlbumSnapshot = false;
     _mode = mode;
     _resumeOverride = resume;
@@ -758,7 +779,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
               ? pendingSeek.position
               : null) ??
           _resumeOverride ??
-          (albumId == null
+          (_ephemeral
+              ? Duration.zero
+              : albumId == null
               ? await repository.loadPosition(track.id)
               : await history?.loadAlbumPosition(albumId!, track) ??
                     Duration.zero);
@@ -767,17 +790,19 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
           ? saved
           : resumablePosition(saved, track.duration);
       _positionTrackId = track.id;
-      _historyOwner = (
-        albumId: albumId,
-        track: track,
-        sessionId:
-            (retry || !playAfter) &&
-                previousOwner?.albumId == albumId &&
-                previousOwner != null &&
-                sameTrackIdentity(previousOwner.track, track)
-            ? previousOwner.sessionId
-            : null,
-      );
+      _historyOwner = _ephemeral
+          ? null
+          : (
+              albumId: albumId,
+              track: track,
+              sessionId:
+                  (retry || !playAfter) &&
+                      previousOwner?.albumId == albumId &&
+                      previousOwner != null &&
+                      sameTrackIdentity(previousOwner.track, track)
+                  ? previousOwner.sessionId
+                  : null,
+            );
       position.value = resume;
       final provider = resolver;
       final source = provider is ModePlaybackResolver
@@ -796,7 +821,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
       _loaded = true;
       final played = playAfter && await _playWithFocus(pauseGeneration);
       _checkOpen(generation);
-      if (history == null) await repository.saveLastTrack(track.id);
+      if (!_ephemeral && history == null) {
+        await repository.saveLastTrack(track.id);
+      }
       _checkOpen(generation);
       _resumeOverride = null;
       _pendingSeek = null;

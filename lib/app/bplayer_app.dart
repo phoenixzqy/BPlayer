@@ -101,6 +101,9 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   AppDestination section = AppDestination.library;
+  final List<AppDestination> _browseHistory = [];
+  final _discoveryKey = GlobalKey<DiscoveryHubState>();
+  bool _libraryOpenedFromImport = false;
   bool playerVisible = false;
   bool queueVisible = false;
   bool carMode = false;
@@ -137,6 +140,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     section = playerVisible
         ? AppDestination.library
         : widget.initialDestination;
+    _browseHistory.add(section);
     _downloadEnqueueRevision = widget.services.downloads.enqueueRevision;
     widget.services.downloads.addListener(_showDownloadStarted);
     WidgetsBinding.instance.addObserver(this);
@@ -204,10 +208,67 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void navigate(AppDestination value) {
     setState(() {
+      if (section != value) {
+        _browseHistory.add(value);
+        if (_browseHistory.length > 50) _browseHistory.removeAt(0);
+      }
       section = value;
       playerVisible = false;
       queueVisible = false;
     });
+  }
+
+  void _openImportedAlbum() {
+    setState(() {
+      if (section != AppDestination.library) {
+        _browseHistory.add(AppDestination.library);
+        if (_browseHistory.length > 50) _browseHistory.removeAt(0);
+      }
+      section = AppDestination.library;
+      playerVisible = false;
+      queueVisible = false;
+      _libraryOpenedFromImport = true;
+    });
+  }
+
+  void _albumOpened() => setState(() => _libraryOpenedFromImport = false);
+
+  bool get _canBrowseBack =>
+      _browseHistory.length > 1 ||
+      (section == AppDestination.discover &&
+          (_discoveryKey.currentState?.canGoBack ?? false)) ||
+      (section == AppDestination.library &&
+          widget.services.library.selected != null);
+
+  void _browseBack() {
+    if (section == AppDestination.discover &&
+        (_discoveryKey.currentState?.canGoBack ?? false)) {
+      _discoveryKey.currentState!.goBack();
+      setState(() {});
+      return;
+    }
+    if (section == AppDestination.library &&
+        widget.services.library.selected != null) {
+      if (!_libraryOpenedFromImport) {
+        widget.services.library.select(null);
+        setState(() {});
+        return;
+      }
+      _libraryOpenedFromImport = false;
+    }
+    if (_browseHistory.length <= 1) return;
+    setState(() {
+      _browseHistory.removeLast();
+      section = _browseHistory.last;
+    });
+  }
+
+  void _back() {
+    if (queueVisible || playerVisible) {
+      closePlaybackPage();
+    } else {
+      _browseBack();
+    }
   }
 
   void openQueue() => setState(() {
@@ -286,40 +347,44 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               480.0,
             );
             final immersive = queueVisible || (playerVisible && !expanded);
-            final content = switch (section) {
-              AppDestination.library => LibraryView(
+            final contents = <Widget>[
+              DiscoveryHub(
+                key: _discoveryKey,
+                discovery: services.discovery,
+                library: services.library,
+                player: services.player,
+                onImported: _openImportedAlbum,
+                onAccount: () => navigate(AppDestination.settings),
+                onNavigationChanged: () {
+                  if (mounted) setState(() {});
+                },
+                following: services.following,
+              ),
+              LibraryView(
                 library: services.library,
                 player: services.player,
                 downloads: services.downloads,
                 onDiscover: () => navigate(AppDestination.discover),
+                onAlbumOpened: _albumOpened,
+                onBackFromAlbum: _browseBack,
               ),
-              AppDestination.discover => DiscoveryHub(
-                discovery: services.discovery,
-                library: services.library,
-                onImported: () => navigate(AppDestination.library),
-                onAccount: () => navigate(AppDestination.settings),
-                following: services.following,
-              ),
-              AppDestination.offline => DownloadView(
+              DownloadView(
                 downloads: services.downloads,
                 library: services.library,
                 cache: services.cache,
                 player: services.player,
               ),
-              AppDestination.history => HistoryView(history: services.history),
-              AppDestination.settings => SessionView(
+              HistoryView(history: services.history),
+              SessionView(
                 session: services.session,
                 settings: services.settings,
                 backup: services.backup,
               ),
-              AppDestination.player || AppDestination.queue => throw StateError(
-                'Player is not a browsing destination',
-              ),
-            };
+            ];
             return PopScope(
-              canPop: !playerVisible && !queueVisible,
+              canPop: !playerVisible && !queueVisible && !_canBrowseBack,
               onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) closePlaybackPage();
+                if (!didPop) _back();
               },
               child: ColoredBox(
                 color: Theme.of(context).scaffoldBackgroundColor,
@@ -435,7 +500,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         Visibility(
                                           visible: !immersive,
                                           maintainState: true,
-                                          child: content,
+                                          child: IndexedStack(
+                                            index: browsingDestinations.indexOf(
+                                              section,
+                                            ),
+                                            children: contents,
+                                          ),
                                         ),
                                         if (queueVisible)
                                           ListenableBuilder(

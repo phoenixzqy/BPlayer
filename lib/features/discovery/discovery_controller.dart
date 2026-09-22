@@ -185,6 +185,23 @@ class DiscoveryController extends ChangeNotifier {
         previewProvenance = snapshot.provenance;
         selected.addAll(preview.map((t) => t.id));
       });
+
+  void clearPreview() {
+    if (preview.isEmpty &&
+        previewCover == null &&
+        previewTitle == null &&
+        previewProvenance == null) {
+      return;
+    }
+    preview = [];
+    previewCover = null;
+    previewTitle = null;
+    previewProvenance = null;
+    selected.clear();
+    errorMessage = null;
+    notifyListeners();
+  }
+
   void toggle(String id, bool value) {
     if (value) {
       selected.add(id);

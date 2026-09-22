@@ -210,16 +210,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(fixture.base.services.discovery.preview, hasLength(3));
       expect(fixture.base.services.discovery.selectedTracks, hasLength(3));
-      final firstChapter = find.widgetWithText(
-        CheckboxListTile,
-        fixture.base.services.discovery.preview.first.title,
+      final firstChapter = find.ancestor(
+        of: find.text(fixture.base.services.discovery.preview.first.title),
+        matching: find.byType(ListTile),
       );
       await tester.scrollUntilVisible(
         firstChapter,
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(firstChapter);
+      await tester.tap(
+        find.descendant(of: firstChapter, matching: find.byType(Checkbox)),
+      );
       await tester.pumpAndSettle();
       expect(fixture.base.services.discovery.selectedTracks, hasLength(2));
       expect(tester.takeException(), isNull);

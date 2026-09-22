@@ -4,7 +4,6 @@ import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/following.dart';
 import 'package:bplayer/features/following/following_controller.dart';
-import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../test/support/following_fixture.dart';
@@ -43,8 +42,7 @@ Future<void> main() async {
     void visit(Element element) {
       final widget = element.widget;
       if (widget is ChoiceChip &&
-          widget.label is Text &&
-          (widget.label as Text).data == element.l10n.followingHeading) {
+          widget.key == const ValueKey('discovery-following-tab')) {
         followingTab = widget;
       }
       element.visitChildren(visit);

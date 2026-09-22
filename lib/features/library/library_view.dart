@@ -17,11 +17,15 @@ class LibraryView extends StatelessWidget {
     required this.player,
     required this.downloads,
     required this.onDiscover,
+    this.onAlbumOpened,
+    this.onBackFromAlbum,
   });
   final LibraryController library;
   final PlayerController player;
   final DownloadController downloads;
   final VoidCallback onDiscover;
+  final VoidCallback? onAlbumOpened;
+  final VoidCallback? onBackFromAlbum;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
@@ -33,9 +37,11 @@ class LibraryView extends StatelessWidget {
           player: player,
           downloads: downloads,
           album: album,
+          onBack: onBackFromAlbum,
         );
       }
       return CustomScrollView(
+        key: const PageStorageKey('library-albums'),
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
@@ -55,12 +61,13 @@ class LibraryView extends StatelessWidget {
                     runSpacing: 10,
                     children: [
                       FilledButton.icon(
-                        onPressed: () => perform(
-                          context,
-                          () => library.importFiles(
+                        onPressed: () => perform(context, () async {
+                          final before = library.selected;
+                          await library.importFiles(
                             title: context.l10n.localListening,
-                          ),
-                        ),
+                          );
+                          if (library.selected != before) onAlbumOpened?.call();
+                        }),
                         icon: const Icon(Icons.audio_file_outlined),
                         label: Text(context.l10n.importAudio),
                       ),
@@ -82,6 +89,7 @@ class LibraryView extends StatelessWidget {
                                     ? context.l10n.untitledAlbum
                                     : name,
                               );
+                              onAlbumOpened?.call();
                             });
                           }
                         },
@@ -112,12 +120,12 @@ class LibraryView extends StatelessWidget {
                             Text(context.l10n.demoDescription),
                             const SizedBox(height: 12),
                             FilledButton.tonalIcon(
-                              onPressed: () => perform(
-                                context,
-                                () => library.openDemo(
+                              onPressed: () => perform(context, () async {
+                                await library.openDemo(
                                   title: context.l10n.demoAlbum,
-                                ),
-                              ),
+                                );
+                                onAlbumOpened?.call();
+                              }),
                               icon: const Icon(Icons.headphones_rounded),
                               label: Text(context.l10n.openDemo),
                             ),
@@ -152,7 +160,10 @@ class LibraryView extends StatelessWidget {
                     : album.title,
                 subtitle: context.l10n.localChapterCount(album.tracks.length),
                 cover: album.artwork,
-                onTap: () => library.select(album),
+                onTap: () {
+                  library.select(album);
+                  onAlbumOpened?.call();
+                },
               );
             },
           ),
@@ -170,11 +181,13 @@ class AlbumView extends StatefulWidget {
     required this.player,
     required this.downloads,
     required this.album,
+    this.onBack,
   });
   final LibraryController library;
   final PlayerController player;
   final DownloadController downloads;
   final Album album;
+  final VoidCallback? onBack;
 
   @override
   State<AlbumView> createState() => _AlbumViewState();
@@ -263,7 +276,7 @@ class _AlbumViewState extends State<AlbumView> {
               children: [
                 IconButton(
                   tooltip: context.l10n.backToLibrary,
-                  onPressed: () => library.select(null),
+                  onPressed: widget.onBack ?? () => library.select(null),
                   icon: const Icon(Icons.arrow_back),
                 ),
                 Expanded(
