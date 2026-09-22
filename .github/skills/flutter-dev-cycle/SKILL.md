@@ -122,6 +122,11 @@ regressions; screenshots provide human-reviewable visual evidence.
 
 ## Platform boundary
 
+For explicitly requested Android playback diagnosis, use
+[`android-playback-debugging`](../android-playback-debugging/SKILL.md) for the
+isolated WSL emulator, release-artifact checks, and native lifecycle probe.
+Do not install that toolchain for ordinary shared Flutter work.
+
 Wrap plugins behind interfaces and test shared behavior with fakes. Windows
 tests must exercise the real Windows implementation where practical, especially
 SQLite, secure storage, filesystem paths, networking, audio playback, and media

@@ -20,6 +20,8 @@ URL immediately before streaming unless a permitted local download is present.
 - Use `.github/skills/flutter-screenshot` when a change alters rendered UI.
 - Use `.github/skills/bilibili` for Bilibili authentication, metadata, search,
   collection import, playback, or download behavior.
+- Use `.github/skills/android-playback-debugging` for requested Android-native
+  playback diagnosis and emulator verification, alongside the Windows cycle.
 
 ## Architecture
 
