@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../core/artwork.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
@@ -8,6 +11,60 @@ export 'artwork.dart';
 String clock(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
   return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+class AutoDismissActionSnackBar extends SnackBar {
+  AutoDismissActionSnackBar({
+    super.key,
+    required Widget content,
+    required String actionLabel,
+    required VoidCallback onAction,
+    super.duration = const Duration(seconds: 5),
+  }) : super(
+         content: _AutoDismissSnackBarContent(
+           duration: duration,
+           child: content,
+         ),
+         action: SnackBarAction(label: actionLabel, onPressed: onAction),
+       );
+}
+
+class _AutoDismissSnackBarContent extends StatefulWidget {
+  const _AutoDismissSnackBarContent({
+    required this.duration,
+    required this.child,
+  });
+
+  final Duration duration;
+  final Widget child;
+
+  @override
+  State<_AutoDismissSnackBarContent> createState() =>
+      _AutoDismissSnackBarContentState();
+}
+
+class _AutoDismissSnackBarContentState
+    extends State<_AutoDismissSnackBarContent> {
+  Timer? _dismissTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _dismissTimer = Timer(widget.duration, _dismiss);
+  }
+
+  void _dismiss() {
+    if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  }
+
+  @override
+  void dispose() {
+    _dismissTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 Future<void> perform(
