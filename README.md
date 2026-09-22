@@ -522,17 +522,27 @@ not allocate a video controller or surface.
 
 Run the **Release** workflow from the `main` branch in GitHub Actions after
 updating the `version` in `pubspec.yaml`. A successful run creates a prerelease
-tagged `bplayer-v<version>` with Android APK/AAB, iOS IPA, macOS app ZIP, and
-Windows x64 ZIP assets plus SHA-256 manifests. The workflow rejects duplicate
-versions and dispatches from branches other than `main`.
+tagged `bplayer-v<version>` in both this private repository and the public
+`phoenixzqy/phoenixzqy.github.io` app repository, with Android APK/AAB, iOS IPA,
+macOS app ZIP, and Windows x64 ZIP assets plus SHA-256 manifests. It then
+validates and updates the public `/releases/bplayer/latest/manifest.json` used by
+the Pages download UI. The workflow rejects duplicate versions in either
+repository and dispatches from branches other than `main`.
+
+Cross-repository publishing uses a GitHub App installed only on
+`phoenixzqy/phoenixzqy.github.io` with Contents read/write permission. Store its
+client ID in the BPlayer Actions variable `PAGES_RELEASE_APP_CLIENT_ID` and its
+complete PEM private key in the Actions secret
+`PAGES_RELEASE_APP_PRIVATE_KEY`. The workflow exchanges those credentials for a
+short-lived installation token; do not store a generated token.
 
 These are development artifacts: Android is not release-signed, iOS is not
 code-signed, macOS is not distribution-signed or notarized, and Windows is not
 Authenticode-signed. The iOS IPA therefore requires signing before installation.
 Workflow transfer artifacts expire after one day; the release assets are the
 durable copies. After each successful publish, only the newest 20
-`bplayer-v*` automated releases and their tags are retained. Other releases and
-tags are not pruned.
+`bplayer-v*` automated releases and their tags are retained in each repository.
+Other releases and tags are not pruned.
 
 ## Features and boundaries
 

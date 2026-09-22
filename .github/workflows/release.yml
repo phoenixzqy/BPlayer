@@ -12,6 +12,7 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.47.5
+  PAGES_REPOSITORY: phoenixzqy/phoenixzqy.github.io
 
 jobs:
   prepare:
@@ -46,8 +47,11 @@ jobs:
 
           tag="bplayer-v$version"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-             git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "Release tag $tag already exists. Bump pubspec.yaml before releasing." >&2
+             git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1 ||
+             gh release view "$tag" --repo "$PAGES_REPOSITORY" >/dev/null 2>&1 ||
+             git ls-remote --exit-code --tags \
+               "https://github.com/$PAGES_REPOSITORY.git" "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Release tag $tag already exists in BPlayer or the public app repository. Bump pubspec.yaml before releasing." >&2
             exit 1
           fi
 
@@ -242,7 +246,7 @@ jobs:
           retention-days: 1
 
   publish:
-    name: Publish GitHub release
+    name: Publish private and public releases
     needs:
       - prepare
       - android
@@ -250,65 +254,224 @@ jobs:
       - macos
       - windows
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
+      - name: Create Pages repository token
+        id: pages-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          client-id: ${{ vars.PAGES_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PAGES_RELEASE_APP_PRIVATE_KEY }}
+          owner: phoenixzqy
+          repositories: phoenixzqy.github.io
+          permission-contents: write
+
+      - name: Check out public app repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.PAGES_REPOSITORY }}
+          ref: master
+          path: pages-site
+          token: ${{ steps.pages-token.outputs.token }}
+          persist-credentials: false
+
       - name: Download packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: release
           merge-multiple: true
 
-      - name: Publish prerelease
+      - name: Publish private and public prereleases
         env:
-          GH_TOKEN: ${{ github.token }}
+          PRIVATE_TOKEN: ${{ github.token }}
+          PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_SHA: ${{ github.sha }}
+          APP_SLUG: ${{ steps.pages-token.outputs.app-slug }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$RELEASE_SHA" \
-            --title "BPlayer $VERSION" \
-            --notes "Automated unsigned development build from commit \`$RELEASE_SHA\`.
+          notes="Automated unsigned development build from BPlayer commit \`$RELEASE_SHA\`.
 
           Android is not release-signed. iOS is not code-signed. macOS is not
           distribution-signed or notarized. Windows is not Authenticode-signed.
-          Verify each package with its platform SHA-256 manifest." \
+          Verify each package against the SHA-256 value on the download page."
+
+          GH_TOKEN="$PRIVATE_TOKEN" gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$RELEASE_SHA" \
+            --title "BPlayer $VERSION" \
+            --notes "$notes" \
             --draft \
             --prerelease \
             --latest=false
-          cleanup_draft() {
-            gh release delete "$TAG" \
+          GH_TOKEN="$PAGES_TOKEN" gh release create "$TAG" \
+            --repo "$PAGES_REPOSITORY" \
+            --target master \
+            --title "BPlayer $VERSION" \
+            --notes "$notes" \
+            --draft \
+            --prerelease \
+            --latest=false
+
+          cleanup_releases() {
+            set +e
+            GH_TOKEN="$PRIVATE_TOKEN" gh release delete "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --cleanup-tag \
               --yes
+            GH_TOKEN="$PAGES_TOKEN" gh release delete "$TAG" \
+              --repo "$PAGES_REPOSITORY" \
+              --cleanup-tag \
+              --yes
           }
-          trap cleanup_draft ERR
-          gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY"
-          gh release edit "$TAG" \
+          trap cleanup_releases ERR
+
+          GH_TOKEN="$PRIVATE_TOKEN" gh release upload "$TAG" release/* \
+            --repo "$GITHUB_REPOSITORY"
+          GH_TOKEN="$PAGES_TOKEN" gh release upload "$TAG" release/* \
+            --repo "$PAGES_REPOSITORY"
+
+          asset_stream="$RUNNER_TEMP/bplayer-assets.jsonl"
+          : > "$asset_stream"
+          add_asset() {
+            local name="$1"
+            local platform="$2"
+            local architecture="$3"
+            local file="$4"
+            local install_notes="$5"
+            local bytes
+            local sha256
+            bytes="$(stat -c '%s' "release/$file")"
+            sha256="$(sha256sum "release/$file" | cut -d ' ' -f 1)"
+            jq -cn \
+              --arg name "$name" \
+              --arg platform "$platform" \
+              --arg architecture "$architecture" \
+              --arg file "$file" \
+              --arg url "https://github.com/$PAGES_REPOSITORY/releases/download/$TAG/$file" \
+              --argjson bytes "$bytes" \
+              --arg sha256 "$sha256" \
+              --arg installNotes "$install_notes" \
+              '{
+                name: $name,
+                platform: $platform,
+                architecture: $architecture,
+                file: $file,
+                url: $url,
+                bytes: $bytes,
+                sha256: $sha256,
+                signing: "unsigned",
+                installNotes: $installNotes
+              }' >> "$asset_stream"
+          }
+          add_asset \
+            "Android APK" \
+            "android" \
+            "universal" \
+            "BPlayer-$VERSION-android-unsigned.apk" \
+            "Unsigned development APK. It must be signed before Android will install it."
+          add_asset \
+            "Android App Bundle" \
+            "android" \
+            "universal" \
+            "BPlayer-$VERSION-android-unsigned.aab" \
+            "Unsigned publishing bundle for authorized testing or store preparation; it is not directly installable."
+          add_asset \
+            "iOS application archive" \
+            "ios" \
+            "arm64" \
+            "BPlayer-$VERSION-ios-unsigned.ipa" \
+            "Requires authorized signing and provisioning before installation on an iPhone or iPad."
+          add_asset \
+            "macOS application" \
+            "macos" \
+            "universal" \
+            "BPlayer-$VERSION-macos-unsigned.zip" \
+            "Unsigned and not notarized. Follow macOS and organization security policy before use."
+          add_asset \
+            "Windows application" \
+            "windows" \
+            "x64" \
+            "BPlayer-$VERSION-windows-x64-unsigned.zip" \
+            "Extract the complete ZIP and keep every file together. The executable is not Authenticode-signed."
+
+          published_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          manifest="pages-site/releases/bplayer/latest/manifest.json"
+          jq -s \
+            --arg version "$VERSION" \
+            --arg publishedAt "$published_at" \
+            '{
+              schemaVersion: 1,
+              appId: "bplayer",
+              release: {
+                version: $version,
+                channel: "preview",
+                publishedAt: $publishedAt,
+                notes: [
+                  "Cross-platform development packages built from one pinned BPlayer source revision.",
+                  "Release assets are mirrored publicly while the application source remains private.",
+                  "All packages are unsigned development builds; review each package note before use."
+                ],
+                assets: .
+              }
+            }' "$asset_stream" > "$manifest"
+          node pages-site/scripts/validate-apps.mjs
+
+          bot_id="$(GH_TOKEN="$PAGES_TOKEN" gh api \
+            "/users/$APP_SLUG%5Bbot%5D" --jq .id)"
+          git -C pages-site config user.name "$APP_SLUG[bot]"
+          git -C pages-site config user.email \
+            "$bot_id+$APP_SLUG[bot]@users.noreply.github.com"
+          git -C pages-site add releases/bplayer/latest/manifest.json
+          git -C pages-site diff --cached --quiet && {
+            echo "The public BPlayer manifest did not change." >&2
+            exit 1
+          }
+          git -C pages-site commit \
+            -m "Publish BPlayer $VERSION" \
+            -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+
+          GH_TOKEN="$PAGES_TOKEN" gh release edit "$TAG" \
+            --repo "$PAGES_REPOSITORY" \
+            --draft=false \
+            --prerelease \
+            --latest=false
+          GH_TOKEN="$PRIVATE_TOKEN" gh release edit "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --draft=false \
             --prerelease \
             --latest=false
+
+          GH_TOKEN="$PAGES_TOKEN" gh auth setup-git
+          git -C pages-site push origin HEAD:master
           trap - ERR
 
       - name: Retain newest 20 automated releases
         env:
-          GH_TOKEN: ${{ github.token }}
+          PRIVATE_TOKEN: ${{ github.token }}
+          PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
         run: |
           set -euo pipefail
-          mapfile -t stale_tags < <(
-            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-              --jq '.[] | select(.draft == false) | .tag_name' |
-              grep '^bplayer-v' |
-              tail -n +21
-          )
-          for tag in "${stale_tags[@]}"; do
-            gh release delete "$tag" \
-              --repo "$GITHUB_REPOSITORY" \
-              --cleanup-tag \
-              --yes
-          done
+          prune_releases() {
+            local repository="$1"
+            local token="$2"
+            mapfile -t stale_tags < <(
+              GH_TOKEN="$token" gh api --paginate \
+                "repos/$repository/releases?per_page=100" \
+                --jq '.[] |
+                  select(.draft == false and (.tag_name | startswith("bplayer-v"))) |
+                  .tag_name' |
+                tail -n +21
+            )
+            for tag in "${stale_tags[@]}"; do
+              GH_TOKEN="$token" gh release delete "$tag" \
+                --repo "$repository" \
+                --cleanup-tag \
+                --yes
+            done
+          }
+          prune_releases "$GITHUB_REPOSITORY" "$PRIVATE_TOKEN"
+          prune_releases "$PAGES_REPOSITORY" "$PAGES_TOKEN"
