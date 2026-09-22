@@ -9,5 +9,8 @@ class MainActivity : AudioServiceActivity() {
         if (!flutterEngine.plugins.has(MediaRoutePlugin::class.java)) {
             flutterEngine.plugins.add(MediaRoutePlugin())
         }
+        if (!flutterEngine.plugins.has(PlaybackNetworkPlugin::class.java)) {
+            flutterEngine.plugins.add(PlaybackNetworkPlugin())
+        }
     }
 }

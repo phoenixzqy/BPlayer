@@ -95,7 +95,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
         if (_closed || request != _mediaModeRequest) return;
         _mediaMode = value;
         _pendingSeek = (albumId: albumId, track: track, position: saved);
-        _expiryRetryUsed = false;
+        _streamRetryUsed = false;
         await _open(retry: true, playAfter: resume, preservePosition: true);
       });
     } finally {
@@ -175,6 +175,8 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   Completer<void>? _transitionDone;
   PlaybackLocation? playbackLocation;
   @override
+  bool get isStreaming => playbackLocation == PlaybackLocation.streaming;
+  @override
   bool get loading => _opening;
   @override
   double rate = 1;
@@ -198,14 +200,16 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   int _lastSavedSecond = -1;
   int _generation = 0;
   bool _closed = false;
-  bool _expiryRetryUsed = false;
+  bool _streamRetryUsed = false;
   bool _retryAfterOpen = false;
   bool _openFailed = false;
   // Queue selection can change before an asynchronous open acquires a position.
   String? _positionTrackId;
   String? _completedTrackId;
-  bool _expiryShaped(String message) =>
-      RegExp(r'\b(403|410)\b|expired', caseSensitive: false).hasMatch(message);
+  bool _refreshableStreamFailure(String message) => RegExp(
+    r'\b(403|408|410|500|502|503|504)\b|expired|tcp:|https?:|connection|timed out|timeout|network is unreachable|broken pipe|reset by peer|host is (?:down|unreachable)',
+    caseSensitive: false,
+  ).hasMatch(message);
 
   void _engineError(String message) {
     if (_closed) return;
@@ -216,9 +220,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     _loaded = false;
     _openFailed = true;
     if (current?.kind == SourceKind.bilibili &&
-        _expiryShaped(message) &&
-        !_expiryRetryUsed) {
-      _expiryRetryUsed = true;
+        _refreshableStreamFailure(message) &&
+        !_streamRetryUsed) {
+      _streamRetryUsed = true;
       if (_opening) {
         _retryAfterOpen = true;
       } else {
@@ -744,7 +748,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     final track = current;
     if (track == null || _closed) return;
     if (!retry) {
-      _expiryRetryUsed = false;
+      _streamRetryUsed = false;
       _openSequencePlayed = false;
     }
     final previousOwner = _historyOwner;
@@ -840,9 +844,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
       _loaded = false;
       if (!_openFailed) {
         if (current?.kind == SourceKind.bilibili &&
-            _expiryShaped('$e') &&
-            !_expiryRetryUsed) {
-          _expiryRetryUsed = true;
+            _refreshableStreamFailure('$e') &&
+            !_streamRetryUsed) {
+          _streamRetryUsed = true;
           _retryAfterOpen = true;
         }
         _setException(e, MessageKey.playbackFailed);
@@ -1023,9 +1027,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
       _loaded = false;
       if (!_openFailed) {
         if (current?.kind == SourceKind.bilibili &&
-            _expiryShaped('$value') &&
-            !_expiryRetryUsed) {
-          _expiryRetryUsed = true;
+            _refreshableStreamFailure('$value') &&
+            !_streamRetryUsed) {
+          _streamRetryUsed = true;
           _retryAfterOpen = true;
         }
         _setException(value, MessageKey.playbackFailed);

@@ -82,9 +82,11 @@ void main() {
     await offline.shutdown();
     offline.dispose();
   });
-  test(
-    'an expired CDN stream is resolved again once, never in an endless retry',
-    () async {
+  for (final failure in [
+    'HTTP error 403 Forbidden',
+    'tcp: connection reset by peer',
+  ]) {
+    test('a refreshable CDN failure resolves once for $failure', () async {
       final resolver = CountingResolver();
       final engine = FakeEngine();
       final player = PlayerController(engine, resolver, MemoryLibrary());
@@ -96,17 +98,20 @@ void main() {
           source: 'BV1xx411c7mD',
         ),
       ], 0);
-      engine.errorController.add('HTTP error 403 Forbidden');
+      engine.positionController.add(const Duration(seconds: 42));
+      engine.errorController.add(failure);
       await Future<void>.delayed(Duration.zero);
       expect(resolver.calls, 2);
-      engine.errorController.add('HTTP error 403 Forbidden');
+      expect(engine.sought, const Duration(seconds: 42));
+      expect(player.error, isNull);
+      engine.errorController.add(failure);
       await Future<void>.delayed(Duration.zero);
       expect(resolver.calls, 2);
       expect(player.error, isNotNull);
       await player.shutdown();
       player.dispose();
-    },
-  );
+    });
+  }
   test(
     'album edits are local snapshots and merging preserves order without duplicates',
     () async {

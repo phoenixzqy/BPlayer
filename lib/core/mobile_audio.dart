@@ -8,11 +8,17 @@ abstract interface class PlaybackAudioFocus {
   Future<void> deactivate();
 }
 
+abstract interface class PlaybackNetworkLock {
+  Future<void> setActive(bool active);
+  Future<void> dispose();
+}
+
 /// Plugin-free transport boundary used by system media controls.
 abstract interface class MobileMediaPlayer implements Listenable {
   Track? get current;
   Album? get album;
   bool get isPlaying;
+  bool get isStreaming;
   bool get loading;
   bool get buffering;
   double get rate;
