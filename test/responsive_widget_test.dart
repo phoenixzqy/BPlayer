@@ -166,10 +166,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Download started'), findsOneWidget);
+    final notification = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(notification.duration, const Duration(seconds: 5));
+    expect(notification.persist, isFalse);
 
     await tester.pump(const Duration(milliseconds: 4900));
     expect(find.text('Download started'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(find.text('Download started'), findsNothing);
 
     await saving;
