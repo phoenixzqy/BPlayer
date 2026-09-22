@@ -398,6 +398,13 @@
       "count": {"type": "int"}
     }
   },
+  "downloadBatchProgress": "{completed}/{total} complete · Still downloading",
+  "@downloadBatchProgress": {
+    "placeholders": {
+      "completed": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
   "viewOffline": "View offline",
   "cancelTransfer": "Cancel downloads",
   "offlineEmpty": "Ready for offline listening",

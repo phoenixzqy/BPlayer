@@ -156,20 +156,27 @@ void main() {
       );
       await _waitFor(() => store.started.length == 1);
       expect(store.started, ['bili:1']);
+      expect(controller.batchCompletedCount, 0);
+      expect(controller.batchTotalCount, 3);
+      expect(controller.batchInProgress, isTrue);
       expect(controller.items['bili:1']!.state, DownloadState.copying);
       expect(controller.items['bili:2']!.state, DownloadState.queued);
       expect(controller.items['bili:3']!.state, DownloadState.queued);
 
       store.completeNext();
       await _waitFor(() => store.started.length == 2);
+      expect(controller.batchCompletedCount, 1);
       store.completeNext();
       await _waitFor(() => store.started.length == 3);
+      expect(controller.batchCompletedCount, 2);
       store.completeNext();
       await saving;
 
       expect(store.started, ['bili:1', 'bili:2', 'bili:3']);
       expect(resolver.resolved, ['bili:1', 'bili:2', 'bili:3']);
       expect(store.maxActive, 1);
+      expect(controller.batchCompletedCount, 3);
+      expect(controller.batchInProgress, isFalse);
       expect(
         controller.items.values.map((item) => item.state),
         everyElement(DownloadState.ready),

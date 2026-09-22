@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
@@ -6,7 +7,26 @@ import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fakes.dart';
+
+class _ProgressDownloadController extends DownloadController {
+  _ProgressDownloadController()
+    : super(
+        MemoryLibrary(),
+        FakeResolver(),
+        Directory('.scratch/widget-downloads'),
+      );
+
+  @override
+  int get batchCompletedCount => 30;
+
+  @override
+  int get batchTotalCount => 100;
+
+  @override
+  bool get batchInProgress => true;
+}
 
 void main() {
   for (final width in [360.0, 390.0, 700.0, 1280.0]) {
@@ -25,11 +45,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        final downloads = DownloadController(
-          MemoryLibrary(),
-          FakeResolver(),
-          Directory('.scratch/widget-downloads'),
-        );
+        final downloads = _ProgressDownloadController();
         addTearDown(downloads.dispose);
         final library = LibraryController(MemoryLibrary(), FakePicker());
         addTearDown(library.dispose);
@@ -90,6 +106,15 @@ void main() {
         expect(
           find.text(l10n.downloadStorageUsed(1024 / 1024 / 1024)),
           findsOneWidget,
+        );
+        expect(find.text(l10n.downloadBatchProgress(30, 100)), findsOneWidget);
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byType(LinearProgressIndicator),
+              )
+              .value,
+          0.3,
         );
         expect(tester.takeException(), isNull);
         await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));

@@ -97,11 +97,17 @@ class DownloadController extends ChangeNotifier {
   final Set<String> _pauseRequested = {};
   int _enqueueRevision = 0;
   int _lastEnqueuedCount = 0;
+  int _batchCompletedCount = 0;
+  int _batchTotalCount = 0;
   bool get busy => _busy || _queue.isNotEmpty || _maintaining;
   bool get transferring => _busy;
   int get queuedCount => _queue.length;
   int get enqueueRevision => _enqueueRevision;
   int get lastEnqueuedCount => _lastEnqueuedCount;
+  int get batchCompletedCount => _batchCompletedCount;
+  int get batchTotalCount => _batchTotalCount;
+  bool get batchInProgress =>
+      _batchTotalCount > 0 && _batchCompletedCount < _batchTotalCount;
   bool canSaveAlbum(Album album) => album.tracks.any(
     (track) =>
         canSaveAudio(track) &&
@@ -208,6 +214,13 @@ class DownloadController extends ChangeNotifier {
     if (items.length + newItems > 200) {
       throw const AppFailure.localized(MessageKey.offlineListLimit);
     }
+    if (additions.isNotEmpty) {
+      if (_jobs.isEmpty) {
+        _batchCompletedCount = 0;
+        _batchTotalCount = 0;
+      }
+      _batchTotalCount += additions.length;
+    }
     final jobs = <_QueuedDownload>[];
     for (final track in unique.values) {
       final existing = _jobs[track.id];
@@ -256,6 +269,7 @@ class DownloadController extends ChangeNotifier {
           notifyListeners();
         } finally {
           _jobs.remove(job.track.id);
+          _batchCompletedCount++;
           if (!job.done.isCompleted) {
             if (unexpected == null) {
               job.done.complete();
@@ -448,6 +462,7 @@ class DownloadController extends ChangeNotifier {
     for (final job in queued) {
       _queue.remove(job);
       _jobs.remove(job.track.id);
+      _batchCompletedCount++;
       final previous = items[job.track.id];
       items[job.track.id] = DownloadItem(
         job.track,
@@ -472,6 +487,7 @@ class DownloadController extends ChangeNotifier {
     for (final job in _queue) {
       items[job.track.id] = DownloadItem(job.track, DownloadState.cancelled);
       _jobs.remove(job.track.id);
+      _batchCompletedCount++;
       if (!job.done.isCompleted) job.done.complete();
     }
     _queue.clear();
