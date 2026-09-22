@@ -24,6 +24,7 @@ import '../infrastructure/persistence/file_preferences.dart';
 import '../infrastructure/bilibili/bilibili_api.dart';
 import '../infrastructure/bilibili/bilibili_catalog.dart';
 import '../infrastructure/bilibili/bilibili_creator_catalog.dart';
+import '../infrastructure/bilibili/bilibili_creator_relation_catalog.dart';
 import '../infrastructure/bilibili/bilibili_following_catalog.dart';
 import '../infrastructure/bilibili/bilibili_session.dart';
 import '../infrastructure/bilibili/wbi_signer.dart';
@@ -195,6 +196,7 @@ class AppServices {
       following: FollowingController(
         following: BilibiliFollowingCatalog(api),
         creators: BilibiliCreatorCatalog(api, signer),
+        relations: BilibiliCreatorRelationCatalog(api),
         account: session,
         favorites: repository,
       ),

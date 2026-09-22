@@ -252,6 +252,96 @@ void main() {
     account.dispose();
   });
 
+  testWidgets('compact search opens a public creator and restores position', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final account = FixtureAccount(signedIn: false);
+    final catalog = FollowingFixtureCatalog();
+    final following = FollowingController(
+      following: catalog,
+      creators: catalog,
+      relations: catalog,
+      account: account,
+    );
+    final services = fixture(following: following);
+    services.discovery
+      ..results = List.generate(
+        20,
+        (index) => Track(
+          id: 'creator-result-$index',
+          title: 'Creator result $index',
+          kind: SourceKind.bilibili,
+          source: 'BV1xx411c7mD',
+          author: 'Reader 42',
+          creatorId: '42',
+        ),
+      )
+      ..searched = true;
+    await tester.pumpWidget(
+      BPlayerApp(
+        services: services,
+        initialDestination: AppDestination.discover,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final action = find.byKey(
+      const ValueKey('search-creator-creator-result-19'),
+    );
+    await tester.scrollUntilVisible(
+      action,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discovery-search')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final before = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const PageStorageKey('discovery-search')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(following.selected?.id, '42');
+    expect(following.videos, hasLength(30));
+    expect(catalog.relationReads, isEmpty);
+    expect(find.text('Reader 42'), findsWidgets);
+    expect(find.text('Sign in to follow'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Creator result 19'), findsOneWidget);
+    final after = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const PageStorageKey('discovery-search')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    expect(after, closeTo(before, 1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
+    account.dispose();
+  });
+
   for (final size in [const Size(390, 844), const Size(1280, 800)]) {
     testWidgets('queue return preserves the browsing tab at $size', (
       tester,

@@ -93,6 +93,13 @@ Map<String, Object?> _portableTrack(Object? value, bool exporting) {
   if (kind == 'demo' && !RegExp(r'^[a-zA-Z0-9_./-]+$').hasMatch(source)) {
     invalidBackup();
   }
+  final creatorId = row['creatorId'];
+  if (creatorId != null &&
+      (kind != 'bilibili' ||
+          creatorId is! String ||
+          !RegExp(r'^[1-9]\d*$').hasMatch(creatorId))) {
+    invalidBackup();
+  }
   final track = <String, Object?>{
     'id': _text(row['id'], empty: false),
     'title': _text(row['title']),
@@ -102,6 +109,7 @@ Map<String, Object?> _portableTrack(Object? value, bool exporting) {
     'page': _number(row['page']),
     'duration': _number(row['duration']),
     'author': _text(row['author']),
+    'creatorId': creatorId,
     'cover': row['cover'] == null ? null : _text(row['cover']),
   };
   // Use the same artwork allowlist as normal library imports.

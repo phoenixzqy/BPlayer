@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/catalog.dart';
+import '../../core/following.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
@@ -14,6 +15,7 @@ class FollowingView extends StatelessWidget {
     required this.onCollection,
     this.previewBusy = false,
     this.onNavigationChanged,
+    this.onCreator,
   });
   final FollowingController controller;
   final VoidCallback onAccount;
@@ -21,12 +23,15 @@ class FollowingView extends StatelessWidget {
   final ValueChanged<CatalogCollection> onCollection;
   final bool previewBusy;
   final VoidCallback? onNavigationChanged;
+  final ValueChanged<FollowedCreator>? onCreator;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
-      if (!controller.signedIn && !controller.favoritesOnly) {
+      if (!controller.signedIn &&
+          !controller.favoritesOnly &&
+          controller.selected == null) {
         return EmptyState(
           icon: Icons.people_outline,
           title: context.l10n.followingHeading,
@@ -101,7 +106,7 @@ class FollowingView extends StatelessWidget {
                         onNavigationChanged?.call();
                       },
                       icon: const Icon(Icons.arrow_back),
-                      label: Text(context.l10n.backToFollowing),
+                      label: Text(context.l10n.backToPrevious),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -132,6 +137,22 @@ class FollowingView extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (controller.canManageRelation) ...[
+                      const SizedBox(height: 12),
+                      _RelationAction(
+                        controller: controller,
+                        onAccount: onAccount,
+                      ),
+                      if (controller.relationError case final error?) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          context.message(error),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
+                    ],
                     const SizedBox(height: 16),
                     Wrap(
                       spacing: 8,
@@ -294,11 +315,16 @@ class FollowingView extends StatelessWidget {
                           ),
                         ),
                   onTap: () {
-                    controller.openCreator(item);
-                    onNavigationChanged?.call();
+                    if (onCreator != null) {
+                      onCreator!(item);
+                    } else {
+                      controller.openCreator(item);
+                      onNavigationChanged?.call();
+                    }
                   },
                 );
               }
+
               if (controller.content == CreatorContent.videos) {
                 final item = videos[index];
                 return ListTile(
@@ -317,6 +343,7 @@ class FollowingView extends StatelessWidget {
                   onTap: previewBusy ? null : () => onVideo(item),
                 );
               }
+
               final item = collections[index];
               return ListTile(
                 leading: AlbumArtwork(cover: item.cover, size: 48),
@@ -365,4 +392,77 @@ class FollowingView extends StatelessWidget {
       );
     },
   );
+}
+
+class _RelationAction extends StatelessWidget {
+  const _RelationAction({required this.controller, required this.onAccount});
+
+  final FollowingController controller;
+  final VoidCallback onAccount;
+
+  Future<void> _unfollow(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.unfollowCreatorTitle),
+        content: Text(context.l10n.unfollowCreatorMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.unfollowCreator),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await controller.setCreatorFollowed(false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!controller.signedIn) {
+      return OutlinedButton.icon(
+        onPressed: onAccount,
+        icon: const Icon(Icons.login),
+        label: Text(context.l10n.signInToFollow),
+      );
+    }
+    if (controller.loadingRelation) {
+      return OutlinedButton.icon(
+        onPressed: null,
+        icon: const SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        label: Text(context.l10n.checkingFollowStatus),
+      );
+    }
+    return switch (controller.relation) {
+      CreatorRelation.following => OutlinedButton.icon(
+        key: const ValueKey('unfollow-creator'),
+        onPressed: () => _unfollow(context),
+        icon: const Icon(Icons.person_remove_outlined),
+        label: Text(context.l10n.unfollowCreator),
+      ),
+      CreatorRelation.notFollowing => FilledButton.icon(
+        key: const ValueKey('follow-creator'),
+        onPressed: () => controller.setCreatorFollowed(true),
+        icon: const Icon(Icons.person_add_outlined),
+        label: Text(context.l10n.followCreator),
+      ),
+      CreatorRelation.blocked => OutlinedButton.icon(
+        onPressed: null,
+        icon: const Icon(Icons.block),
+        label: Text(context.l10n.creatorBlocked),
+      ),
+      null => OutlinedButton.icon(
+        onPressed: controller.loadRelation,
+        icon: const Icon(Icons.refresh),
+        label: Text(context.l10n.retryFollowStatus),
+      ),
+    };
+  }
 }

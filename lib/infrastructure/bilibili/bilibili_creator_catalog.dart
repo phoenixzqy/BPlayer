@@ -93,6 +93,7 @@ class BilibiliCreatorCatalog implements CreatorCatalog {
             kind: SourceKind.bilibili,
             source: bv,
             author: item['author'] as String? ?? '',
+            creatorId: mid,
             cover: CoverUri.parse(item['pic']),
           ),
         );

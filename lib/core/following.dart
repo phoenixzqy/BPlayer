@@ -56,6 +56,27 @@ class CreatorVideoPage {
   bool get hasMore => page * creatorVideoPageSize < total;
 }
 
+enum CreatorRelation {
+  notFollowing,
+  following,
+  blocked;
+
+  bool get isFollowing => this == CreatorRelation.following;
+}
+
+abstract interface class CreatorRelationCatalog {
+  Future<CreatorRelation> creatorRelation(
+    String creatorId, {
+    CatalogRequest? request,
+  });
+
+  Future<void> setCreatorFollowed(
+    String creatorId, {
+    required bool followed,
+    CatalogRequest? request,
+  });
+}
+
 abstract interface class FollowingCatalog {
   Future<FollowingPage> followings({
     int page = 1,

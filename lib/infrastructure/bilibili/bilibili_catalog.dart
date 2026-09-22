@@ -82,10 +82,21 @@ class BilibiliCatalog
     );
   }
 
-  Track _summary(Map item, {bool includeSearchMetadata = false}) {
+  Track _summary(
+    Map item, {
+    bool includeSearchMetadata = false,
+    String? creatorId,
+  }) {
     final bv = item['bvid'] as String?;
     if (bv == null || !_bv.hasMatch(bv)) {
       throw const AppFailure.localized(MessageKey.invalidVideo);
+    }
+    final rawCreatorId =
+        creatorId ?? item['mid'] ?? (item['owner'] as Map?)?['mid'];
+    final stableCreatorId = rawCreatorId == null ? null : '$rawCreatorId';
+    if (stableCreatorId != null &&
+        !RegExp(r'^[1-9]\d*$').hasMatch(stableCreatorId)) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
     }
     return Track(
       id: 'bilibili:$bv',
@@ -95,6 +106,7 @@ class BilibiliCatalog
       cover: CoverUri.parse(item['pic'] ?? item['cover']),
       author:
           '${item['author'] ?? (item['owner'] as Map?)?['name'] ?? 'Bilibili'}',
+      creatorId: stableCreatorId,
       duration: includeSearchMetadata
           ? _searchDuration(item['duration'])
           : Duration.zero,
@@ -172,6 +184,12 @@ class BilibiliCatalog
     )) {
       throw const AppFailure.localized(MessageKey.unexpectedResponse);
     }
+    final owner = data['owner'];
+    final rawCreatorId = owner is Map ? owner['mid'] : null;
+    final creatorId = rawCreatorId == null ? null : '$rawCreatorId';
+    if (creatorId != null && !RegExp(r'^[1-9]\d*$').hasMatch(creatorId)) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
     if (page == null && pages.length > 500) {
       throw const AppFailure.localized(MessageKey.importLimit);
     }
@@ -190,6 +208,7 @@ class BilibiliCatalog
             page: p['page'] as int,
             duration: Duration(seconds: (p['duration'] as num? ?? 0).toInt()),
             author: '${(data['owner'] as Map?)?['name'] ?? 'Bilibili'}',
+            creatorId: creatorId,
             cover: CoverUri.parse(data['pic']),
           ),
         )
@@ -207,6 +226,7 @@ class BilibiliCatalog
       source: AlbumSourceIdentity(
         kind: AlbumSourceKind.video,
         id: bvid,
+        creatorId: creatorId,
         page: page,
       ),
       isComplete: true,
@@ -350,7 +370,7 @@ class BilibiliCatalog
       if (items.length > 20) {
         throw const AppFailure.localized(MessageKey.unexpectedResponse);
       }
-      videos.addAll(items.map(_summary));
+      videos.addAll(items.map((item) => _summary(item, creatorId: mid)));
       final total =
           (data['page'] as Map?)?['total'] ??
           (kind == 'favorites' && meta is Map ? meta['media_count'] : null);

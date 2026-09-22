@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/catalog.dart';
 import 'package:bplayer/core/following.dart';
@@ -17,13 +19,19 @@ class FixtureAccount extends ChangeNotifier implements AccountScope {
   }
 }
 
-class FollowingFixtureCatalog implements FollowingCatalog, CreatorCatalog {
+class FollowingFixtureCatalog
+    implements FollowingCatalog, CreatorCatalog, CreatorRelationCatalog {
   FollowingFixtureCatalog({this.covers = const [], this.total = 53});
   final List<CoverUri> covers;
   int total;
   String owner = '900';
   AppFailure? followingFailure;
   AppFailure? creatorFailure;
+  AppFailure? relationFailure;
+  CreatorRelation relation = CreatorRelation.notFollowing;
+  final relationReads = <String>[];
+  final relationWrites = <(String, bool)>[];
+  Completer<void>? delayedRelationWrite;
   final followingPages = <int>[];
   final expectedAccounts = <String?>[];
   final videoPages = <(String, int)>[];
@@ -81,6 +89,7 @@ class FollowingFixtureCatalog implements FollowingCatalog, CreatorCatalog {
           kind: SourceKind.bilibili,
           source: 'BV1xx411c7mD',
           author: 'Reader $creatorId',
+          creatorId: creatorId,
           cover: cover(index),
         ),
       ),
@@ -113,5 +122,31 @@ class FollowingFixtureCatalog implements FollowingCatalog, CreatorCatalog {
       ),
       hasMore: page == 1,
     );
+  }
+
+  @override
+  Future<CreatorRelation> creatorRelation(
+    String creatorId, {
+    CatalogRequest? request,
+  }) async {
+    relationReads.add(creatorId);
+    requests.add(request);
+    if (relationFailure != null) throw relationFailure!;
+    return relation;
+  }
+
+  @override
+  Future<void> setCreatorFollowed(
+    String creatorId, {
+    required bool followed,
+    CatalogRequest? request,
+  }) async {
+    relationWrites.add((creatorId, followed));
+    requests.add(request);
+    if (relationFailure != null) throw relationFailure!;
+    await delayedRelationWrite?.future;
+    relation = followed
+        ? CreatorRelation.following
+        : CreatorRelation.notFollowing;
   }
 }

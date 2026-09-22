@@ -44,7 +44,7 @@ ResponseBody response(
 const bv = 'BV1xx411c7mD';
 final videoData = {
   'title': 'A book',
-  'owner': {'name': 'Reader'},
+  'owner': {'mid': 42, 'name': 'Reader'},
   'pages': [
     {'cid': 101, 'page': 1, 'part': 'Opening', 'duration': 30},
     {'cid': 102, 'page': 2, 'part': 'Ending', 'duration': 45},
@@ -75,6 +75,7 @@ void main() {
                       {
                         'type': 'video',
                         'bvid': bv,
+                        'mid': 42,
                         'title': 'A public video',
                         'author': 'Reader',
                         'duration': '1:02:03',
@@ -101,6 +102,7 @@ void main() {
       expect(result.popularity?.favorites, 4321);
       expect(result.popularity?.danmaku, 321);
       expect(result.popularity?.comments, 45);
+      expect(result.creatorId, '42');
       expect(page.hasMore, isTrue);
       malformedVideo = true;
       await expectLater(catalog.search('audio'), throwsA(isA<AppFailure>()));

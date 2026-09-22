@@ -245,10 +245,41 @@ void main() {
       expect(fixture.controller.content, CreatorContent.collections);
       expect(fixture.controller.videos, isEmpty);
       expect(fixture.controller.collections, hasLength(20));
-      await tester.tap(find.text('Back to following'));
+      await tester.tap(find.text('Back'));
       await tester.pumpAndSettle();
       expect(fixture.controller.selected, isNull);
       expect(find.text('Filter this page by creator name'), findsOneWidget);
     },
   );
+
+  testWidgets('unfollow requires confirmation and updates account relation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fixture = (await tester.runAsync(
+      () => createFollowingFixture(surface: 'videos'),
+    ))!;
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(fixture.close);
+    });
+    await tester.pumpWidget(fixture.widget);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('unfollow-creator')));
+    await tester.pumpAndSettle();
+    expect(find.text('Unfollow this creator?'), findsOneWidget);
+    expect(fixture.catalog.relationWrites, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Unfollow'));
+    await tester.pumpAndSettle();
+
+    expect(fixture.catalog.relationWrites, [
+      (fixture.controller.selected!.id, false),
+    ]);
+    expect(find.byKey(const ValueKey('follow-creator')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

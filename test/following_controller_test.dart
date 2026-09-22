@@ -86,6 +86,7 @@ void main() {
       await controller.openCreator(
         const FollowedCreator(id: '42', name: 'Reader'),
       );
+
       expect(controller.videos, hasLength(30));
       await controller.loadCreator(page: 2);
       expect(controller.videos, hasLength(1));
@@ -107,6 +108,78 @@ void main() {
       expect(controller.creatorError!.key, MessageKey.networkFailed);
     },
   );
+
+  test('signed-out discovery can browse public creator content', () async {
+    account.change(false);
+    await controller.openCreator(
+      const FollowedCreator(id: '42', name: 'Reader'),
+      allowAnonymous: true,
+    );
+    expect(controller.selected?.id, '42');
+    expect(controller.videos, hasLength(30));
+    expect(controller.creatorLoaded, isTrue);
+    expect(controller.relation, isNull);
+    await controller.setContent(CreatorContent.collections);
+    expect(controller.collections, hasLength(20));
+  });
+
+  test(
+    'relationship status and explicit mutations reconcile the loaded first page',
+    () async {
+      final scoped = FollowingController(
+        following: catalog,
+        creators: catalog,
+        relations: catalog,
+        account: account,
+      );
+      addTearDown(scoped.dispose);
+      await scoped.loadFollowing();
+      final creator = scoped.followed.first;
+      catalog.relation = CreatorRelation.following;
+      await scoped.openCreator(creator, allowAnonymous: true);
+      expect(scoped.relation, CreatorRelation.following);
+      expect(catalog.relationReads, [creator.id]);
+
+      await scoped.setCreatorFollowed(false);
+      expect(scoped.relation, CreatorRelation.notFollowing);
+      expect(scoped.followed.any((item) => item.id == creator.id), isFalse);
+      expect(scoped.followingTotal, 52);
+
+      await scoped.setCreatorFollowed(true);
+      expect(scoped.relation, CreatorRelation.following);
+      expect(scoped.followed.first.id, creator.id);
+      expect(scoped.followingTotal, 53);
+      expect(catalog.relationWrites, [(creator.id, false), (creator.id, true)]);
+    },
+  );
+
+  test('relationship mutation is single flight and preserves errors', () async {
+    final scoped = FollowingController(
+      following: catalog,
+      creators: catalog,
+      relations: catalog,
+      account: account,
+    );
+    addTearDown(scoped.dispose);
+    await scoped.openCreator(
+      const FollowedCreator(id: '42', name: 'Reader'),
+      allowAnonymous: true,
+    );
+    catalog.delayedRelationWrite = Completer<void>();
+    final first = scoped.setCreatorFollowed(true);
+    await scoped.setCreatorFollowed(true);
+    expect(catalog.relationWrites, [('42', true)]);
+    catalog.delayedRelationWrite!.complete();
+    await first;
+
+    catalog.delayedRelationWrite = null;
+    catalog.relationFailure = const AppFailure.localized(
+      MessageKey.riskRejected,
+    );
+    await scoped.setCreatorFollowed(false);
+    expect(scoped.relation, CreatorRelation.following);
+    expect(scoped.relationError?.key, MessageKey.riskRejected);
+  });
 
   test(
     'rapid mode switch cancels and ignores the old creator response',

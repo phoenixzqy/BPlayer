@@ -90,11 +90,14 @@ void main() {
         kind: SourceKind.bilibili,
         source: 'BV1xx411c7mD',
         cid: 1,
+        creatorId: '42',
         cover: cover,
       );
       final restored = Track.fromJson(jsonDecode(jsonEncode(track.toJson())));
       expect(restored.cover, cover);
+      expect(restored.creatorId, '42');
       expect(restored.withDuration(const Duration(seconds: 8)).cover, cover);
+      expect(restored.withDuration(const Duration(seconds: 8)).creatorId, '42');
       expect(Track.fromJson({...track.toJson(), 'cover': null}).cover, isNull);
       expect(
         Track.fromJson({

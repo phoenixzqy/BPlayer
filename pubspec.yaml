@@ -1,7 +1,7 @@
 name: bplayer
 description: A local-first audiobook player with Bilibili sources.
 publish_to: none
-version: 0.7.3+10
+version: 0.7.4+11
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:

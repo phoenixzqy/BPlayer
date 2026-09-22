@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:bplayer/core/following.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/discovery/discovery_hub.dart';
 import 'package:bplayer/features/following/following_controller.dart';
@@ -114,10 +115,11 @@ Future<FollowingFixture> createFollowingFixture({
   final catalog = FollowingFixtureCatalog(
     covers: base.services.library.albums.map((album) => album.cover!).toList(),
     total: surface == 'empty' ? 0 : 53,
-  );
+  )..relation = CreatorRelation.following;
   final controller = FollowingController(
     following: catalog,
     creators: catalog,
+    relations: catalog,
     account: account,
   );
   await controller.loadFollowing();

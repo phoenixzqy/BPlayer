@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/artwork.dart';
+import '../../core/following.dart';
 import '../../l10n/l10n.dart';
 import '../following/following_controller.dart';
 import '../following/following_view.dart';
@@ -36,6 +37,7 @@ class DiscoveryHubState extends State<DiscoveryHub> {
   late bool _following = widget.initialFollowing;
   bool _previewing = false;
   bool _returnToFollowingAfterPreview = false;
+  bool _returnToSearchAfterCreator = false;
 
   bool get canGoBack =>
       widget.discovery.preview.isNotEmpty ||
@@ -56,13 +58,34 @@ class DiscoveryHubState extends State<DiscoveryHub> {
     }
     if (_following && widget.following?.selected != null) {
       widget.following!.backToFollowing();
+      if (_returnToSearchAfterCreator) {
+        setState(() {
+          _following = false;
+          _returnToSearchAfterCreator = false;
+        });
+      }
       widget.onNavigationChanged?.call();
       return;
     }
+
     if (_following) {
       setState(() => _following = false);
       widget.onNavigationChanged?.call();
     }
+  }
+
+  Future<void> _openCreator(
+    FollowedCreator creator, {
+    required bool fromSearch,
+  }) async {
+    final following = widget.following;
+    if (following == null) return;
+    setState(() {
+      _following = true;
+      _returnToSearchAfterCreator = fromSearch;
+    });
+    widget.onNavigationChanged?.call();
+    await following.openCreator(creator, allowAnonymous: fromSearch);
   }
 
   Future<void> _preview(String source, {CoverUri? cover, String? title}) async {
@@ -93,6 +116,7 @@ class DiscoveryHubState extends State<DiscoveryHub> {
       onImported: widget.onImported,
       onBack: goBack,
       onPreviewOpened: widget.onNavigationChanged,
+      onCreator: (creator) => _openCreator(creator, fromSearch: true),
     );
     if (following == null) return search;
     return Column(
@@ -140,6 +164,8 @@ class DiscoveryHubState extends State<DiscoveryHub> {
                     _preview(item.source, cover: item.cover, title: item.title),
                 onCollection: (item) =>
                     _preview(item.source, cover: item.cover, title: item.title),
+                onCreator: (creator) =>
+                    _openCreator(creator, fromSearch: false),
                 onNavigationChanged: widget.onNavigationChanged,
               ),
             ],

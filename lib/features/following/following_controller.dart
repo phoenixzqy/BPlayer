@@ -12,6 +12,7 @@ class FollowingController extends ChangeNotifier {
     required this.creators,
     required this.account,
     this.favorites,
+    this.relations,
   }) {
     _revision = account.accountRevision;
     _signedIn = account.signedIn;
@@ -21,6 +22,7 @@ class FollowingController extends ChangeNotifier {
   final CreatorCatalog creators;
   final AccountScope account;
   final FavoriteCreatorRepository? favorites;
+  final CreatorRelationCatalog? relations;
   List<FollowedCreator> favoriteCreators = [];
   bool favoritesOnly = false;
   bool favoritesLoaded = false;
@@ -98,6 +100,8 @@ class FollowingController extends ChangeNotifier {
   int scopeRevision = 0;
   CatalogRequest? _followingRequest;
   CatalogRequest? _creatorRequest;
+  CatalogRequest? _relationRequest;
+  bool _publicCreator = false;
   List<FollowedCreator> followed = [];
   List<Track> videos = [];
   List<CatalogCollection> collections = [];
@@ -113,9 +117,13 @@ class FollowingController extends ChangeNotifier {
   bool creatorLoaded = false;
   AppMessage? followingError;
   AppMessage? creatorError;
+  AppMessage? relationError;
+  CreatorRelation? relation;
   bool get signedIn => _signedIn && !_authorizationLost;
   bool get loadingFollowing => _followingRequest != null;
   bool get loadingCreator => _creatorRequest != null;
+  bool get loadingRelation => _relationRequest != null;
+  bool get canManageRelation => relations != null;
   List<FollowedCreator> get filteredCreators {
     final needle = filter.trim().toLowerCase();
     return (favoritesOnly ? favoriteCreators : followed)
@@ -157,6 +165,9 @@ class FollowingController extends ChangeNotifier {
   void backToFollowing({bool notify = true}) {
     _creatorRequest?.cancel();
     _creatorRequest = null;
+    _relationRequest?.cancel();
+    _relationRequest = null;
+    _publicCreator = false;
     selected = null;
     videos = [];
     collections = [];
@@ -164,6 +175,8 @@ class FollowingController extends ChangeNotifier {
     creatorHasMore = false;
     creatorLoaded = false;
     creatorError = null;
+    relation = null;
+    relationError = null;
     if (notify) notifyListeners();
   }
 
@@ -224,18 +237,25 @@ class FollowingController extends ChangeNotifier {
     }
   }
 
-  Future<void> openCreator(FollowedCreator creator) async {
-    if ((!signedIn && !favoritesOnly) || _disposed) return;
+  Future<void> openCreator(
+    FollowedCreator creator, {
+    bool allowAnonymous = false,
+  }) async {
+    if ((!signedIn && !favoritesOnly && !allowAnonymous) || _disposed) return;
     backToFollowing(notify: false);
+    _publicCreator = allowAnonymous;
     selected = creator;
     content = CreatorContent.videos;
-    await loadCreator();
+    await Future.wait([
+      loadCreator(),
+      if (signedIn && relations != null) loadRelation(),
+    ]);
   }
 
   Future<void> setContent(CreatorContent value) async {
     if (content == value ||
         selected == null ||
-        (!signedIn && !favoritesOnly) ||
+        (!signedIn && !favoritesOnly && !_publicCreator) ||
         _disposed) {
       return;
     }
@@ -255,7 +275,7 @@ class FollowingController extends ChangeNotifier {
     if (_disposed ||
         loadingCreator ||
         creator == null ||
-        (!signedIn && !favoritesOnly) ||
+        (!signedIn && !favoritesOnly && !_publicCreator) ||
         page < 1) {
       return;
     }
@@ -298,6 +318,82 @@ class FollowingController extends ChangeNotifier {
       if (!_accountFailure(message)) creatorError = message;
     } finally {
       if (identical(request, _creatorRequest)) _creatorRequest = null;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> loadRelation() async {
+    final creator = selected;
+    if (_disposed ||
+        loadingRelation ||
+        creator == null ||
+        !signedIn ||
+        relations == null) {
+      return;
+    }
+    final request = CatalogRequest();
+    _relationRequest = request;
+    relation = null;
+    relationError = null;
+    notifyListeners();
+    try {
+      final result = await relations!.creatorRelation(
+        creator.id,
+        request: request,
+      );
+      if (_disposed || request.isCancelled) return;
+      relation = result;
+    } catch (error) {
+      if (_disposed || request.isCancelled) return;
+      final message = _message(error);
+      if (!_accountFailure(message)) relationError = message;
+    } finally {
+      if (identical(request, _relationRequest)) _relationRequest = null;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> setCreatorFollowed(bool followedState) async {
+    final creator = selected;
+    if (_disposed ||
+        loadingRelation ||
+        creator == null ||
+        !signedIn ||
+        relations == null ||
+        relation == CreatorRelation.blocked) {
+      return;
+    }
+    final request = CatalogRequest();
+    _relationRequest = request;
+    relationError = null;
+    notifyListeners();
+    try {
+      await relations!.setCreatorFollowed(
+        creator.id,
+        followed: followedState,
+        request: request,
+      );
+      if (_disposed || request.isCancelled) return;
+      relation = followedState
+          ? CreatorRelation.following
+          : CreatorRelation.notFollowing;
+      if (followingLoaded) {
+        final contained = followed.any((item) => item.id == creator.id);
+        if (followedState && !contained && followingPage == 1) {
+          followed = [creator, ...followed].take(followingPageSize).toList();
+          followingTotal++;
+        } else if (!followedState && contained) {
+          followed = followed.where((item) => item.id != creator.id).toList();
+          if (followingTotal > 0) followingTotal--;
+        }
+        followingHasMore = followingPage * followingPageSize < followingTotal;
+      }
+    } catch (error) {
+      if (_disposed || request.isCancelled) return;
+      final message = _message(error);
+      if (!_accountFailure(message)) relationError = message;
+    } finally {
+      if (identical(request, _relationRequest)) _relationRequest = null;
       if (!_disposed) notifyListeners();
     }
   }

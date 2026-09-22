@@ -67,15 +67,22 @@ depends on it.
 - Playback mode resolution keeps audio as the default. Video selects only
   returned AVC, at most 720p/30fps, preferring baseline profile, plus audio from
   the same response. A saved audio copy must never satisfy video mode.
-- Followed creators are read-only, account-scoped data, never a second local
-  follow/unfollow system. Derive the owner from authenticated `/x/web-interface/nav`,
+- Followed creators are account-scoped data, never a second local following
+  system. Derive the owner from authenticated `/x/web-interface/nav`,
   then page `/x/relation/followings` (50/page). Creator videos use WBI-signed
   `/x/space/wbi/arc/search` (30/page); playlists use
   `/x/polymer/web-space/seasons_series_list` (20/page).
+  Public creator pages are reachable from stable search-result `mid` values
+  without requiring login. Authenticated relationship status uses
+  `GET /x/relation`; explicit follow/unfollow uses the CSRF-protected form POST
+  `/x/relation/modify` with action 1 or 2. Mutation is single-flight, never
+  automatic, and unfollow requires confirmation. These are community-observed
+  consumer-web endpoints, not official Open Platform contracts.
   Community [relations](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/user/relation.md),
   [space](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/user/space.md),
   and [collections](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/video/collection.md)
-  documentation and an authorized Windows live probe were checked on 2026-09-20.
+  documentation were checked on 2026-09-22; an authorized read-only Windows
+  live probe was checked on 2026-09-20.
   Retain only the current page, label local filtering scope, cancel stale work,
   and clear following/creator data when authentication scope changes.
 - Explicit local creator favorites are separate from those ephemeral following

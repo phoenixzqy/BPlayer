@@ -148,15 +148,21 @@ phone-shaped windows, including the selected Following tab.
 Open **Discover -> Following** and sync your existing Bilibili following list.
 The signed-in account is identified automatically; no own-account UID is needed.
 Select a creator to browse **Videos** or **Playlists**, then preview/import into
-a local album using the same chapter-selection workflow as search.
+a local album using the same chapter-selection workflow as search. Search
+results and playlist previews also link directly to the creator page; public
+creator content remains browsable while signed out, and Back restores the
+original search position.
 
 Lists are paginated and retain only the current page: 50 followed creators,
 30 videos, or up to 20 seasons plus 20 series. The name filter searches the
 **currently loaded following page**, not the entire account. Use previous/next
 pages to browse more. Refresh is explicit; the app does not change who you follow
-or persist your following graph. Logout, account changes and session revalidation
-clear account-scoped browsing data. Provider login, privacy and risk-control
-failures remain visible instead of becoming an empty successful result.
+unless you explicitly choose **Follow** or confirm **Unfollow** on a creator
+page. Those authenticated actions use Bilibili's CSRF-protected consumer-web
+relationship API; the app does not persist your following graph. Logout,
+account changes and session revalidation clear account-scoped browsing data.
+Provider login, privacy and risk-control failures remain visible instead of
+becoming an empty successful result.
 
 Star a creator to save an explicit **Local favorite**. Unlike the account's
 following pages, these bookmarks (creator UID, display name and avatar) persist

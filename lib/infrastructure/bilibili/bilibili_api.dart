@@ -66,8 +66,12 @@ class BilibiliApi {
     CancelToken? cancelToken,
     String method = 'GET',
     Object? body,
+    bool prepareAuthenticated = true,
   }) async {
-    if (!passport && path != '/x/web-interface/nav' && _cookies.isNotEmpty) {
+    if (prepareAuthenticated &&
+        !passport &&
+        path != '/x/web-interface/nav' &&
+        _cookies.isNotEmpty) {
       await beforeAuthenticatedRequest?.call();
     }
     final uri = Uri.https(
@@ -116,9 +120,14 @@ class BilibiliApi {
     if (code != 0 && !(allowAnonymous && code == -101)) {
       throw AppFailure.localized(
         switch (code) {
-          -101 => MessageKey.loginRequired,
+          -101 || -111 => MessageKey.loginRequired,
           -404 || 62002 => MessageKey.itemUnavailable,
-          -403 || 62012 || 22115 => MessageKey.restrictedContent,
+          -102 ||
+          -403 ||
+          22002 ||
+          22003 ||
+          62012 ||
+          22115 => MessageKey.restrictedContent,
           -352 || -412 || -509 => MessageKey.riskRejected,
           _ => MessageKey.requestRejected,
         },
@@ -151,4 +160,27 @@ class BilibiliApi {
     ),
     allowAnonymous: allowAnonymous,
   );
+
+  Future<Map<String, dynamic>> postFormWithCsrf(
+    String path, {
+    required Map<String, dynamic> body,
+    CancelToken? cancelToken,
+    bool allowEmptyData = false,
+  }) async {
+    await beforeAuthenticatedRequest?.call();
+    final csrf = cookieValue('bili_jct');
+    if (csrf == null || csrf.isEmpty) {
+      throw const AppFailure.localized(MessageKey.loginRequired);
+    }
+    return data(
+      await request(
+        path,
+        method: 'POST',
+        body: {...body, 'csrf': csrf},
+        cancelToken: cancelToken,
+        prepareAuthenticated: false,
+      ),
+      allowEmptyData: allowEmptyData,
+    );
+  }
 }

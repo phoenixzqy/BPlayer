@@ -131,6 +131,7 @@ class Track {
     this.page = 1,
     this.duration = Duration.zero,
     this.author = '',
+    this.creatorId,
     this.cover,
     this.popularity,
   });
@@ -144,6 +145,7 @@ class Track {
   final int page;
   final Duration duration;
   final String author;
+  final String? creatorId;
   final CoverUri? cover;
 
   /// Ephemeral counters supplied with a discovery result; never persisted.
@@ -157,6 +159,7 @@ class Track {
     page: page,
     duration: value,
     author: author,
+    creatorId: creatorId,
     cover: cover,
     popularity: popularity,
   );
@@ -172,6 +175,7 @@ class Track {
     'page': page,
     'duration': duration.inMilliseconds,
     'author': author,
+    'creatorId': creatorId,
     'cover': cover?.toString(),
   };
   factory Track.fromJson(Map<String, dynamic> data) => Track(
@@ -183,6 +187,7 @@ class Track {
     page: data['page'] as int? ?? 1,
     duration: Duration(milliseconds: data['duration'] as int? ?? 0),
     author: data['author'] as String? ?? '',
+    creatorId: data['creatorId'] as String?,
     cover: CoverUri.parse(data['cover']),
   );
 }

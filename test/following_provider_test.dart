@@ -5,6 +5,7 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_creator_catalog.dart';
+import 'package:bplayer/infrastructure/bilibili/bilibili_creator_relation_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_following_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/wbi_signer.dart';
 import 'package:dio/dio.dart';
@@ -102,6 +103,7 @@ void main() {
         page: 2,
         expectedAccountId: first.accountId,
       );
+
       expect(second.hasMore, isFalse);
       expect(
         adapter.requests.every((request) => request.method == 'GET'),
@@ -122,6 +124,100 @@ void main() {
       expect(adapter.requests, hasLength(5));
     },
   );
+
+  test('creator relation reads validated consumer-web attributes', () async {
+    final adapter = FixtureAdapter(
+      (request) => response({
+        'mid': int.parse(request.uri.queryParameters['fid']!),
+        'attribute': 6,
+        'mtime': 1,
+        'tag': null,
+        'special': 0,
+      }),
+    );
+    final catalog = BilibiliCreatorRelationCatalog(
+      BilibiliApi(Dio()..httpClientAdapter = adapter),
+    );
+    expect(await catalog.creatorRelation('42'), CreatorRelation.following);
+    expect(adapter.requests.single.method, 'GET');
+    expect(adapter.requests.single.uri.path, '/x/relation');
+    expect(adapter.requests.single.uri.queryParameters, {'fid': '42'});
+  });
+
+  test('creator relation rejects unknown and mismatched attributes', () async {
+    for (final data in [
+      {'mid': 43, 'attribute': 2},
+      {'mid': 42, 'attribute': 7},
+      {'mid': 42, 'attribute': '2'},
+    ]) {
+      final catalog = BilibiliCreatorRelationCatalog(
+        BilibiliApi(
+          Dio()..httpClientAdapter = FixtureAdapter((_) => response(data)),
+        ),
+      );
+      await expectLater(
+        catalog.creatorRelation('42'),
+        throwsA(failure(MessageKey.unexpectedResponse)),
+      );
+    }
+  });
+
+  test('follow and unfollow use explicit CSRF-protected form posts', () async {
+    final adapter = FixtureAdapter((_) => response({}));
+    final api = BilibiliApi(Dio()..httpClientAdapter = adapter)
+      ..restoreCookies([
+        'SESSDATA=session; Domain=.bilibili.com; Path=/; Secure',
+        'bili_jct=secret-csrf; Domain=.bilibili.com; Path=/; Secure',
+      ]);
+    var maintenanceCalls = 0;
+    api.beforeAuthenticatedRequest = () async => maintenanceCalls++;
+    final catalog = BilibiliCreatorRelationCatalog(api);
+
+    await catalog.setCreatorFollowed('42', followed: true);
+    await catalog.setCreatorFollowed('42', followed: false);
+
+    expect(maintenanceCalls, 2);
+    expect(
+      adapter.requests.map((request) => request.method),
+      everyElement('POST'),
+    );
+    expect(
+      adapter.requests.map((request) => request.uri.path),
+      everyElement('/x/relation/modify'),
+    );
+    expect(adapter.requests[0].data, {
+      'fid': '42',
+      'act': 1,
+      're_src': 11,
+      'csrf': 'secret-csrf',
+    });
+    expect(adapter.requests[1].data, {
+      'fid': '42',
+      'act': 2,
+      're_src': 11,
+      'csrf': 'secret-csrf',
+    });
+    expect(
+      adapter.requests.every(
+        (request) =>
+            !request.uri.queryParameters.containsKey('csrf') &&
+            request.headers['Cookie'].toString().contains('SESSDATA=session'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('follow mutation fails closed without a CSRF cookie', () async {
+    final adapter = FixtureAdapter((_) => response({}));
+    final catalog = BilibiliCreatorRelationCatalog(
+      BilibiliApi(Dio()..httpClientAdapter = adapter),
+    );
+    await expectLater(
+      catalog.setCreatorFollowed('42', followed: true),
+      throwsA(failure(MessageKey.loginRequired)),
+    );
+    expect(adapter.requests, isEmpty);
+  });
 
   test(
     'signed-out nav is not used to fetch another user’s public following',
@@ -231,6 +327,7 @@ void main() {
       expect(result.hasMore, isFalse);
       expect(result.videos.single.title, 'Chapter');
       expect(result.videos.single.source, bv);
+      expect(result.videos.single.creatorId, '42');
       expect(result.videos.single.cover!.uri.scheme, 'https');
       final query = adapter.requests.last.uri.queryParameters;
       expect(adapter.requests.last.uri.path, '/x/space/wbi/arc/search');

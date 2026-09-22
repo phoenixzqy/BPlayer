@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/artwork.dart';
 import '../../core/catalog.dart';
+import '../../core/following.dart';
 import '../../core/media.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
@@ -19,6 +20,7 @@ class DiscoveryView extends StatefulWidget {
     this.player,
     this.onBack,
     this.onPreviewOpened,
+    this.onCreator,
   });
   final DiscoveryController discovery;
   final LibraryController library;
@@ -26,6 +28,7 @@ class DiscoveryView extends StatefulWidget {
   final PlayerController? player;
   final VoidCallback? onBack;
   final VoidCallback? onPreviewOpened;
+  final ValueChanged<FollowedCreator>? onCreator;
   @override
   State<DiscoveryView> createState() => _DiscoveryViewState();
 }
@@ -85,6 +88,10 @@ class _DiscoveryViewState extends State<DiscoveryView> {
       ),
     );
   }
+
+  void _openCreator(String id, String name, {CoverUri? avatar}) => widget
+      .onCreator
+      ?.call(FollowedCreator(id: id, name: name, avatar: avatar));
 
   List<String> _popularity(BuildContext context, Track track) {
     final popularity = track.popularity;
@@ -155,6 +162,19 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     Text(context.l10n.previewPlaybackNotice),
                     const SizedBox(height: 8),
                     _previewButtons(previewTrack),
+                    if (previewTrack.creatorId case final creatorId?) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const ValueKey('preview-view-creator'),
+                        onPressed: () => _openCreator(
+                          creatorId,
+                          previewTrack.author,
+                          avatar: previewTrack.cover,
+                        ),
+                        icon: const Icon(Icons.person_outline),
+                        label: Text(context.l10n.viewCreator),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Text(
                       context.l10n.selectedChapters(controller.selected.length),
@@ -451,7 +471,22 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     collection.videoCount,
                   ),
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    IconButton(
+                      key: ValueKey('collection-creator-${collection.id}'),
+                      tooltip: context.l10n.viewCreator,
+                      onPressed: () => _openCreator(
+                        collection.creatorId,
+                        context.l10n.creatorUid(collection.creatorId),
+                        avatar: collection.cover,
+                      ),
+                      icon: const Icon(Icons.person_outline),
+                    ),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
                 onTap: controller.busy
                     ? null
                     : () => _openPreview(
@@ -478,7 +513,26 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(context.trackAuthor(track)),
+                    if (track.creatorId case final creatorId?)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          key: ValueKey('search-creator-${track.id}'),
+                          onPressed: () => _openCreator(
+                            creatorId,
+                            track.author,
+                            avatar: track.cover,
+                          ),
+                          icon: const Icon(Icons.person_outline, size: 18),
+                          label: Text(
+                            context.trackAuthor(track),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                    else
+                      Text(context.trackAuthor(track)),
                     if (popularity.isNotEmpty)
                       Wrap(
                         spacing: 12,
@@ -487,7 +541,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                       ),
                   ],
                 ),
-                isThreeLine: popularity.isNotEmpty,
+                isThreeLine: popularity.isNotEmpty || track.creatorId != null,
                 trailing: _previewButtons(track),
                 onTap: controller.busy
                     ? null
