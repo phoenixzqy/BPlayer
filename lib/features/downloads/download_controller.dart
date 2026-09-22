@@ -554,6 +554,8 @@ class DownloadController extends ChangeNotifier {
     await remoteStore?.remove(trackId);
     await repository.setOfflinePath(trackId, null);
     items.remove(trackId);
+    _batchTrackIds.remove(trackId);
+    _batchSettledTrackIds.remove(trackId);
   }
 
   static final _completedName = RegExp(

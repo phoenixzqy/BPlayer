@@ -261,6 +261,39 @@ void main() {
     expect(controller.items, isEmpty);
   });
 
+  test('re-downloading a removed chapter starts a fresh batch', () async {
+    final repository = MemoryLibrary();
+    final store = _SerialStore(managedDirectory: directory);
+    final controller = DownloadController(
+      repository,
+      FakeResolver(),
+      directory,
+      remoteStore: store,
+      downloadResolver: _AuthorizedResolver(),
+    );
+    addTearDown(controller.dispose);
+
+    final initial = controller.saveTracks(_tracks.take(2));
+    await _waitFor(() => store.started.length == 1);
+    store.completeNext();
+    await _waitFor(() => store.started.length == 2);
+    store.completeNext();
+    await initial;
+    expect(controller.batchCompletedCount, 2);
+    expect(controller.batchTotalCount, 2);
+
+    await controller.remove(_tracks.first.id);
+    final redownload = controller.save(_tracks.first);
+    expect(controller.batchCompletedCount, 0);
+    expect(controller.batchTotalCount, 1);
+
+    await _waitFor(() => store.started.length == 3);
+    store.completeNext();
+    await redownload;
+    expect(controller.batchCompletedCount, 1);
+    expect(controller.batchTotalCount, 1);
+  });
+
   test('pausing selected jobs leaves unrelated queued work running', () async {
     final store = _SerialStore(managedDirectory: directory);
     final controller = DownloadController(
