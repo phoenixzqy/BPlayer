@@ -8,6 +8,7 @@ import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fakes.dart';
 import 'support/video_fakes.dart';
 
@@ -106,16 +107,25 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
           await tester.pumpAndSettle();
           expect(output.enters, 1);
+          expect(
+            output.surfacesAtEnter,
+            1,
+            reason:
+                'native fullscreen starts only after its surface is painted',
+          );
           expect(output.surfaces, 1);
           expect(output.maxSurfaces, 1);
           expect(tester.takeException(), isNull);
           await tester.tap(find.byKey(const ValueKey('video-rotation-lock')));
           await tester.pumpAndSettle();
           expect(output.locks, [true]);
-          await tester.ensureVisible(
+          final playRect = tester.getRect(
             find.byKey(const ValueKey('video-toggle')),
           );
-          await tester.pumpAndSettle();
+          expect(playRect.left, greaterThanOrEqualTo(0));
+          expect(playRect.top, greaterThanOrEqualTo(0));
+          expect(playRect.right, lessThanOrEqualTo(size.width));
+          expect(playRect.bottom, lessThanOrEqualTo(size.height));
           await tester.tap(find.byKey(const ValueKey('video-toggle')));
           await tester.pumpAndSettle();
           expect(player.isPlaying, isFalse);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/media.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
@@ -84,15 +85,19 @@ class _VideoPanelState extends State<VideoPanel> {
       // fullscreen. Shared presentation state also covers shell resizing.
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || player.mediaMode != MediaMode.video) return;
+      final presented = Completer<void>();
       final route = PageRouteBuilder<void>(
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, _, _) => _FullscreenVideo(player: player),
+        pageBuilder: (_, _, _) =>
+            _FullscreenVideo(player: player, onPresented: presented.complete),
       );
       final popped = navigator.push(route);
       try {
-        // The route, not the inline widget, must own fullscreen before native
-        // window resizing can replace the compact/expanded shell underneath.
+        // Android may invalidate a texture while changing system UI. Paint the
+        // replacement surface first so immersive mode cannot race its attach.
+        await Future.any([presented.future, popped]);
+        if (!presented.isCompleted || !route.isActive) return;
         await output.enterFullscreen();
         await popped;
         await route.completed;
@@ -145,9 +150,14 @@ class _VideoPanelState extends State<VideoPanel> {
 }
 
 class _VideoPicture extends StatelessWidget {
-  const _VideoPicture({required this.player, required this.fit});
+  const _VideoPicture({
+    required this.player,
+    required this.fit,
+    this.showPrimaryControl = false,
+  });
   final PlayerController player;
   final BoxFit fit;
+  final bool showPrimaryControl;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -186,6 +196,22 @@ class _VideoPicture extends StatelessWidget {
                 ),
             ],
           ),
+          if (showPrimaryControl)
+            Center(
+              child: FilledButton(
+                key: const ValueKey('video-toggle'),
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
+                onPressed: player.loading
+                    ? null
+                    : () => perform(context, player.toggle),
+                child: Icon(
+                  player.isPlaying ? Icons.pause : Icons.play_arrow,
+                  semanticLabel: player.isPlaying
+                      ? context.l10n.pause
+                      : context.l10n.play,
+                ),
+              ),
+            ),
         ],
       ),
     ),
@@ -193,8 +219,9 @@ class _VideoPicture extends StatelessWidget {
 }
 
 class _FullscreenVideo extends StatefulWidget {
-  const _FullscreenVideo({required this.player});
+  const _FullscreenVideo({required this.player, required this.onPresented});
   final PlayerController player;
+  final VoidCallback onPresented;
   @override
   State<_FullscreenVideo> createState() => _FullscreenVideoState();
 }
@@ -209,6 +236,9 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   void initState() {
     super.initState();
     widget.player.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onPresented();
+    });
   }
 
   void _changed() {
@@ -332,6 +362,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                       child: _VideoPicture(
                         player: player,
                         fit: _fill ? BoxFit.cover : BoxFit.contain,
+                        showPrimaryControl: true,
                       ),
                     ),
                     if (player.loading || player.buffering)
@@ -358,21 +389,6 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                               ? null
                               : () => perform(context, () => player.skip(-15)),
                           icon: const Icon(Icons.replay),
-                        ),
-                        FilledButton(
-                          key: const ValueKey('video-toggle'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(64, 56),
-                          ),
-                          onPressed: player.loading
-                              ? null
-                              : () => perform(context, player.toggle),
-                          child: Icon(
-                            player.isPlaying ? Icons.pause : Icons.play_arrow,
-                            semanticLabel: player.isPlaying
-                                ? context.l10n.pause
-                                : context.l10n.play,
-                          ),
                         ),
                         IconButton(
                           tooltip: context.l10n.videoForward15,

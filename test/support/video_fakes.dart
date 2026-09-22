@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/video_output.dart';
 import 'package:bplayer/core/models.dart';
+
 import 'fakes.dart';
 
 class FakeVideoEngine extends FakeEngine implements VideoPlaybackEngine {
@@ -49,6 +51,7 @@ class FakeVideoOutput implements VideoOutput {
   int maxSurfaces = 0;
   int enters = 0;
   int exits = 0;
+  int? surfacesAtEnter;
   final locks = <bool>[];
   @override
   bool get supportsRotationLock => true;
@@ -56,7 +59,11 @@ class FakeVideoOutput implements VideoOutput {
   Widget buildSurface(BuildContext context, {required BoxFit fit}) =>
       _FakeSurface(output: this);
   @override
-  Future<void> enterFullscreen() async => enters++;
+  Future<void> enterFullscreen() async {
+    enters++;
+    surfacesAtEnter = surfaces;
+  }
+
   @override
   Future<void> exitFullscreen() async => exits++;
   @override
