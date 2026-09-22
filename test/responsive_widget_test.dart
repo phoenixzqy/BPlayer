@@ -112,27 +112,70 @@ void main() {
     });
   }
 
-  testWidgets('download notification opens Offline', (tester) async {
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    testWidgets('download notification opens Offline at ${size.width}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final services = fixture(playbackResolver: _FailingResolver());
+      await tester.pumpWidget(BPlayerApp(services: services));
+      await tester.pumpAndSettle();
+      final saving = services.downloads.save(
+        const Track(
+          id: 'notification-download',
+          title: 'Notification download',
+          kind: SourceKind.demo,
+          source: 'pending-download.wav',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Download started'), findsOneWidget);
+      final action = find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('View offline'),
+      );
+      await tester.tap(action);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(DownloadView), findsOneWidget);
+      await saving;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+  }
+
+  testWidgets('download notification dismisses after five seconds', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final services = fixture(playbackResolver: _FailingResolver());
     await tester.pumpWidget(BPlayerApp(services: services));
     await tester.pumpAndSettle();
     final saving = services.downloads.save(
       const Track(
-        id: 'notification-download',
-        title: 'Notification download',
+        id: 'notification-timeout',
+        title: 'Notification timeout',
         kind: SourceKind.demo,
         source: 'pending-download.wav',
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Download started'), findsOneWidget);
-    final action = find.descendant(
-      of: find.byType(SnackBar),
-      matching: find.text('View offline'),
-    );
-    await tester.tap(action);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(DownloadView), findsOneWidget);
+    final notification = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(notification.duration, const Duration(seconds: 5));
+    expect(notification.persist, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 4900));
+    expect(find.text('Download started'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Download started'), findsNothing);
+
     await saving;
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(services.close);

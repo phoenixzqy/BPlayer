@@ -177,14 +177,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
-      SnackBar(
+      AutoDismissActionSnackBar(
         content: Text(
           context.l10n.downloadStarted(downloads.lastEnqueuedCount),
         ),
-        action: SnackBarAction(
-          label: context.l10n.viewOffline,
-          onPressed: () => navigate(AppDestination.offline),
-        ),
+        actionLabel: context.l10n.viewOffline,
+        onAction: () => navigate(AppDestination.offline),
       ),
     );
   }

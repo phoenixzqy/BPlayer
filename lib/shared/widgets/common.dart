@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/artwork.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
@@ -8,6 +9,19 @@ export 'artwork.dart';
 String clock(Duration value) {
   final seconds = value.inSeconds.clamp(0, 1 << 31);
   return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+class AutoDismissActionSnackBar extends SnackBar {
+  AutoDismissActionSnackBar({
+    super.key,
+    required super.content,
+    required String actionLabel,
+    required VoidCallback onAction,
+    super.duration = const Duration(seconds: 5),
+  }) : super(
+         action: SnackBarAction(label: actionLabel, onPressed: onAction),
+         persist: false,
+       );
 }
 
 Future<void> perform(
