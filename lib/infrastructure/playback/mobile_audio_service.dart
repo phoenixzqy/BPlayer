@@ -225,6 +225,12 @@ class BPlayerAudioHandler extends BaseAudioHandler {
   });
   @override
   Future<void> onNotificationDeleted() => stop();
+  @override
+  Future<void> onTaskRemoved() async {
+    // Reassert the current media-session state when Android removes the app's
+    // recent-task UI. Active playback remains owned by the foreground service.
+    _publish(force: true);
+  }
 
   Future<void> close() async {
     if (_closed) return;

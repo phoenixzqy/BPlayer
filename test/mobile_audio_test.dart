@@ -547,6 +547,9 @@ void main() {
       expect(handler.mediaItem.value?.id, isNot(contains('/private')));
       expect(handler.mediaItem.value?.title, track.title);
       expect(handler.playbackState.value.playing, isTrue);
+      await handler.onTaskRemoved();
+      expect(rig.engine.active, isTrue);
+      expect(handler.playbackState.value.playing, isTrue);
       await handler.pause();
       expect(rig.engine.active, isFalse);
       await handler.click();
