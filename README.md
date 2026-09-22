@@ -518,6 +518,22 @@ Linux, with the `sqlite3` package's native asset; mobile/macOS use `sqflite`.
 The media library comes from `media_kit_libs_video`; audio-only playback does
 not allocate a video controller or surface.
 
+### Manual cross-platform releases
+
+Run the **Release** workflow from the `main` branch in GitHub Actions after
+updating the `version` in `pubspec.yaml`. A successful run creates a prerelease
+tagged `bplayer-v<version>` with Android APK/AAB, iOS IPA, macOS app ZIP, and
+Windows x64 ZIP assets plus SHA-256 manifests. The workflow rejects duplicate
+versions and dispatches from branches other than `main`.
+
+These are development artifacts: Android is not release-signed, iOS is not
+code-signed, macOS is not distribution-signed or notarized, and Windows is not
+Authenticode-signed. The iOS IPA therefore requires signing before installation.
+Workflow transfer artifacts expire after one day; the release assets are the
+durable copies. After each successful publish, only the newest 20
+`bplayer-v*` automated releases and their tags are retained. Other releases and
+tags are not pruned.
+
 ## Features and boundaries
 
 | Area | Implemented |
