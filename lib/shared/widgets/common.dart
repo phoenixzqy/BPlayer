@@ -177,10 +177,13 @@ class BulkSelectionToolbar extends StatelessWidget {
     required this.onClose,
     required this.onSelectAll,
     required this.onClear,
-    required this.onDownload,
+    required this.primaryActionLabel,
+    required this.onPrimaryAction,
     required this.onRemove,
-    required this.canDownload,
+    required this.canPrimaryAction,
     required this.canRemove,
+    this.onPause,
+    this.canPause = false,
   });
   final bool active;
   final int selectedCount;
@@ -189,10 +192,13 @@ class BulkSelectionToolbar extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onSelectAll;
   final VoidCallback onClear;
-  final VoidCallback onDownload;
+  final String primaryActionLabel;
+  final VoidCallback onPrimaryAction;
   final VoidCallback onRemove;
-  final bool canDownload;
+  final bool canPrimaryAction;
   final bool canRemove;
+  final VoidCallback? onPause;
+  final bool canPause;
 
   @override
   Widget build(BuildContext context) {
@@ -221,18 +227,26 @@ class BulkSelectionToolbar extends StatelessWidget {
           tooltip: context.l10n.bulkActions,
           icon: const Icon(Icons.more_horiz),
           onSelected: (value) {
-            if (value == 'download') {
-              onDownload();
+            if (value == 'primary') {
+              onPrimaryAction();
+            } else if (value == 'pause') {
+              onPause?.call();
             } else {
               onRemove();
             }
           },
           itemBuilder: (context) => [
             PopupMenuItem(
-              value: 'download',
-              enabled: canDownload,
-              child: Text(context.l10n.downloadSelected),
+              value: 'primary',
+              enabled: canPrimaryAction,
+              child: Text(primaryActionLabel),
             ),
+            if (onPause != null)
+              PopupMenuItem(
+                value: 'pause',
+                enabled: canPause,
+                child: Text(context.l10n.pauseSelectedDownloads),
+              ),
             PopupMenuItem(
               value: 'remove',
               enabled: canRemove,

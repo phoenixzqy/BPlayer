@@ -93,6 +93,8 @@ class DownloadController extends ChangeNotifier {
   Completer<void>? _activeDone;
   Completer<void>? _drainDone;
   DownloadCancellation? _remoteCancellation;
+  String? _activeTrackId;
+  final Set<String> _pauseRequested = {};
   int _enqueueRevision = 0;
   int _lastEnqueuedCount = 0;
   bool get busy => _busy || _queue.isNotEmpty || _maintaining;
@@ -273,6 +275,7 @@ class DownloadController extends ChangeNotifier {
 
   Future<void> _saveNow(Track track) async {
     _busy = true;
+    _activeTrackId = track.id;
     _activeDone = Completer<void>();
     _cancelled = false;
     _remoteCancellation = DownloadCancellation();
@@ -283,10 +286,14 @@ class DownloadController extends ChangeNotifier {
         final previous = items[track.id];
         items[track.id] = DownloadItem(
           track,
-          DownloadState.cancelled,
+          _pauseRequested.contains(track.id)
+              ? DownloadState.paused
+              : DownloadState.cancelled,
           bytes: previous?.bytes ?? 0,
           total: previous?.total ?? 0,
-          resumable: previous?.resumable ?? false,
+          resumable:
+              _pauseRequested.contains(track.id) ||
+              (previous?.resumable ?? false),
         );
         return;
       }
@@ -338,7 +345,13 @@ class DownloadController extends ChangeNotifier {
       }
       if (_cancelled) {
         await partial.delete();
-        items[track.id] = DownloadItem(track, DownloadState.cancelled);
+        items[track.id] = DownloadItem(
+          track,
+          _pauseRequested.contains(track.id)
+              ? DownloadState.paused
+              : DownloadState.cancelled,
+          resumable: _pauseRequested.contains(track.id),
+        );
       } else {
         if (await partial.length() != length ||
             await sha256.bind(partial.openRead()).first !=
@@ -358,13 +371,19 @@ class DownloadController extends ChangeNotifier {
       if (partial != null && await partial.exists()) await partial.delete();
       items[track.id] = DownloadItem(
         track,
-        _cancelled ? DownloadState.cancelled : DownloadState.failed,
+        _cancelled
+            ? _pauseRequested.contains(track.id)
+                  ? DownloadState.paused
+                  : DownloadState.cancelled
+            : DownloadState.failed,
         errorMessage: _cancelled
             ? null
             : e is AppFailure
             ? e.presentation
             : const AppMessage(MessageKey.saveAudioFailed),
-        resumable: e is DownloadTransferFailure && e.resumable,
+        resumable:
+            _pauseRequested.contains(track.id) ||
+            (e is DownloadTransferFailure && e.resumable),
         bytes: e is DownloadTransferFailure ? e.bytes : 0,
         total: e is DownloadTransferFailure ? e.total : 0,
       );
@@ -373,6 +392,8 @@ class DownloadController extends ChangeNotifier {
       _activeDone?.complete();
       _activeDone = null;
       _remoteCancellation = null;
+      _activeTrackId = null;
+      _pauseRequested.remove(track.id);
       if (!_closing) notifyListeners();
     }
   }
@@ -408,14 +429,46 @@ class DownloadController extends ChangeNotifier {
       track,
       result.completedPath != null
           ? DownloadState.ready
+          : _pauseRequested.contains(track.id)
+          ? DownloadState.paused
           : DownloadState.cancelled,
       bytes: result.bytes,
       total: result.total,
-      resumable: result.completedPath == null && result.bytes > 0,
+      resumable:
+          result.completedPath == null &&
+          (result.bytes > 0 || _pauseRequested.contains(track.id)),
     );
   }
 
+  void pauseAll(Iterable<String> trackIds) {
+    final ids = trackIds.toSet();
+    final queued = _queue
+        .where((job) => ids.contains(job.track.id))
+        .toList(growable: false);
+    for (final job in queued) {
+      _queue.remove(job);
+      _jobs.remove(job.track.id);
+      final previous = items[job.track.id];
+      items[job.track.id] = DownloadItem(
+        job.track,
+        DownloadState.paused,
+        bytes: previous?.bytes ?? 0,
+        total: previous?.total ?? 0,
+        resumable: true,
+      );
+      if (!job.done.isCompleted) job.done.complete();
+    }
+    final activeTrackId = _activeTrackId;
+    if (activeTrackId != null && ids.contains(activeTrackId)) {
+      _pauseRequested.add(activeTrackId);
+      _cancelled = true;
+      _remoteCancellation?.cancel();
+    }
+    if (!_closing) notifyListeners();
+  }
+
   void cancel() {
+    _pauseRequested.clear();
     for (final job in _queue) {
       items[job.track.id] = DownloadItem(job.track, DownloadState.cancelled);
       _jobs.remove(job.track.id);

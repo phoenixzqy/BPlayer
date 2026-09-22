@@ -277,6 +277,8 @@
   "selectAll": "全选",
   "clearSelection": "清除选择",
   "downloadSelected": "下载所选章节",
+  "resumeSelectedDownloads": "继续所选下载",
+  "pauseSelectedDownloads": "暂停所选下载",
   "removeSelectedDownloads": "移除所选下载",
   "removeSelectedDownloadsQuestion": "移除所选 {count} 个章节的离线副本？",
   "@removeSelectedDownloadsQuestion": {"placeholders": {"count": {"type": "int"}}},

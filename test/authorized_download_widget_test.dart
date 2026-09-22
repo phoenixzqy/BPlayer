@@ -168,6 +168,8 @@ void main() {
     expect(find.text('2 selected chapters'), findsOneWidget);
     await tester.tap(find.byTooltip('Actions for selected chapters'));
     await tester.pumpAndSettle();
+    expect(find.text('Resume selected downloads'), findsOneWidget);
+    expect(find.text('Pause selected downloads'), findsOneWidget);
     await tester.tap(find.text('Remove selected downloads'));
     await tester.pumpAndSettle();
     expect(

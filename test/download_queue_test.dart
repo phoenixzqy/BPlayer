@@ -237,6 +237,43 @@ void main() {
     expect(controller.items, isEmpty);
   });
 
+  test('pausing selected jobs leaves unrelated queued work running', () async {
+    final store = _SerialStore(managedDirectory: directory);
+    final controller = DownloadController(
+      MemoryLibrary(),
+      FakeResolver(),
+      directory,
+      remoteStore: store,
+      downloadResolver: _AuthorizedResolver(),
+    );
+    addTearDown(controller.dispose);
+
+    final saving = controller.saveAlbum(
+      const Album(id: 'album', title: 'Album', tracks: _tracks),
+    );
+    await _waitFor(() => store.started.length == 1);
+    controller.pauseAll(['bili:1', 'bili:2']);
+    await _waitFor(() => store.started.length == 2);
+    expect(store.started, ['bili:1', 'bili:3']);
+    store.completeNext();
+    await saving;
+
+    expect(controller.items['bili:1']!.state, DownloadState.paused);
+    expect(controller.items['bili:2']!.state, DownloadState.paused);
+    expect(controller.items['bili:3']!.state, DownloadState.ready);
+
+    final resumed = controller.saveTracks([_tracks.first, _tracks[1]]);
+    await _waitFor(() => store.started.length == 3);
+    store.completeNext();
+    await _waitFor(() => store.started.length == 4);
+    store.completeNext();
+    await resumed;
+
+    expect(store.started, ['bili:1', 'bili:3', 'bili:1', 'bili:2']);
+    expect(controller.items['bili:1']!.state, DownloadState.ready);
+    expect(controller.items['bili:2']!.state, DownloadState.ready);
+  });
+
   test(
     'cancelling an album stops the active transfer and pending queue',
     () async {

@@ -284,6 +284,8 @@
   "selectAll": "Select all",
   "clearSelection": "Clear selection",
   "downloadSelected": "Download selected",
+  "resumeSelectedDownloads": "Resume selected downloads",
+  "pauseSelectedDownloads": "Pause selected downloads",
   "removeSelectedDownloads": "Remove selected downloads",
   "removeSelectedDownloadsQuestion": "{count, plural, one{Remove the offline copy for 1 selected chapter?} other{Remove the offline copies for {count} selected chapters?}}",
   "@removeSelectedDownloadsQuestion": {"placeholders": {"count": {"type": "int"}}},

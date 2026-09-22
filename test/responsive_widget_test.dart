@@ -146,26 +146,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final services = fixture(playbackResolver: _FailingResolver());
-    const tracks = [
-      Track(
-        id: 'bulk-1',
-        title: 'Bulk chapter one',
+    final tracks = List.generate(
+      136,
+      (index) => Track(
+        id: 'bulk-$index',
+        title: 'Bulk chapter ${index + 1}',
         kind: SourceKind.demo,
-        source: 'one.wav',
+        source: '$index.wav',
       ),
-      Track(
-        id: 'bulk-2',
-        title: 'Bulk chapter two',
-        kind: SourceKind.demo,
-        source: 'two.wav',
-      ),
-      Track(
-        id: 'bulk-3',
-        title: 'Bulk chapter three',
-        kind: SourceKind.demo,
-        source: 'three.wav',
-      ),
-    ];
+    );
     await services.library.create('Bulk album', tracks);
     await tester.pumpWidget(BPlayerApp(services: services));
     await tester.pumpAndSettle();
@@ -173,17 +162,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bulk operations'));
     await tester.pumpAndSettle();
+    expect(find.text('Download album'), findsNothing);
     await tester.tap(find.byType(Checkbox).at(0));
-    await tester.tap(find.byType(Checkbox).at(2));
+    await tester.tap(find.byType(Checkbox).at(1));
     await tester.pump();
     expect(find.text('2 selected chapters'), findsOneWidget);
     await tester.tap(find.byTooltip('Actions for selected chapters'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download selected'));
     await tester.pumpAndSettle();
-    expect(services.downloads.items, contains('bulk-1'));
-    expect(services.downloads.items, isNot(contains('bulk-2')));
-    expect(services.downloads.items, contains('bulk-3'));
+    expect(services.downloads.items.keys, {'bulk-0', 'bulk-1'});
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(services.close);

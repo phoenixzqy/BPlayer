@@ -391,22 +391,57 @@ class _DownloadViewState extends State<DownloadView> {
                   _selected.addAll(section.items.map((item) => item.track.id)),
             ),
             onClear: () => setState(_selected.clear),
-            canDownload: section.items.any(
+            canPrimaryAction: section.items.any(
               (item) =>
                   _selected.contains(item.track.id) &&
-                  item.state != DownloadState.ready &&
+                  (item.state == DownloadState.paused ||
+                      item.state == DownloadState.cancelled ||
+                      item.state == DownloadState.failed) &&
                   widget.downloads.canSaveAudio(item.track),
             ),
-            canRemove: _selected.isNotEmpty,
-            onDownload: () {
+            canPause: section.items.any(
+              (item) =>
+                  _selected.contains(item.track.id) &&
+                  (item.state == DownloadState.queued ||
+                      item.state == DownloadState.copying),
+            ),
+            canRemove:
+                !widget.downloads.busy &&
+                section.items.any(
+                  (item) =>
+                      _selected.contains(item.track.id) &&
+                      item.state != DownloadState.queued &&
+                      item.state != DownloadState.copying,
+                ),
+            primaryActionLabel: context.l10n.resumeSelectedDownloads,
+            onPrimaryAction: () {
               final tracks = section.items
-                  .where((item) => _selected.contains(item.track.id))
+                  .where(
+                    (item) =>
+                        _selected.contains(item.track.id) &&
+                        (item.state == DownloadState.paused ||
+                            item.state == DownloadState.cancelled ||
+                            item.state == DownloadState.failed),
+                  )
                   .map((item) => item.track)
                   .toList(growable: false);
               _closeBulkMode();
               unawaited(
                 perform(context, () => widget.downloads.saveTracks(tracks)),
               );
+            },
+            onPause: () {
+              final ids = section.items
+                  .where(
+                    (item) =>
+                        _selected.contains(item.track.id) &&
+                        (item.state == DownloadState.queued ||
+                            item.state == DownloadState.copying),
+                  )
+                  .map((item) => item.track.id)
+                  .toList(growable: false);
+              widget.downloads.pauseAll(ids);
+              _closeBulkMode();
             },
             onRemove: () => unawaited(_removeSelected(context)),
           ),

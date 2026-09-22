@@ -375,13 +375,15 @@ class _AlbumViewState extends State<AlbumView> {
                   icon: const Icon(Icons.play_arrow),
                   label: Text(context.l10n.playAlbum),
                 ),
-                OutlinedButton.icon(
-                  onPressed: downloads.canSaveAlbum(album)
-                      ? () => perform(context, () => downloads.saveAlbum(album))
-                      : null,
-                  icon: const Icon(Icons.download_outlined),
-                  label: Text(context.l10n.downloadAlbum),
-                ),
+                if (!_bulkMode)
+                  OutlinedButton.icon(
+                    onPressed: downloads.canSaveAlbum(album)
+                        ? () =>
+                              perform(context, () => downloads.saveAlbum(album))
+                        : null,
+                    icon: const Icon(Icons.download_outlined),
+                    label: Text(context.l10n.downloadAlbum),
+                  ),
                 BulkSelectionToolbar(
                   active: _bulkMode,
                   selectedCount: _selected.length,
@@ -393,13 +395,14 @@ class _AlbumViewState extends State<AlbumView> {
                         _selected.addAll(album.tracks.map((track) => track.id)),
                   ),
                   onClear: () => setState(_selected.clear),
-                  canDownload: _selectedTracks.any(
+                  canPrimaryAction: _selectedTracks.any(
                     (track) =>
                         downloads.canSaveAudio(track) &&
                         downloads.items[track.id]?.state != DownloadState.ready,
                   ),
                   canRemove: _selected.any(downloads.items.containsKey),
-                  onDownload: () {
+                  primaryActionLabel: context.l10n.downloadSelected,
+                  onPrimaryAction: () {
                     final tracks = _selectedTracks;
                     _closeBulkMode();
                     unawaited(
