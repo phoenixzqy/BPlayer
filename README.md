@@ -274,6 +274,13 @@ task is removed. Remote playback holds a playback-scoped Wi-Fi lock while active
 and refreshes its ephemeral URL once after a transient transport failure.
 Force-stop and OS process termination still stop playback.
 
+Android release builds retain the notification and transport icons loaded by
+`audio_service` through resource names. The release workflow checks the packaged
+APK for these resources: missing icons can prevent the entire Android playback
+state update, including foreground-service activation, not just hide a button.
+For native release-mode reproduction and local/streamed screen-off verification,
+see the [Android playback debugging workflow](.github/skills/android-playback-debugging/SKILL.md).
+
 Disconnecting a headset pauses playback. Reconnect can resume only a pause
 caused by route loss, for the same eligible output within ten minutes, after
 focus and route revalidation. Manual pause, a different route, sleep expiry,
@@ -282,7 +289,9 @@ native anticipated-media-route query; earlier Android versions deliberately
 require manual or headset/car play because a connected-device list does not
 prove the selected audio route. iOS checks actual audio-session output identities.
 
-**Mobile builds and physical-device behavior are not yet validated.** This is
+**Physical-device behavior still requires validation.** The Android workflow
+above exercises real native media sessions on an emulator; it does not certify
+Pixel battery management, Bluetooth routes, or iOS lifecycle behavior. This is
 standard Bluetooth media-control support, not a Tesla app or Android
 Auto/CarPlay certification. Phone, headset, OS and vehicle firmware can differ;
 force-stop, process termination and OS battery restrictions are not bypassed.
@@ -581,8 +590,7 @@ Other releases and tags are not pruned.
 | Language | English default, persisted English/Simplified Chinese selection, localized UI and typed failures |
 
 **Not implemented:** arbitrary download-URL import,
-background mobile playback/interruption handling,
-lock-screen/headset integration, arbitrary short-link redirects, automatic
+arbitrary short-link redirects, automatic
 upstream album refresh, or remote queue synchronization. Source refresh is
 deliberate and previewed for albums with provenance, not automatic.
 Bilibili **audio** downloads require fresh affirmative download permission.

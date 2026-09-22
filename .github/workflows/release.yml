@@ -114,6 +114,9 @@ jobs:
           fi
           "$apksigner" verify --verbose --print-certs \
             build/app/outputs/flutter-apk/app-release.apk
+          python3 .github/scripts/check-android-media-resources.py \
+            --aapt2 "$(dirname "$apksigner")/aapt2" \
+            build/app/outputs/flutter-apk/app-release.apk
           jarsigner -verify build/app/outputs/bundle/release/app-release.aab |
             grep -F "jar verified."
 
