@@ -33,6 +33,7 @@ import 'support/following_fixture.dart';
 import 'support/backup_fixture.dart';
 
 AppServices fixture({
+  bool demoLibrary = true,
   SettingsController? settings,
   BilibiliArtwork? artwork,
   FakeResolver? playbackResolver,
@@ -45,7 +46,11 @@ AppServices fixture({
   final repo = MemoryLibrary();
   final resolver = playbackResolver ?? FakeResolver();
   return AppServices(
-    library: LibraryController(repo, FakePicker(), DemoCatalog()),
+    library: LibraryController(
+      repo,
+      FakePicker(),
+      demoLibrary ? DemoCatalog() : null,
+    ),
     player: PlayerController(
       engine ?? FakeEngine(),
       resolver,
