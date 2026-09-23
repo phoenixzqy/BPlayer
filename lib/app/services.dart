@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as mobile;
@@ -179,7 +180,7 @@ class AppServices {
       mobileAudioSession = await PlatformMobileAudioSession.create();
     } catch (error, stackTrace) {
       final stoppingArtwork = Future<void>.sync(artwork.shutdown);
-      await _cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
+      await cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
         engine.dispose,
         library.dispose,
         repository.close,
@@ -223,7 +224,7 @@ class AppServices {
       ensureAccount();
     } catch (error, stackTrace) {
       final stoppingArtwork = Future<void>.sync(artwork.shutdown);
-      await _cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
+      await cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
         () async {
           await mobileAudio?.dispose();
         },
@@ -276,6 +277,28 @@ class AppServices {
     await session.maintain();
   }
 
+  @visibleForTesting
+  static Future<Never> cleanupInitializationFailure(
+    Object error,
+    StackTrace stackTrace,
+    Future<void> stoppingArtwork,
+    Iterable<FutureOr<void> Function()> cleanup,
+  ) async {
+    for (final dispose in cleanup) {
+      try {
+        await Future<void>.sync(dispose);
+      } catch (_) {
+        // Cleanup must not replace the initialization failure.
+      }
+    }
+    try {
+      await stoppingArtwork;
+    } catch (_) {
+      // Cleanup must not replace the initialization failure.
+    }
+    Error.throwWithStackTrace(error, stackTrace);
+  }
+
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
     // Drain artwork filesystem work here: a replacement provider may reopen the
@@ -309,25 +332,4 @@ class AppServices {
       await stoppingArtwork;
     }
   }
-}
-
-Future<Never> _cleanupInitializationFailure(
-  Object error,
-  StackTrace stackTrace,
-  Future<void> stoppingArtwork,
-  Iterable<FutureOr<void> Function()> cleanup,
-) async {
-  for (final dispose in cleanup) {
-    try {
-      await Future<void>.sync(dispose);
-    } catch (_) {
-      // Cleanup must not replace the initialization failure.
-    }
-  }
-  try {
-    await stoppingArtwork;
-  } catch (_) {
-    // Cleanup must not replace the initialization failure.
-  }
-  Error.throwWithStackTrace(error, stackTrace);
 }

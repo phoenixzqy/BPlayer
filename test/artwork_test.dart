@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
@@ -539,6 +540,59 @@ void main() {
         continueScan.complete();
         await inFlight;
         await expectLater(closing, throwsStateError);
+        expect(completed, isTrue);
+      });
+    },
+  );
+
+  testWidgets(
+    'initialization cleanup drains artwork after an earlier disposer fails',
+    (tester) async {
+      await tester.runAsync(() async {
+        final root = Directory(
+          p.join(
+            Directory.current.path,
+            '.dart_tool',
+            'artwork-initialization-cleanup-$pid',
+          ),
+        );
+        await root.create(recursive: true);
+        addTearDown(() async {
+          if (await root.exists()) await root.delete(recursive: true);
+        });
+        final scanStarted = Completer<void>();
+        final continueScan = Completer<void>();
+        final artwork = BilibiliArtwork(
+          directory: root,
+          listDirectory: (_) async* {
+            scanStarted.complete();
+            await continueScan.future;
+          },
+        );
+        final inFlight = artwork.synchronizeAlbums({});
+        await scanStarted.future;
+        final initializationError = StateError('initialization failed');
+        final initializationStack = StackTrace.current;
+
+        final cleanup = AppServices.cleanupInitializationFailure(
+          initializationError,
+          initializationStack,
+          Future<void>.sync(artwork.shutdown),
+          [() => throw StateError('earlier cleanup failed')],
+        );
+        var completed = false;
+        unawaited(
+          cleanup.then<void>(
+            (_) => completed = true,
+            onError: (Object _, StackTrace _) => completed = true,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(completed, isFalse);
+
+        continueScan.complete();
+        await inFlight;
+        await expectLater(cleanup, throwsA(same(initializationError)));
         expect(completed, isTrue);
       });
     },
