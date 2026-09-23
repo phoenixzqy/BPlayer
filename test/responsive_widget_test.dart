@@ -1,73 +1,24 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:bplayer/app/bplayer_app.dart';
-import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/models.dart';
-import 'package:bplayer/core/video_output.dart';
-import 'package:bplayer/features/backup/backup_controller.dart';
 import 'package:bplayer/features/backup/backup_view.dart';
-import 'package:bplayer/features/discovery/discovery_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/downloads/download_view.dart';
 import 'package:bplayer/features/following/following_controller.dart';
 import 'package:bplayer/features/following/following_view.dart';
-import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/features/library/library_view.dart';
-import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
-import 'package:bplayer/features/session/session_controller.dart';
-import 'package:bplayer/features/settings/settings_controller.dart';
-import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
-import 'package:bplayer/infrastructure/bilibili/bilibili_session.dart';
-import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:bplayer/shared/widgets/common.dart';
 import 'package:bplayer/shared/widgets/brand_mark.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_fixture.dart';
 import 'support/fakes.dart';
 import 'support/following_fixture.dart';
 import 'support/backup_fixture.dart';
-
-AppServices fixture({
-  SettingsController? settings,
-  BilibiliArtwork? artwork,
-  FakeResolver? playbackResolver,
-  FollowingController? following,
-  FakeEngine? engine,
-  VideoOutput? videoOutput,
-  SessionController? session,
-  BackupController? backup,
-}) {
-  final repo = MemoryLibrary();
-  final resolver = playbackResolver ?? FakeResolver();
-  return AppServices(
-    library: LibraryController(repo, FakePicker(), DemoCatalog()),
-    player: PlayerController(
-      engine ?? FakeEngine(),
-      resolver,
-      repo,
-      videoOutput: videoOutput,
-    ),
-    discovery: DiscoveryController(live: DemoCatalog(), demo: DemoCatalog()),
-    downloads: DownloadController(
-      repo,
-      resolver,
-      Directory('.scratch/widget-unused'),
-    ),
-    session:
-        session ??
-        SessionController(BilibiliSession(BilibiliApi(Dio()), MemoryVault())),
-    repository: repo,
-    settings: settings,
-    artwork: artwork,
-    following: following,
-    backup: backup,
-  );
-}
 
 class _PendingResolver extends FakeResolver {
   final pending = Completer<PlaybackSource>();

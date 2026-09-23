@@ -10,7 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'responsive_widget_test.dart' show fixture;
+import 'support/app_fixture.dart';
 import 'support/fakes.dart';
 
 String get savedSession => jsonEncode({
