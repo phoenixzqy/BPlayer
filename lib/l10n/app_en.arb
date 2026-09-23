@@ -33,6 +33,7 @@
     "placeholders": {"value": {"type": "int"}}
   },
   "videoSurface": "Video picture",
+  "videoShowControls": "Show video controls",
   "videoFullscreenActive": "Video is open fullscreen.",
   "videoLoading": "Preparing media…",
   "videoBuffering": "Buffering media…",
