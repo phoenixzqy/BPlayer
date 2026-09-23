@@ -347,7 +347,7 @@ void main() {
     },
   );
 
-  testWidgets('corrupt persisted artwork is deleted instead of retained', (
+  testWidgets('corrupt persisted artwork is evicted and retried online once', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -363,14 +363,103 @@ void main() {
       );
       await root.create(recursive: true);
       await file.writeAsBytes([1, 2, 3]);
-      final adapter = FixtureAdapter((_) => throw StateError('offline'));
+      final bytes = await imageBytes();
+      final adapter = FixtureAdapter((_) => ResponseBody.fromBytes(bytes, 200));
       final provider = BilibiliArtwork(adapter: adapter, directory: root);
       await provider.synchronizeAlbums({'album': cover});
-      await expectLater(
-        decoded(provider.image(cover, pixels: 64)),
-        throwsA(anything),
+      final reported = <FlutterErrorDetails>[];
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      try {
+        final restored = await decoded(provider.image(cover, pixels: 64));
+        restored.dispose();
+      } finally {
+        FlutterError.onError = originalOnError;
+      }
+      expect(adapter.requests, hasLength(1));
+      expect(await file.readAsBytes(), bytes);
+      expect(
+        reported.single.context.toString(),
+        'decoding persisted album artwork',
       );
-      expect(adapter.requests, isEmpty);
+      provider.dispose();
+    });
+  });
+
+  testWidgets('valid network artwork renders when optional persistence fails', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final root = await Directory.systemTemp.createTemp(
+        'bplayer-artwork-write-failure-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final bytes = await imageBytes();
+      final adapter = FixtureAdapter((_) => ResponseBody.fromBytes(bytes, 200));
+      final reported = <FlutterErrorDetails>[];
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      final provider = BilibiliArtwork(
+        adapter: adapter,
+        directory: root,
+        persistFile: (_, _) async {
+          throw const FileSystemException('disk full');
+        },
+      );
+      try {
+        await provider.synchronizeAlbums({'album': cover});
+        final rendered = await decoded(provider.image(cover, pixels: 64));
+        rendered.dispose();
+      } finally {
+        FlutterError.onError = originalOnError;
+        provider.dispose();
+      }
+      expect(adapter.requests, hasLength(1));
+      expect(root.listSync().whereType<File>(), isEmpty);
+      expect(
+        reported.single.context.toString(),
+        'persisting downloaded album artwork',
+      );
+    });
+  });
+
+  testWidgets('failed cleanup is retried from retained desired state', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final root = await Directory.systemTemp.createTemp(
+        'bplayer-artwork-cleanup-retry-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final file = File(
+        p.join(
+          root.path,
+          sha256.convert(utf8.encode(cover.toString())).toString(),
+        ),
+      );
+      await root.create(recursive: true);
+      await file.writeAsBytes(await imageBytes());
+      var attempts = 0;
+      final provider = BilibiliArtwork(
+        directory: root,
+        deleteFile: (file) async {
+          attempts++;
+          if (attempts == 1) {
+            throw const FileSystemException('locked');
+          }
+          await file.delete();
+        },
+      );
+      await provider.synchronizeAlbums({'album': cover});
+
+      await expectLater(
+        provider.removeAlbum('album'),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await file.exists(), isTrue);
+      await provider.removeAlbum('album');
+
+      expect(attempts, 2);
       expect(await file.exists(), isFalse);
       provider.dispose();
     });

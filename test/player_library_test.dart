@@ -1,10 +1,12 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'package:bplayer/core/album_source.dart';
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/contracts.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
 
@@ -50,6 +52,31 @@ class RecordingAlbumArtworkStore implements AlbumArtworkStore {
   Future<void> removeAlbum(String albumId) async {
     removals++;
     albums.remove(albumId);
+  }
+}
+
+class FailingAlbumArtworkStore implements AlbumArtworkStore {
+  @override
+  Future<void> synchronizeAlbums(Map<String, CoverUri?> covers) async {
+    throw StateError('synchronize failed');
+  }
+
+  @override
+  Future<void> upsertAlbum(String albumId, CoverUri? cover) async {
+    throw StateError('upsert failed');
+  }
+
+  @override
+  Future<void> removeAlbum(String albumId) async {
+    throw StateError('remove failed');
+  }
+}
+
+class SyncMemoryLibrary extends MemoryLibrary implements SourceSyncRepository {
+  @override
+  Future<void> applySourceSync(Album expected, Album replacement) async {
+    if (albums[expected.id] != expected) throw StateError('stale album');
+    albums[replacement.id] = replacement;
   }
 }
 
@@ -255,6 +282,115 @@ void main() {
       expect(artwork.albums[album.id], cover);
       expect(artwork.removals, 0);
       failedDelete.dispose();
+    },
+  );
+  test(
+    'artwork failures are diagnostic-only after authoritative library success',
+    () async {
+      final reported = <FlutterErrorDetails>[];
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = originalOnError);
+      final repo = SyncMemoryLibrary();
+      final initialCover = CoverUri.parse(
+        'https://i0.hdslb.com/bfs/archive/initial.jpg',
+      )!;
+      final nextCover = CoverUri.parse(
+        'https://i0.hdslb.com/bfs/archive/next.jpg',
+      )!;
+      const sourceTrack = Track(
+        id: 'bilibili:BV1234567890:1',
+        title: 'One',
+        kind: SourceKind.bilibili,
+        source: 'BV1234567890',
+        cid: 1,
+      );
+      final source = AlbumSourceIdentity(
+        kind: AlbumSourceKind.season,
+        id: '12',
+        creatorId: '42',
+      );
+      final library = LibraryController(
+        repo,
+        FakePicker(),
+        null,
+        null,
+        FailingAlbumArtworkStore(),
+      );
+
+      final created = await library.create(
+        'Mine',
+        const [sourceTrack],
+        initialCover,
+        AlbumProvenance(
+          source: source,
+          tracks: const [sourceTrack],
+          cover: initialCover,
+        ),
+      );
+      expect(repo.albums[created.id], created);
+      final updated = created.copyWith(title: 'Edited');
+      await library.update(updated);
+      expect(repo.albums[created.id]!.title, 'Edited');
+      final upstream = AlbumProvenance(
+        source: source,
+        tracks: const [sourceTrack],
+        cover: nextCover,
+      );
+      await library.applySourceSync(
+        SourceSyncPreview(library.albums.single, upstream),
+      );
+      expect(repo.albums[created.id]!.artwork, nextCover);
+      final synchronized = repo.albums[created.id]!;
+      await library.remove(synchronized);
+      expect(repo.albums, isEmpty);
+      expect(library.albums, isEmpty);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(reported, hasLength(4));
+      expect(
+        reported.map((details) => details.context.toString()),
+        containsAll([
+          'registering created album artwork',
+          'updating edited album artwork',
+          'updating source-synchronized album artwork',
+          'removing deleted album artwork',
+        ]),
+      );
+      library.dispose();
+    },
+  );
+  test(
+    'library load publishes SQLite albums before cache reconciliation fails',
+    () async {
+      final reported = <FlutterErrorDetails>[];
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = originalOnError);
+      final repo = MemoryLibrary();
+      const album = Album(id: 'album', title: 'Loaded');
+      await repo.saveAlbum(album);
+      final library = LibraryController(
+        repo,
+        FakePicker(),
+        null,
+        null,
+        FailingAlbumArtworkStore(),
+      );
+      var notifications = 0;
+      library.addListener(() => notifications++);
+
+      await library.load();
+
+      expect(library.albums, [album]);
+      expect(notifications, 1);
+      await Future<void>.delayed(Duration.zero);
+      expect(reported, hasLength(1));
+      expect(
+        reported.single.context.toString(),
+        'reconciling loaded album artwork',
+      );
+      library.dispose();
     },
   );
   test(

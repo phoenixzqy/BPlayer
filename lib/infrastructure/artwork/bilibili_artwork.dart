@@ -18,24 +18,33 @@ import '../../core/cache.dart';
 /// Separate from the session client: images never receive account headers.
 class BilibiliArtwork
     implements ArtworkProvider, ArtworkCache, AlbumArtworkStore {
-  BilibiliArtwork({HttpClientAdapter? adapter, Directory? directory})
-    : _directory = directory,
-      _http = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 8),
-          receiveTimeout: const Duration(seconds: 8),
-          followRedirects: false,
-        ),
-      ) {
+  BilibiliArtwork({
+    HttpClientAdapter? adapter,
+    Directory? directory,
+    Future<void> Function(File destination, Uint8List bytes)? persistFile,
+    Future<void> Function(File file)? deleteFile,
+  }) : _persistFile = persistFile,
+       _deleteFileOverride = deleteFile,
+       _directory = directory,
+       _http = Dio(
+         BaseOptions(
+           connectTimeout: const Duration(seconds: 8),
+           receiveTimeout: const Duration(seconds: 8),
+           followRedirects: false,
+         ),
+       ) {
     if (adapter != null) _http.httpClientAdapter = adapter;
   }
   final Dio _http;
   final Directory? _directory;
+  final Future<void> Function(File destination, Uint8List bytes)? _persistFile;
+  final Future<void> Function(File file)? _deleteFileOverride;
   final ImageCache cache = ImageCache()
     ..maximumSize = 48
     ..maximumSizeBytes = 12 * 1024 * 1024;
   final Queue<Completer<void>> _waiting = Queue();
-  final Map<CoverUri, Future<Uint8List>> _loads = {};
+  final Map<CoverUri, Future<_ArtworkLoad>> _loads = {};
+  final Map<CoverUri, Future<_ArtworkLoad>> _networkLoads = {};
   final Map<String, CoverUri> _albumCovers = {};
   final CancelToken _cancel = CancelToken();
   int _active = 0;
@@ -77,6 +86,10 @@ class BilibiliArtwork
             .where((entry) => entry.value != null)
             .map((entry) => MapEntry(entry.key, entry.value!)),
       );
+    await _reconcileFiles();
+  }
+
+  Future<void> _reconcileFiles() async {
     final directory = _directory;
     if (directory == null) return;
     await directory.create(recursive: true);
@@ -86,40 +99,36 @@ class BilibiliArtwork
       final name = p.basename(entity.path);
       if (name.startsWith(_temporaryPrefix) ||
           (_managedName.hasMatch(name) && !retained.contains(name))) {
-        await entity.delete();
+        await _removeFile(entity);
       }
     }
   }
 
   @override
   Future<void> upsertAlbum(String albumId, CoverUri? cover) async {
-    final previous = _albumCovers[albumId];
     if (cover == null) {
       _albumCovers.remove(albumId);
     } else {
       _albumCovers[albumId] = cover;
     }
-    if (previous != null &&
-        previous != cover &&
-        !_albumCovers.containsValue(previous)) {
-      await _deleteFile(previous);
-    }
+    await _reconcileFiles();
   }
 
   @override
   Future<void> removeAlbum(String albumId) async {
-    final removed = _albumCovers.remove(albumId);
-    if (removed != null && !_albumCovers.containsValue(removed)) {
-      await _deleteFile(removed);
-    }
+    _albumCovers.remove(albumId);
+    await _reconcileFiles();
   }
 
   Future<void> _deleteFile(CoverUri cover) async {
     final file = _file(cover);
-    if (file != null && await file.exists()) await file.delete();
+    if (file != null && await file.exists()) await _removeFile(file);
   }
 
-  Future<Uint8List> _load(CoverUri cover) {
+  Future<void> _removeFile(File file) =>
+      (_deleteFileOverride ?? (file) => file.delete())(file);
+
+  Future<_ArtworkLoad> _load(CoverUri cover) {
     final active = _loads[cover];
     if (active != null) return active;
     final load = _loadOnce(cover);
@@ -129,20 +138,39 @@ class BilibiliArtwork
     });
   }
 
-  Future<Uint8List> _loadOnce(CoverUri cover) async {
+  Future<_ArtworkLoad> _loadOnce(CoverUri cover) async {
     final persisted = _isRetained(cover) ? _file(cover) : null;
     if (persisted != null && await persisted.exists()) {
       if (await persisted.length() <= maxBytes) {
-        return persisted.readAsBytes();
+        return _ArtworkLoad(await persisted.readAsBytes(), persisted: true);
       }
       await persisted.delete();
     }
+    return _loadNetwork(cover);
+  }
+
+  Future<_ArtworkLoad> _loadNetwork(CoverUri cover) {
+    final active = _networkLoads[cover];
+    if (active != null) return active;
+    final load = _downloadAndPersist(cover);
+    _networkLoads[cover] = load;
+    return load.whenComplete(() {
+      if (identical(_networkLoads[cover], load)) _networkLoads.remove(cover);
+    });
+  }
+
+  Future<_ArtworkLoad> _downloadAndPersist(CoverUri cover) async {
     final bytes = await _download(cover);
+    final persisted = _isRetained(cover) ? _file(cover) : null;
     if (persisted != null && _isRetained(cover)) {
-      await _persist(persisted, bytes);
-      if (!_isRetained(cover)) await _deleteFile(cover);
+      try {
+        await (_persistFile ?? _persist)(persisted, bytes);
+        if (!_isRetained(cover)) await _deleteFile(cover);
+      } catch (error, stack) {
+        _report(error, stack, 'persisting downloaded album artwork');
+      }
     }
-    return bytes;
+    return _ArtworkLoad(bytes, persisted: false);
   }
 
   Future<void> _persist(File destination, Uint8List bytes) async {
@@ -160,11 +188,26 @@ class BilibiliArtwork
       if (await destination.exists()) await destination.delete();
       await temporary.rename(destination.path);
     } finally {
-      if (await temporary.exists()) await temporary.delete();
+      try {
+        if (await temporary.exists()) await temporary.delete();
+      } catch (error, stack) {
+        _report(error, stack, 'cleaning a temporary album artwork file');
+      }
     }
   }
 
   String _fileNameFromPath(String path) => p.basename(path);
+
+  void _report(Object error, StackTrace stack, String context) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'BPlayer album artwork cache',
+        context: ErrorDescription(context),
+      ),
+    );
+  }
 
   Future<Uint8List> _download(CoverUri cover) async {
     if (_disposed || _waiting.length >= 64) {
@@ -233,6 +276,12 @@ class BilibiliArtwork
   }
 }
 
+class _ArtworkLoad {
+  const _ArtworkLoad(this.bytes, {required this.persisted});
+  final Uint8List bytes;
+  final bool persisted;
+}
+
 class _ArtworkImage extends ImageProvider<_ArtworkImage> {
   const _ArtworkImage(this.owner, this.cover, this.pixels);
   final BilibiliArtwork owner;
@@ -282,24 +331,50 @@ class _ArtworkImage extends ImageProvider<_ArtworkImage> {
   }
 
   Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
+    final loaded = await owner._load(cover);
     try {
-      final bytes = await owner._load(cover);
-      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      return await decode(
-        buffer,
-        getTargetSize: (width, height) {
-          final scale = math.min(1.0, pixels / math.max(width, height));
-          return ui.TargetImageSize(
-            width: math.max(1, (width * scale).round()),
-            height: math.max(1, (height * scale).round()),
-          );
-        },
-      );
-    } catch (_) {
-      await owner._deleteFile(cover);
+      return await _decodeBytes(decode, loaded.bytes);
+    } catch (error, stack) {
+      await _evictPersistedFile();
+      if (loaded.persisted) {
+        owner._report(error, stack, 'decoding persisted album artwork');
+        try {
+          final downloaded = await owner._loadNetwork(cover);
+          return await _decodeBytes(decode, downloaded.bytes);
+        } catch (_) {
+          await _evictPersistedFile();
+          scheduleMicrotask(() => owner.cache.evict(this));
+          rethrow;
+        }
+      }
       scheduleMicrotask(() => owner.cache.evict(this));
       rethrow;
     }
+  }
+
+  Future<void> _evictPersistedFile() async {
+    try {
+      await owner._deleteFile(cover);
+    } catch (error, stack) {
+      owner._report(error, stack, 'evicting invalid album artwork');
+    }
+  }
+
+  Future<ui.Codec> _decodeBytes(
+    ImageDecoderCallback decode,
+    Uint8List bytes,
+  ) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    return decode(
+      buffer,
+      getTargetSize: (width, height) {
+        final scale = math.min(1.0, pixels / math.max(width, height));
+        return ui.TargetImageSize(
+          width: math.max(1, (width * scale).round()),
+          height: math.max(1, (height * scale).round()),
+        );
+      },
+    );
   }
 
   @override
