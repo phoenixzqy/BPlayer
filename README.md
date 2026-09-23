@@ -475,7 +475,52 @@ merge-queue requests, and manual dispatch. Its stable checks are **Application
 tests** and **Visual regression**. Both use Windows Server 2022 and the pinned
 Flutter SDK above. Application tests check formatting, analysis, the existing
 unit/contract/widget suite, the production asset boundary, release tooling, and
-native test-environment isolation. They do not run authenticated/live probes.
+native test-environment isolation. A separate step in **Application tests** runs
+the `journey`-tagged suite; the general suite excludes that tag to avoid running
+the journeys twice. These checks do not run authenticated/live probes.
+
+### User journey tests
+
+`test/journeys/app_journeys_test.dart` drives the real account gate and application
+shell in **22 journeys** at **390x844** and **1280x800**, using taps, text entry,
+drag gestures, keyboard actions, navigation, and app restarts. It covers:
+
+- Discover: empty results, provider error and retry, pagination, preview,
+  selected-chapter import, and return to the retained search.
+- Library/album: create, merge, rename, drag reorder, remove a chapter,
+  and cancel/confirm deletion while playing.
+- Player/queue: seek, skip, speed, sleep timer set/cancel, bookmark save/jump,
+  chapter selection, keyboard transport, and resizing without reopening audio.
+- History: persisted chapter/position, album resume and loop mode, and clearing
+  the timeline without deleting albums or stopping playback.
+- Offline: selected downloads, restart, playback with the original file absent,
+  and cancel/confirm removal without deleting the library.
+- Recovery: missing-file playback/download errors followed by an explicit
+  selected-download retry and successful offline playback.
+- Account/Settings: expired QR retry, logout during playback, account isolation,
+  returning to retained account data, and persisted theme/language changes.
+- Following/playlists: sync, local creator favorite, follow/unfollow confirmation,
+  creator-to-import navigation, playlist browsing/filtering, and favorite persistence.
+- Backup: real JSON export, restore preview/cancel, schedule/cancel, and applying
+  a staged restore on restart.
+- Video preview: fullscreen/back, single-surface ownership, and no history writes.
+
+Authentication, catalogs, file-picker choices, and native media output are
+deterministic injected test adapters. SQLite, account directories, preferences,
+local download copies, and backup serialization use the real implementations in
+test-owned temporary directories. No live account, network, credentials, audio
+device, or production application data is used. These are application-level
+widget journeys, **not** proof of native decoding or Android/iOS lifecycle
+behavior. Existing native integration tests and visual goldens remain separate.
+
+Run with the pinned Windows Flutter SDK (from WSL, use the isolated Windows
+workspace described below):
+
+```sh
+flutter test --no-pub --flavor demo --tags journey test/journeys --reporter expanded
+```
+
+### Visual baselines
 
 The visual check compares 48 deliberate golden fixtures in
 `test/visual/goldens/` with Flutter's strict pixel comparator. It covers empty and
