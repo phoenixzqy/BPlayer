@@ -33,6 +33,7 @@
     "placeholders": {"value": {"type": "int"}}
   },
   "videoSurface": "视频画面",
+  "videoShowControls": "显示视频控件",
   "videoFullscreenActive": "视频已在全屏中打开。",
   "videoLoading": "正在准备媒体…",
   "videoBuffering": "正在缓冲媒体…",

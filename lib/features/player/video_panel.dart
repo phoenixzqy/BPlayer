@@ -153,15 +153,18 @@ class _VideoPicture extends StatelessWidget {
   const _VideoPicture({
     required this.player,
     required this.fit,
-    this.showPrimaryControl = false,
+    this.onTap,
+    this.tapSemanticLabel,
   });
   final PlayerController player;
   final BoxFit fit;
-  final bool showPrimaryControl;
+  final VoidCallback? onTap;
+  final String? tapSemanticLabel;
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: context.l10n.videoSurface,
+    label: tapSemanticLabel ?? context.l10n.videoSurface,
+    onTap: onTap,
     child: ColoredBox(
       color: Colors.black,
       child: Stack(
@@ -185,6 +188,7 @@ class _VideoPicture extends StatelessWidget {
                       child: GestureDetector(
                         key: ValueKey('video-double-tap-$seconds'),
                         behavior: HitTestBehavior.opaque,
+                        onTap: onTap,
                         onDoubleTap: player.loading
                             ? null
                             : () =>
@@ -196,22 +200,6 @@ class _VideoPicture extends StatelessWidget {
                 ),
             ],
           ),
-          if (showPrimaryControl)
-            Center(
-              child: FilledButton(
-                key: const ValueKey('video-toggle'),
-                style: FilledButton.styleFrom(minimumSize: const Size(64, 56)),
-                onPressed: player.loading
-                    ? null
-                    : () => perform(context, player.toggle),
-                child: Icon(
-                  player.isPlaying ? Icons.pause : Icons.play_arrow,
-                  semanticLabel: player.isPlaying
-                      ? context.l10n.pause
-                      : context.l10n.play,
-                ),
-              ),
-            ),
         ],
       ),
     ),
@@ -227,18 +215,43 @@ class _FullscreenVideo extends StatefulWidget {
 }
 
 class _FullscreenVideoState extends State<_FullscreenVideo> {
+  static const _controlsTimeout = Duration(seconds: 5);
+
+  final FocusNode _exitFullscreenFocusNode = FocusNode();
+  final GlobalKey _speedFocusAnchorKey = GlobalKey();
   bool _locked = false;
   bool _fill = false;
   bool _leaving = false;
+  bool _controlsVisible = true;
+  bool _controlsFocused = false;
   double? _volumePreview;
+  Timer? _controlsTimer;
+  late ThemeData _fullscreenTheme;
 
   @override
   void initState() {
     super.initState();
     widget.player.addListener(_changed);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onPresented();
+      if (!mounted) return;
+      widget.onPresented();
+      _scheduleControlsHide();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _fullscreenTheme = _buildFullscreenTheme(
+      Theme.of(context),
+      highContrast: MediaQuery.highContrastOf(context),
+    );
+    if (MediaQuery.accessibleNavigationOf(context)) {
+      _controlsTimer?.cancel();
+      _controlsVisible = true;
+    } else if (_controlsTimer == null) {
+      _scheduleControlsHide();
+    }
   }
 
   void _changed() {
@@ -251,8 +264,77 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
 
   @override
   void dispose() {
+    _controlsTimer?.cancel();
+    _exitFullscreenFocusNode.dispose();
     widget.player.removeListener(_changed);
     super.dispose();
+  }
+
+  bool get _keepControlsVisible =>
+      _controlsFocused || MediaQuery.accessibleNavigationOf(context);
+
+  void _scheduleControlsHide() {
+    _controlsTimer?.cancel();
+    _controlsTimer = null;
+    if (!mounted || !_controlsVisible || _keepControlsVisible) return;
+    _controlsTimer = Timer(_controlsTimeout, () {
+      _controlsTimer = null;
+      if (!mounted || _keepControlsVisible) return;
+      setState(() => _controlsVisible = false);
+    });
+  }
+
+  void _showControls() {
+    if (!_controlsVisible) {
+      setState(() => _controlsVisible = true);
+    }
+    _scheduleControlsHide();
+  }
+
+  void _toggleControls() {
+    if (_controlsVisible && !_keepControlsVisible) {
+      _controlsTimer?.cancel();
+      _controlsTimer = null;
+      setState(() => _controlsVisible = false);
+      return;
+    }
+    _showControls();
+  }
+
+  void _controlsFocusChanged(bool focused) {
+    _controlsFocused = focused;
+    if (focused) {
+      _showControls();
+    } else {
+      _scheduleControlsHide();
+    }
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || _controlsVisible) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.shiftLeft ||
+        event.logicalKey == LogicalKeyboardKey.shiftRight) {
+      return KeyEventResult.ignored;
+    }
+    _showControls();
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      final reverse = HardwareKeyboard.instance.isShiftPressed;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (reverse) {
+          final anchorContext = _speedFocusAnchorKey.currentContext;
+          if (anchorContext != null) {
+            Focus.of(anchorContext).requestFocus();
+          }
+        } else {
+          _exitFullscreenFocusNode.requestFocus();
+        }
+      });
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   Future<void> _rotation() async {
@@ -264,41 +346,186 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
     if (mounted) setState(() => _locked = value);
   }
 
-  @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.escape): () =>
-          Navigator.of(context).maybePop(),
-      const SingleActivator(LogicalKeyboardKey.space): () =>
-          perform(context, widget.player.toggle),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-          perform(context, () => widget.player.skip(-15)),
-      const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-          perform(context, () => widget.player.skip(15)),
-    },
-    child: Focus(
-      autofocus: true,
-      child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => ListenableBuilder(
-              listenable: widget.player,
-              builder: (context, _) {
-                final player = widget.player;
-                return ListView(
+  Widget _controls(BuildContext context, BoxConstraints constraints) {
+    final player = widget.player;
+    final compactLandscape = constraints.maxWidth > constraints.maxHeight;
+    final volumeHeight = compactLandscape
+        ? 64.0
+        : (constraints.maxHeight * 0.24).clamp(120.0, 180.0);
+    final highContrast = MediaQuery.highContrastOf(context);
+    final border = highContrast
+        ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 2)
+        : null;
+
+    Widget ordered(double order, Widget child) =>
+        FocusTraversalOrder(order: NumericFocusOrder(order), child: child);
+
+    Widget transportControls() => Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ordered(
+          9,
+          IconButton(
+            key: const ValueKey('video-previous'),
+            tooltip: context.l10n.previousChapter,
+            onPressed: player.loading
+                ? null
+                : () => perform(context, player.previous),
+            icon: const Icon(Icons.skip_previous),
+          ),
+        ),
+        ordered(
+          10,
+          IconButton(
+            key: const ValueKey('video-back-15'),
+            tooltip: context.l10n.videoBack15,
+            onPressed: player.loading
+                ? null
+                : () => perform(context, () => player.skip(-15)),
+            icon: const Icon(Icons.replay),
+          ),
+        ),
+        ordered(
+          11,
+          IconButton(
+            key: const ValueKey('video-forward-15'),
+            tooltip: context.l10n.videoForward15,
+            onPressed: player.loading
+                ? null
+                : () => perform(context, () => player.skip(15)),
+            icon: const Icon(Icons.forward),
+          ),
+        ),
+        ordered(
+          12,
+          IconButton(
+            key: const ValueKey('video-next'),
+            tooltip: context.l10n.nextChapter,
+            onPressed: player.loading
+                ? null
+                : () => perform(context, player.next),
+            icon: const Icon(Icons.skip_next),
+          ),
+        ),
+        ordered(
+          13,
+          PopupMenuButton<double>(
+            key: const ValueKey('video-speed'),
+            tooltip: context.l10n.playbackSpeed,
+            enabled: !player.loading,
+            onSelected: (v) => perform(context, () => player.setRate(v)),
+            itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
+                .map(
+                  (v) => PopupMenuItem(
+                    value: v,
+                    child: Text(context.l10n.speedValue(v)),
+                  ),
+                )
+                .toList(),
+            child: Builder(
+              key: _speedFocusAnchorKey,
+              builder: (context) => KeyedSubtree(
+                key: const ValueKey('video-speed-focus-anchor'),
+                child: Padding(
                   padding: const EdgeInsets.all(12),
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
+                  child: Text(context.l10n.speedLabel(player.rate)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    Widget status({required int titleLines}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (player.current != null)
+          Text(
+            context.trackTitle(player.current!),
+            maxLines: titleLines,
+            overflow: TextOverflow.ellipsis,
+          ),
+        if (player.loading || player.buffering)
+          LinearProgressIndicator(semanticsLabel: context.l10n.videoLoading),
+        if (player.errorMessage != null)
+          Text(
+            context.message(player.errorMessage!),
+            maxLines: titleLines,
+            overflow: TextOverflow.ellipsis,
+          ),
+      ],
+    );
+
+    final seek = ordered(
+      8,
+      SeekControl(key: const ValueKey('video-seek'), player: player),
+    );
+
+    final bottomContent = compactLandscape
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(flex: 2, child: status(titleLines: 1)),
+                const SizedBox(width: 8),
+                Expanded(flex: 4, child: SizedBox(height: 96, child: seek)),
+                const SizedBox(width: 8),
+                Flexible(flex: 3, child: transportControls()),
+              ],
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(12, 24, 12, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: status(titleLines: 2),
+                ),
+                seek,
+                transportControls(),
+              ],
+            ),
+          );
+
+    return Focus(
+      onFocusChange: _controlsFocusChanged,
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Stack(
+          key: const ValueKey('video-fullscreen-controls'),
+          fit: StackFit.expand,
+          children: [
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: DecoratedBox(
+                  key: const ValueKey('video-fullscreen-top-controls'),
+                  decoration: BoxDecoration(
+                    color: highContrast ? Colors.black : Colors.black87,
+                    border: border,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ordered(
+                        1,
                         IconButton(
                           key: const ValueKey('video-exit-fullscreen'),
+                          focusNode: _exitFullscreenFocusNode,
                           tooltip: context.l10n.videoExitFullscreen,
                           onPressed: () => Navigator.of(context).pop(),
                           icon: const Icon(Icons.fullscreen_exit),
                         ),
+                      ),
+                      ordered(
+                        2,
                         IconButton(
                           key: const ValueKey('video-rotation-lock'),
                           tooltip: !player.videoOutput!.supportsRotationLock
@@ -315,7 +542,11 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                                 : Icons.screen_rotation,
                           ),
                         ),
+                      ),
+                      ordered(
+                        3,
                         IconButton(
+                          key: const ValueKey('video-fit-fill'),
                           tooltip: _fill
                               ? context.l10n.videoFit
                               : context.l10n.videoFill,
@@ -324,8 +555,12 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                             _fill ? Icons.fit_screen : Icons.crop_free,
                           ),
                         ),
-                        TextButton.icon(
+                      ),
+                      ordered(
+                        4,
+                        IconButton(
                           key: const ValueKey('video-to-audio'),
+                          tooltip: context.l10n.videoAudioMode,
                           onPressed: player.loading
                               ? null
                               : () => perform(
@@ -333,100 +568,52 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                                   () => player.setMediaMode(MediaMode.audio),
                                 ),
                           icon: const Icon(Icons.headphones),
-                          label: Text(context.l10n.videoAudioMode),
                         ),
-                      ],
-                    ),
-                    if (player.current != null)
-                      Text(
-                        context.trackTitle(player.current!),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height:
-                          (constraints.maxHeight -
-                                  260 *
-                                      MediaQuery.textScalerOf(
-                                        context,
-                                      ).scale(14) /
-                                      14)
-                              .clamp(
-                                120.0,
-                                constraints.maxHeight.clamp(
-                                  120.0,
-                                  double.infinity,
-                                ),
-                              ),
-                      child: _VideoPicture(
-                        player: player,
-                        fit: _fill ? BoxFit.cover : BoxFit.contain,
-                        showPrimaryControl: true,
-                      ),
-                    ),
-                    if (player.loading || player.buffering)
-                      LinearProgressIndicator(
-                        semanticsLabel: context.l10n.videoLoading,
-                      ),
-                    if (player.errorMessage != null)
-                      Text(context.message(player.errorMessage!)),
-                    SeekControl(player: player),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: ordered(
+                5,
+                FilledButton(
+                  key: const ValueKey('video-toggle'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(64, 64),
+                    shape: const CircleBorder(),
+                  ),
+                  onPressed: player.loading
+                      ? null
+                      : () => perform(context, player.toggle),
+                  child: Icon(
+                    player.isPlaying ? Icons.pause : Icons.play_arrow,
+                    semanticLabel: player.isPlaying
+                        ? context.l10n.pause
+                        : context.l10n.play,
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              minimum: const EdgeInsets.only(right: 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: DecoratedBox(
+                  key: const ValueKey('video-fullscreen-volume-controls'),
+                  decoration: BoxDecoration(
+                    color: highContrast ? Colors.black : Colors.black87,
+                    border: border,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ordered(
+                        6,
                         IconButton(
-                          tooltip: context.l10n.previousChapter,
-                          onPressed: player.loading
-                              ? null
-                              : () => perform(context, player.previous),
-                          icon: const Icon(Icons.skip_previous),
-                        ),
-                        IconButton(
-                          tooltip: context.l10n.videoBack15,
-                          onPressed: player.loading
-                              ? null
-                              : () => perform(context, () => player.skip(-15)),
-                          icon: const Icon(Icons.replay),
-                        ),
-                        IconButton(
-                          tooltip: context.l10n.videoForward15,
-                          onPressed: player.loading
-                              ? null
-                              : () => perform(context, () => player.skip(15)),
-                          icon: const Icon(Icons.forward),
-                        ),
-                        IconButton(
-                          tooltip: context.l10n.nextChapter,
-                          onPressed: player.loading
-                              ? null
-                              : () => perform(context, player.next),
-                          icon: const Icon(Icons.skip_next),
-                        ),
-                        PopupMenuButton<double>(
-                          tooltip: context.l10n.playbackSpeed,
-                          enabled: !player.loading,
-                          onSelected: (v) =>
-                              perform(context, () => player.setRate(v)),
-                          itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
-                              .map(
-                                (v) => PopupMenuItem(
-                                  value: v,
-                                  child: Text(context.l10n.speedValue(v)),
-                                ),
-                              )
-                              .toList(),
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(context.l10n.speedLabel(player.rate)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        IconButton(
+                          key: const ValueKey('video-volume-mute'),
                           tooltip: player.volume == 0
                               ? context.l10n.videoUnmute
                               : context.l10n.videoMute,
@@ -437,42 +624,150 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                                 : Icons.volume_up,
                           ),
                         ),
-                        Expanded(
-                          child: Semantics(
-                            label: context.l10n.videoVolume,
-                            child: Slider(
-                              value: _volumePreview ?? player.volume,
-                              semanticFormatterCallback: (value) => context.l10n
-                                  .videoVolumeValue((value * 100).round()),
-                              onChanged: (value) =>
-                                  setState(() => _volumePreview = value),
-                              onChangeEnd: (value) =>
-                                  perform(context, () async {
-                                    try {
-                                      await player.setVolume(value);
-                                    } finally {
-                                      if (mounted) {
-                                        setState(() => _volumePreview = null);
+                      ),
+                      ordered(
+                        7,
+                        Semantics(
+                          label: context.l10n.videoVolume,
+                          child: SizedBox(
+                            key: const ValueKey('video-volume-slider'),
+                            width: 48,
+                            height: volumeHeight,
+                            child: RotatedBox(
+                              quarterTurns: 3,
+                              child: Slider(
+                                value: _volumePreview ?? player.volume,
+                                semanticFormatterCallback: (value) => context
+                                    .l10n
+                                    .videoVolumeValue((value * 100).round()),
+                                onChanged: (value) =>
+                                    setState(() => _volumePreview = value),
+                                onChangeEnd: (value) =>
+                                    perform(context, () async {
+                                      try {
+                                        await player.setVolume(value);
+                                      } finally {
+                                        if (mounted) {
+                                          setState(() => _volumePreview = null);
+                                        }
                                       }
-                                    }
-                                  }),
+                                    }),
+                              ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    Text(
-                      context.l10n.videoSeekHint,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    if (player.videoOutput!.supportsRotationLock)
-                      Text(
-                        context.l10n.videoRotationNotice,
-                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                  ],
-                );
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: DecoratedBox(
+                  key: const ValueKey('video-fullscreen-bottom-controls'),
+                  decoration: BoxDecoration(
+                    border: border,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: highContrast
+                          ? const [Colors.black87, Colors.black]
+                          : const [Color(0xB3000000), Colors.black87],
+                    ),
+                  ),
+                  child: bottomContent,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ThemeData _buildFullscreenTheme(
+    ThemeData inherited, {
+    required bool highContrast,
+  }) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: inherited.colorScheme.primary,
+      secondary: inherited.colorScheme.secondary,
+      brightness: Brightness.dark,
+      contrastLevel: highContrast ? 1 : 0,
+    );
+    return inherited.copyWith(
+      brightness: Brightness.dark,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: Colors.black,
+      textTheme: inherited.textTheme.apply(
+        bodyColor: scheme.onSurface,
+        displayColor: scheme.onSurface,
+      ),
+      primaryTextTheme: inherited.primaryTextTheme.apply(
+        bodyColor: scheme.onSurface,
+        displayColor: scheme.onSurface,
+      ),
+      iconTheme: inherited.iconTheme.copyWith(color: scheme.onSurface),
+      primaryIconTheme: inherited.primaryIconTheme.copyWith(
+        color: scheme.onSurface,
+      ),
+      sliderTheme: inherited.sliderTheme.copyWith(
+        activeTrackColor: scheme.primary,
+        inactiveTrackColor: scheme.surfaceContainerHighest,
+        thumbColor: scheme.primary,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    key: const ValueKey('video-fullscreen-theme'),
+    data: _fullscreenTheme,
+    child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).maybePop(),
+        const SingleActivator(LogicalKeyboardKey.space): () =>
+            perform(context, widget.player.toggle),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            perform(context, () => widget.player.skip(-15)),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            perform(context, () => widget.player.skip(15)),
+      },
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _handleKeyEvent,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: MouseRegion(
+            onHover: (_) => _showControls(),
+            child: Listener(
+              onPointerDown: (_) {
+                if (_controlsVisible) _scheduleControlsHide();
               },
+              onPointerMove: (_) => _showControls(),
+              child: LayoutBuilder(
+                builder: (context, constraints) => ListenableBuilder(
+                  listenable: widget.player,
+                  builder: (context, _) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _VideoPicture(
+                        player: widget.player,
+                        fit: _fill ? BoxFit.cover : BoxFit.contain,
+                        onTap: _toggleControls,
+                        tapSemanticLabel: _controlsVisible
+                            ? context.l10n.videoSurface
+                            : context.l10n.videoShowControls,
+                      ),
+                      if (_controlsVisible) _controls(context, constraints),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),

@@ -58,12 +58,14 @@ void main() {
         final context = tester.element(
           find.byKey(const ValueKey('video-toggle')),
         );
-        expect(Theme.of(context).brightness, brightness);
-        expect(Theme.of(context).colorScheme, theme.colorScheme);
+        expect(Theme.of(context).brightness, Brightness.dark);
+        expect(Theme.of(context).colorScheme.brightness, Brightness.dark);
         expect(
-          Scaffold.of(context).widget.backgroundColor,
-          theme.scaffoldBackgroundColor,
+          (Theme.of(context).colorScheme.onSurface.computeLuminance() + .05) /
+              .05,
+          greaterThanOrEqualTo(4.5),
         );
+        expect(Scaffold.of(context).widget.backgroundColor, Colors.black);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.runAsync(player.shutdown);
         player.dispose();
@@ -150,6 +152,90 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'fullscreen controls hide after five seconds and a tap reveals them',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final player = PlayerController(
+        FakeVideoEngine(),
+        FakeModeResolver(),
+        MemoryLibrary(),
+        videoOutput: FakeVideoOutput(),
+      );
+      await player.start([videoTrack], 0);
+      await player.setMediaMode(MediaMode.video);
+      await player.seek(const Duration(seconds: 40));
+      await tester.pumpWidget(videoApp(player));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+      await tester.pumpAndSettle();
+
+      const controls = ValueKey('video-fullscreen-controls');
+      final forward = find.byKey(const ValueKey('video-double-tap-15'));
+      expect(find.byKey(controls), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.byKey(controls), findsNothing);
+      expect(find.bySemanticsLabel('Show video controls'), findsOneWidget);
+
+      await tester.tap(forward);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byKey(controls), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.byKey(controls), findsNothing);
+
+      await tester.tap(forward);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(forward);
+      await tester.pumpAndSettle();
+      expect(player.position.value, const Duration(seconds: 55));
+      expect(
+        find.byKey(controls),
+        findsNothing,
+        reason: 'double-tap seek must not also toggle controls',
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(player.videoFullscreen.value, isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(player.shutdown);
+      player.dispose();
+    },
+  );
+
+  testWidgets('accessible navigation keeps fullscreen controls visible', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final player = PlayerController(
+      FakeVideoEngine(),
+      FakeModeResolver(),
+      MemoryLibrary(),
+      videoOutput: FakeVideoOutput(),
+    );
+    await player.start([videoTrack], 0);
+    await player.setMediaMode(MediaMode.video);
+    await tester.pumpWidget(videoApp(player));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10));
+    expect(
+      find.byKey(const ValueKey('video-fullscreen-controls')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(player.shutdown);
+    player.dispose();
+  });
 
   testWidgets(
     'double taps seek precisely 15 seconds and fullscreen can return to audio',
