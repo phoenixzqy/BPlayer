@@ -34,7 +34,7 @@ void main() {
           if (r.uri.path.endsWith('/nav')) {
             data = {
               'code': 0,
-              'data': {'isLogin': true},
+              'data': {'isLogin': true, 'mid': 123},
             };
           } else if (r.uri.path.endsWith('/cookie/info')) {
             data = {
@@ -210,7 +210,7 @@ void main() {
                 data: {
                   'code': 0,
                   'data': r.uri.path.endsWith('/nav')
-                      ? {'isLogin': true}
+                      ? {'isLogin': true, 'mid': 123}
                       : {'refresh': false},
                 },
               ),

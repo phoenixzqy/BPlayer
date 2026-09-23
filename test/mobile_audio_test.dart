@@ -128,6 +128,36 @@ class HeldProgress extends MemoryLibrary {
 }
 
 void main() {
+  test(
+    'platform switcher detaches old account metadata and commands',
+    () async {
+      final a = Rig();
+      final b = Rig();
+      final oldHandler = BPlayerAudioHandler(a.player);
+      final nextHandler = BPlayerAudioHandler(b.player);
+      final platform = SwitchAudioHandler(oldHandler);
+      await a.start();
+      await oldHandler.close();
+      await a.player.pause();
+      platform.inner = BaseAudioHandler();
+      await platform.play();
+      expect(a.engine.active, isFalse);
+      await b.start();
+      platform.inner = nextHandler;
+      await platform.pause();
+      expect(b.engine.active, isFalse);
+      await platform.play();
+      expect(b.engine.active, isTrue);
+      expect(a.engine.active, isFalse);
+      await oldHandler.play();
+      expect(a.engine.active, isFalse);
+      await nextHandler.close();
+      platform.inner = BaseAudioHandler();
+      await a.close();
+      await b.close();
+    },
+  );
+
   test('desktop factories do not initialize mobile plugins', () async {
     expect(await PlatformMobileAudioSession.create(), isNull);
     final rig = Rig();

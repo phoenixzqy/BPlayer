@@ -1169,12 +1169,18 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     ++_pauseGeneration;
     ++_generation;
     _sleep?.cancel();
-    for (final s in _subscriptions) {
-      await s.cancel();
+    try {
+      for (final s in _subscriptions) {
+        await s.cancel();
+      }
+    } finally {
+      try {
+        await engine.dispose();
+        await persist();
+      } finally {
+        await audioFocus?.deactivate();
+      }
     }
-    await persist();
-    await audioFocus?.deactivate();
-    await engine.dispose();
   }
 
   @override

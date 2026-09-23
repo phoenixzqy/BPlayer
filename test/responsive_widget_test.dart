@@ -41,8 +41,10 @@ AppServices fixture({
   VideoOutput? videoOutput,
   SessionController? session,
   BackupController? backup,
+  bool ownsSession = true,
+  MemoryLibrary? repository,
 }) {
-  final repo = MemoryLibrary();
+  final repo = repository ?? MemoryLibrary();
   final resolver = playbackResolver ?? FakeResolver();
   return AppServices(
     library: LibraryController(repo, FakePicker(), DemoCatalog()),
@@ -66,6 +68,7 @@ AppServices fixture({
     artwork: artwork,
     following: following,
     backup: backup,
+    ownsSession: ownsSession,
   );
 }
 

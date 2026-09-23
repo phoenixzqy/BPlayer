@@ -48,6 +48,79 @@ class _ObservedApi extends BilibiliApi {
 }
 
 void main() {
+  test(
+    'logout defeats a QR confirmation waiting for verified account identity',
+    () async {
+      final vault = MemoryVault();
+      final http = Dio();
+      addTearDown(() => http.close(force: true));
+      final validating = Completer<void>();
+      final release = Completer<void>();
+      http.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) async {
+            final nav = request.uri.path.endsWith('/nav');
+            if (nav) {
+              validating.complete();
+              await release.future;
+            }
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                data: {
+                  'code': 0,
+                  'data': nav ? {'isLogin': true, 'mid': 456} : {'code': 0},
+                },
+                headers: Headers.fromMap({
+                  'set-cookie': [
+                    'SESSDATA=fixture; Domain=.bilibili.com; Path=/; Secure',
+                  ],
+                }),
+              ),
+            );
+          },
+        ),
+      );
+      final gateway = BilibiliSession(BilibiliApi(http), vault);
+      final polling = gateway.poll('fixture-key');
+      final cancelled = expectLater(polling, throwsA(isA<AppFailure>()));
+      await validating.future;
+      await gateway.logout();
+      release.complete();
+      await cancelled;
+      expect(gateway.accountId, isNull);
+      expect(vault.value, isNull);
+      expect(gateway.api.cookieValue('SESSDATA'), isNull);
+    },
+  );
+
+  for (final mid in [null, 0, -1, '123', '../123', 1.5]) {
+    test(
+      'unverified nav owner $mid cannot select an account workspace',
+      () async {
+        final vault = MemoryVault()..value = savedSession;
+        final dio = Dio();
+        addTearDown(() => dio.close(force: true));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) => handler.resolve(
+              Response(
+                requestOptions: request,
+                data: {
+                  'code': 0,
+                  'data': {'isLogin': true, 'mid': mid},
+                },
+              ),
+            ),
+          ),
+        );
+        final gateway = BilibiliSession(BilibiliApi(dio), vault);
+        await expectLater(gateway.restore(), throwsA(isA<AppFailure>()));
+        expect(gateway.accountId, isNull);
+      },
+    );
+  }
+
   test('restoration waits for logout to remove old credentials', () async {
     final vault = _HeldClearVault()..value = savedSession;
     final dio = Dio();
@@ -62,7 +135,7 @@ void main() {
               requestOptions: r,
               data: {
                 'code': 0,
-                'data': {'isLogin': true},
+                'data': {'isLogin': true, 'mid': 123},
               },
             ),
           );
@@ -99,6 +172,8 @@ void main() {
                         'url': 'https://account.bilibili.com/fixture',
                         'qrcode_key': 'new',
                       }
+                    : r.uri.path.endsWith('/nav')
+                    ? {'isLogin': true, 'mid': 123}
                     : {'code': 0, 'refresh_token': 'new-refresh'},
               },
               headers: Headers.fromMap({
@@ -126,47 +201,48 @@ void main() {
     expect(session.api.cookieValue('SESSDATA'), 'new-session');
   });
 
-  testWidgets('first frame restores saved login without blocking the library', (
-    tester,
-  ) async {
-    final services = fixture();
-    final gateway = services.session.gateway as BilibiliSession;
-    await gateway.vault.write(savedSession);
-    final response = Completer<void>();
-    var requests = 0;
-    gateway.api.dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) async {
-          requests++;
-          await response.future;
-          handler.resolve(
-            Response(
-              requestOptions: options,
-              data: {
-                'code': 0,
-                'data': {'isLogin': true},
-              },
-            ),
-          );
-        },
-      ),
-    );
-    await tester.pumpWidget(BPlayerApp(services: services));
-    await tester.pump();
-    expect(find.text('A little space to listen.'), findsOneWidget);
-    for (var i = 0; i < 10 && requests == 0; i++) {
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-    expect(requests, 1);
-    response.complete();
-    await tester.pumpAndSettle();
-    expect(services.session.state, LoginState.signedIn);
-    await services.settings.setLanguage('zh');
-    await tester.pumpAndSettle();
-    expect(requests, 1);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.runAsync(services.close);
-  });
+  testWidgets(
+    'injected workspace restores login without blocking its library',
+    (tester) async {
+      final services = fixture();
+      final gateway = services.session.gateway as BilibiliSession;
+      await gateway.vault.write(savedSession);
+      final response = Completer<void>();
+      var requests = 0;
+      gateway.api.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            requests++;
+            await response.future;
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                data: {
+                  'code': 0,
+                  'data': {'isLogin': true, 'mid': 123},
+                },
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpWidget(BPlayerApp(services: services));
+      await tester.pump();
+      expect(find.text('A little space to listen.'), findsOneWidget);
+      for (var i = 0; i < 10 && requests == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(requests, 1);
+      response.complete();
+      await tester.pumpAndSettle();
+      expect(services.session.state, LoginState.signedIn);
+      await services.settings.setLanguage('zh');
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    },
+  );
 
   test(
     'temporary validation failure does not discard stored account cookies',
