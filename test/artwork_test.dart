@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:bplayer/l10n/l10n.dart';
@@ -18,6 +19,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'bilibili_contract_test.dart' show FixtureAdapter;
+import 'support/app_fixture.dart';
+import 'support/fakes.dart';
 
 final cover = CoverUri.parse('https://i0.hdslb.com/bfs/archive/a.jpg')!;
 final albumCover = CoverUri.parse(
@@ -66,6 +69,15 @@ class RecordingArtwork implements ArtworkProvider {
   ImageProvider image(CoverUri cover, {required int pixels}) {
     requestedPixels.add(pixels);
     return MemoryImage(bytes);
+  }
+}
+
+class FailingShutdownDownloads extends DownloadController {
+  FailingShutdownDownloads(super.repository, super.resolver, super.directory);
+
+  @override
+  Future<void> shutdown() async {
+    throw StateError('download shutdown failed');
   }
 }
 
@@ -470,6 +482,64 @@ void main() {
           isEmpty,
         );
         await replacement.shutdown();
+      });
+    },
+  );
+
+  testWidgets(
+    'service cleanup drains artwork after an earlier disposer fails',
+    (tester) async {
+      await tester.runAsync(() async {
+        final root = Directory(
+          p.join(
+            Directory.current.path,
+            '.dart_tool',
+            'artwork-service-cleanup-$pid',
+          ),
+        );
+        await root.create(recursive: true);
+        addTearDown(() async {
+          if (await root.exists()) await root.delete(recursive: true);
+        });
+        final scanStarted = Completer<void>();
+        final continueScan = Completer<void>();
+        final artwork = BilibiliArtwork(
+          directory: root,
+          listDirectory: (_) async* {
+            scanStarted.complete();
+            await continueScan.future;
+          },
+        );
+        final inFlight = artwork.synchronizeAlbums({});
+        await scanStarted.future;
+        final repository = MemoryLibrary();
+        final resolver = FakeResolver();
+        final services = fixture(
+          artwork: artwork,
+          repository: repository,
+          playbackResolver: resolver,
+          downloads: FailingShutdownDownloads(
+            repository,
+            resolver,
+            Directory(p.join(root.path, 'offline')),
+          ),
+        );
+
+        final closing = services.close();
+        var completed = false;
+        unawaited(
+          closing.then<void>(
+            (_) => completed = true,
+            onError: (Object _, StackTrace _) => completed = true,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(completed, isFalse);
+
+        continueScan.complete();
+        await inFlight;
+        await expectLater(closing, throwsStateError);
+        expect(completed, isTrue);
       });
     },
   );

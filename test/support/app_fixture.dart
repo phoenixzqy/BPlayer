@@ -28,6 +28,7 @@ AppServices fixture({
   VideoOutput? videoOutput,
   SessionController? session,
   BackupController? backup,
+  DownloadController? downloads,
   bool ownsSession = true,
   MemoryLibrary? repository,
 }) {
@@ -46,11 +47,9 @@ AppServices fixture({
       videoOutput: videoOutput,
     ),
     discovery: DiscoveryController(live: DemoCatalog(), demo: DemoCatalog()),
-    downloads: DownloadController(
-      repo,
-      resolver,
-      Directory('.scratch/widget-unused'),
-    ),
+    downloads:
+        downloads ??
+        DownloadController(repo, resolver, Directory('.scratch/widget-unused')),
     session:
         session ??
         SessionController(BilibiliSession(BilibiliApi(Dio()), MemoryVault())),

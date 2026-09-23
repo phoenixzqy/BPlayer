@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -176,13 +177,14 @@ class AppServices {
     PlatformMobileAudioSession? mobileAudioSession;
     try {
       mobileAudioSession = await PlatformMobileAudioSession.create();
-    } catch (_) {
-      await engine.dispose();
-      await artwork.shutdown();
-      library.dispose();
-      await repository.close();
-      dio.close(force: true);
-      rethrow;
+    } catch (error, stackTrace) {
+      final stoppingArtwork = Future<void>.sync(artwork.shutdown);
+      await _cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
+        engine.dispose,
+        library.dispose,
+        repository.close,
+        () => dio.close(force: true),
+      ]);
     }
     final player = PlayerController(
       engine,
@@ -219,18 +221,23 @@ class AppServices {
             );
       await downloads.restore(library.albums);
       ensureAccount();
-    } catch (_) {
-      await mobileAudio?.dispose();
-      await downloads.shutdown();
-      downloads.dispose();
-      await player.shutdown();
-      player.dispose();
-      await mobileAudioSession?.dispose();
-      await artwork.shutdown();
-      library.dispose();
-      await repository.close();
-      dio.close(force: true);
-      rethrow;
+    } catch (error, stackTrace) {
+      final stoppingArtwork = Future<void>.sync(artwork.shutdown);
+      await _cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
+        () async {
+          await mobileAudio?.dispose();
+        },
+        downloads.shutdown,
+        downloads.dispose,
+        player.shutdown,
+        player.dispose,
+        () async {
+          await mobileAudioSession?.dispose();
+        },
+        library.dispose,
+        repository.close,
+        () => dio.close(force: true),
+      ]);
     }
     return AppServices(
       library: library,
@@ -271,30 +278,56 @@ class AppServices {
 
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
-    backup?.dispose();
-    following?.dispose();
-    cache?.dispose();
-    history?.dispose();
-    if (ownsSession) session.dispose();
-    discovery.dispose();
     // Drain artwork filesystem work here: a replacement provider may reopen the
     // same account artwork directory as soon as close() completes.
-    final stoppingArtwork = artwork?.shutdown();
-    library.dispose();
-    http?.close(force: true);
-    final stoppingDownloads = downloads.shutdown();
-    final stoppingPlayer = player.shutdown();
-    await Future.wait([
-      stoppingDownloads,
-      stoppingPlayer,
-      ?stoppingArtwork,
-      if (mobileAudio != null) mobileAudio!.dispose(),
-    ]);
-    downloads.dispose();
-    await mobileAudioSession?.dispose();
-    player.dispose();
-    await repository.close();
-    await settings.finishSaving();
-    settings.dispose();
+    final stoppingArtwork = artwork == null
+        ? null
+        : Future<void>.sync(artwork!.shutdown);
+    try {
+      backup?.dispose();
+      following?.dispose();
+      cache?.dispose();
+      history?.dispose();
+      if (ownsSession) session.dispose();
+      discovery.dispose();
+      library.dispose();
+      http?.close(force: true);
+      final stoppingDownloads = downloads.shutdown();
+      final stoppingPlayer = player.shutdown();
+      await Future.wait([
+        stoppingDownloads,
+        stoppingPlayer,
+        if (mobileAudio != null) mobileAudio!.dispose(),
+      ]);
+      downloads.dispose();
+      await mobileAudioSession?.dispose();
+      player.dispose();
+      await repository.close();
+      await settings.finishSaving();
+      settings.dispose();
+    } finally {
+      await stoppingArtwork;
+    }
   }
+}
+
+Future<Never> _cleanupInitializationFailure(
+  Object error,
+  StackTrace stackTrace,
+  Future<void> stoppingArtwork,
+  Iterable<FutureOr<void> Function()> cleanup,
+) async {
+  for (final dispose in cleanup) {
+    try {
+      await Future<void>.sync(dispose);
+    } catch (_) {
+      // Cleanup must not replace the initialization failure.
+    }
+  }
+  try {
+    await stoppingArtwork;
+  } catch (_) {
+    // Cleanup must not replace the initialization failure.
+  }
+  Error.throwWithStackTrace(error, stackTrace);
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bplayer/core/album_source.dart';
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/contracts.dart';
@@ -70,6 +72,44 @@ class FailingAlbumArtworkStore implements AlbumArtworkStore {
   Future<void> removeAlbum(String albumId) async {
     throw StateError('remove failed');
   }
+}
+
+class QueuedDisposalArtworkStore implements AlbumArtworkStore {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  Future<void> _operations = Future.value();
+  var _disposed = false;
+
+  Future<void> block() {
+    final result = _operations.then((_) async {
+      started.complete();
+      await release.future;
+    });
+    _operations = result;
+    return result;
+  }
+
+  void shutdown() {
+    _disposed = true;
+    release.complete();
+  }
+
+  Future<void> _queue() {
+    final result = _operations.then((_) {
+      if (_disposed) throw const ArtworkStoreDisposed();
+    });
+    _operations = result.catchError((Object _, StackTrace _) {});
+    return result;
+  }
+
+  @override
+  Future<void> synchronizeAlbums(Map<String, CoverUri?> covers) => _queue();
+
+  @override
+  Future<void> upsertAlbum(String albumId, CoverUri? cover) => _queue();
+
+  @override
+  Future<void> removeAlbum(String albumId) => _queue();
 }
 
 class SyncMemoryLibrary extends MemoryLibrary implements SourceSyncRepository {
@@ -390,6 +430,33 @@ void main() {
         reported.single.context.toString(),
         'reconciling loaded album artwork',
       );
+      library.dispose();
+    },
+  );
+  test(
+    'queued artwork maintenance cancelled by shutdown is not diagnostic',
+    () async {
+      final reported = <FlutterErrorDetails>[];
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = originalOnError);
+      final artwork = QueuedDisposalArtworkStore();
+      final blocking = artwork.block();
+      await artwork.started.future;
+      final library = LibraryController(
+        MemoryLibrary(),
+        FakePicker(),
+        null,
+        null,
+        artwork,
+      );
+
+      await library.load();
+      artwork.shutdown();
+      await blocking;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(reported, isEmpty);
       library.dispose();
     },
   );

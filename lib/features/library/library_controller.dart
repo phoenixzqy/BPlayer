@@ -196,6 +196,7 @@ class LibraryController extends ChangeNotifier {
     if (artwork == null) return;
     unawaited(
       Future<void>.sync(operation).catchError((Object error, StackTrace stack) {
+        if (error is ArtworkStoreDisposed) return;
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
