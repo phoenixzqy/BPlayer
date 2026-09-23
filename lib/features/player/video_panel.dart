@@ -219,7 +219,6 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
 
   final FocusNode _exitFullscreenFocusNode = FocusNode();
   final FocusNode _speedFocusNode = FocusNode();
-  final GlobalKey<PopupMenuButtonState<double>> _speedMenuKey = GlobalKey();
   bool _locked = false;
   bool _fill = false;
   bool _leaving = false;
@@ -347,9 +346,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
 
   Widget _controls(BuildContext context, BoxConstraints constraints) {
     final player = widget.player;
-    final compactLandscape =
-        constraints.maxWidth > constraints.maxHeight &&
-        constraints.maxHeight <= 480;
+    final compactLandscape = constraints.maxWidth > constraints.maxHeight;
     final volumeHeight = compactLandscape
         ? 64.0
         : (constraints.maxHeight * 0.24).clamp(120.0, 180.0);
@@ -411,36 +408,23 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
         ),
         ordered(
           13,
-          Focus(
+          PopupMenuButton<double>(
             key: const ValueKey('video-speed'),
             focusNode: _speedFocusNode,
-            descendantsAreFocusable: false,
-            onKeyEvent: (_, event) {
-              if (event is KeyDownEvent &&
-                  (event.logicalKey == LogicalKeyboardKey.enter ||
-                      event.logicalKey == LogicalKeyboardKey.space)) {
-                _speedMenuKey.currentState?.showButtonMenu();
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: PopupMenuButton<double>(
-              key: _speedMenuKey,
-              tooltip: context.l10n.playbackSpeed,
-              enabled: !player.loading,
-              onSelected: (v) => perform(context, () => player.setRate(v)),
-              itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
-                  .map(
-                    (v) => PopupMenuItem(
-                      value: v,
-                      child: Text(context.l10n.speedValue(v)),
-                    ),
-                  )
-                  .toList(),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(context.l10n.speedLabel(player.rate)),
-              ),
+            tooltip: context.l10n.playbackSpeed,
+            enabled: !player.loading,
+            onSelected: (v) => perform(context, () => player.setRate(v)),
+            itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
+                .map(
+                  (v) => PopupMenuItem(
+                    value: v,
+                    child: Text(context.l10n.speedValue(v)),
+                  ),
+                )
+                .toList(),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(context.l10n.speedLabel(player.rate)),
             ),
           ),
         ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:bplayer/app/player_theme.dart';
@@ -20,6 +21,14 @@ const _videoTrack = Track(
   kind: SourceKind.local,
   source: 'original-fixture.mp4',
   duration: Duration(minutes: 2),
+);
+
+const _nextVideoTrack = Track(
+  id: 'fullscreen-layout-video-next',
+  title: 'Next video fixture',
+  kind: SourceKind.local,
+  source: 'next-fixture.mp4',
+  duration: Duration(minutes: 3),
 );
 
 Widget _videoApp(
@@ -53,6 +62,8 @@ Future<PlayerController> _openFullscreen(
   bool highContrast = false,
   double bottomPadding = 0,
   bool enterAtTargetSize = false,
+  FakeModeResolver? resolver,
+  List<Track> tracks = const [_videoTrack],
 }) async {
   final targetSize = tester.view.physicalSize;
   final startsLandscape = targetSize.width > targetSize.height;
@@ -61,11 +72,11 @@ Future<PlayerController> _openFullscreen(
   }
   final player = PlayerController(
     FakeVideoEngine(),
-    FakeModeResolver(),
+    resolver ?? FakeModeResolver(),
     MemoryLibrary(),
     videoOutput: FakeVideoOutput(),
   );
-  await player.start([_videoTrack], 0);
+  await player.start(tracks, 0);
   await player.setMediaMode(MediaMode.video);
   await tester.pumpWidget(
     _videoApp(
@@ -125,6 +136,28 @@ String? _focusedControl() {
 }
 
 void main() {
+  for (final size in const [Size(932, 479), Size(932, 481)]) {
+    testWidgets('landscape uses low-profile controls at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      final player = await _openFullscreen(tester);
+
+      final deck = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('video-fullscreen-bottom-controls')),
+      );
+      final padding = deck.child! as Padding;
+      expect(padding.child, isA<Row>());
+
+      await _disposePlayer(tester, player);
+    });
+  }
+
   for (final size in const [
     Size(390, 844),
     Size(360, 800),
@@ -133,6 +166,8 @@ void main() {
     Size(844, 390),
     Size(844, 421),
     Size(932, 430),
+    Size(932, 479),
+    Size(932, 481),
     Size(800, 360),
   ]) {
     testWidgets(
@@ -315,15 +350,58 @@ void main() {
       );
       expect(
         tester
-            .widget<Focus>(find.byKey(const ValueKey('video-speed')))
+            .widget<PopupMenuButton<double>>(
+              find.byKey(const ValueKey('video-speed')),
+            )
             .focusNode
             ?.hasFocus,
         isTrue,
       );
 
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuItem<double>), findsNWidgets(5));
+
       await _disposePlayer(tester, player);
     },
   );
+
+  testWidgets('loading disables native speed-menu activation', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final resolver = FakeModeResolver();
+    final player = await _openFullscreen(
+      tester,
+      resolver: resolver,
+      tracks: const [_videoTrack, _nextVideoTrack],
+    );
+    resolver.videoPending = Completer<PlaybackSource>();
+
+    final next = player.next();
+    await tester.pump();
+    expect(player.loading, isTrue);
+    final speed = tester.widget<PopupMenuButton<double>>(
+      find.byKey(const ValueKey('video-speed')),
+    );
+    expect(speed.enabled, isFalse);
+    speed.focusNode!.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.byType(PopupMenuItem<double>), findsNothing);
+
+    resolver.videoPending!.complete(
+      const PlaybackSource(
+        'fixture-video:fullscreen-layout-video-next',
+        externalAudioUri: 'fixture-audio:fullscreen-layout-video-next',
+      ),
+    );
+    await next;
+    await tester.pumpAndSettle();
+    await _disposePlayer(tester, player);
+  });
 
   for (final brightness in Brightness.values) {
     for (final highContrast in [false, true]) {
