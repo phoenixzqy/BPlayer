@@ -8,6 +8,10 @@ import '../../core/mobile_audio.dart';
 import '../../core/media.dart';
 import '../../core/video_output.dart';
 
+part 'player_controller_opening.dart';
+part 'player_controller_queue.dart';
+part 'player_controller_session.dart';
+
 enum PlaybackLocation { offline, streaming }
 
 class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
@@ -183,6 +187,8 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   String? error;
   @override
   AppMessage? errorMessage;
+  void _notify() => notifyListeners();
+
   void _setError(MessageKey key) {
     errorMessage = AppMessage(key);
     error = errorMessage!.message;
@@ -206,70 +212,6 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   // Queue selection can change before an asynchronous open acquires a position.
   String? _positionTrackId;
   String? _completedTrackId;
-  bool _refreshableStreamFailure(String message) => RegExp(
-    r'\b(403|408|410|500|502|503|504)\b|expired|tcp:|https?:|connection|timed out|timeout|network is unreachable|broken pipe|reset by peer|host is (?:down|unreachable)',
-    caseSensitive: false,
-  ).hasMatch(message);
-
-  void _engineError(String message) {
-    if (_closed) return;
-    ++_playbackRevision;
-    final pauseGeneration = _pauseGeneration;
-    final resumePlaying = _lastPlayPauseGeneration == _pauseGeneration;
-    _lastPlayPauseGeneration = -1;
-    _loaded = false;
-    _openFailed = true;
-    if (current?.kind == SourceKind.bilibili &&
-        _refreshableStreamFailure(message) &&
-        !_streamRetryUsed) {
-      _streamRetryUsed = true;
-      if (_opening) {
-        _retryAfterOpen = true;
-      } else {
-        unawaited(
-          _transition(() async {
-            await persist();
-            await _open(
-              retry: true,
-              playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
-            );
-          }).catchError(_playbackError),
-        );
-      }
-      return;
-    }
-    _setError(
-      message.toLowerCase().contains('audio device')
-          ? MessageKey.noAudioDevice
-          : RegExp(
-              r'tcp:|https?:|HTTP|connection|timed out',
-              caseSensitive: false,
-            ).hasMatch(message)
-          ? MessageKey.networkFailed
-          : MessageKey.decodeFailed,
-    );
-    notifyListeners();
-    if (!_opening) {
-      unawaited(_transition(persist).catchError(_playbackError));
-    }
-  }
-
-  void _playbackError(Object value) {
-    if (_closed) return;
-    _setException(value, MessageKey.playbackFailed);
-    notifyListeners();
-  }
-
-  void _position(Duration value) {
-    if (_opening || _closed || !_loaded || _positionTrackId == null) return;
-    if ((value.inMilliseconds - position.value.inMilliseconds).abs() >= 250) {
-      position.value = value;
-    }
-    if (current != null && value.inSeconds ~/ 5 != _lastSavedSecond) {
-      _lastSavedSecond = value.inSeconds ~/ 5;
-      unawaited(persist().catchError(_persistenceError));
-    }
-  }
 
   Future<void> persist() async {
     if (_ephemeral) return;
@@ -293,56 +235,6 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
         albumId: historyOwner.albumId,
         position: saved,
       );
-    }
-  }
-
-  void _persistenceError(Object _) {
-    if (_closed) return;
-    _setError(MessageKey.progressSaveFailed);
-    notifyListeners();
-  }
-
-  void _navigationError(Object value) {
-    if (_closed) return;
-    _setException(value, MessageKey.nextChapterFailed);
-    notifyListeners();
-  }
-
-  Future<void> _transition(Future<void> Function() action) async {
-    if (_opening || _closed) return;
-    ++_playbackRevision;
-    _transitionPauseGeneration = _pauseGeneration;
-    _opening = true;
-    final done = _transitionDone = Completer<void>();
-    notifyListeners();
-    try {
-      await action();
-    } finally {
-      if (_openFailed && !_closed) {
-        try {
-          await engine.stop();
-          await audioFocus?.deactivate();
-          isPlaying = false;
-          buffering = false;
-        } catch (value) {
-          _playbackError(value);
-        }
-      }
-      _opening = false;
-      _transitionDone = null;
-      done.complete();
-      _lastSavedSecond = -1;
-      final completed = _completedTrackId;
-      _completedTrackId = null;
-      if (!_closed) {
-        notifyListeners();
-        if (completed != null &&
-            completed == _positionTrackId &&
-            _loaded &&
-            _transitionPauseGeneration == _pauseGeneration) {
-          unawaited(next().catchError(_navigationError));
-        }
-      }
     }
   }
 
@@ -476,66 +368,6 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     });
   }
 
-  void _selectQueue(
-    List<Track> tracks,
-    int at, {
-    Album? album,
-    PlaybackMode mode = PlaybackMode.sequential,
-    Duration? resume,
-    bool ephemeral = false,
-    MediaMode mediaMode = MediaMode.audio,
-  }) {
-    queue = List.unmodifiable(tracks);
-    index = at;
-    _album = album;
-    _mediaMode = mediaMode;
-    _ephemeral = ephemeral;
-    _retainingAlbumSnapshot = false;
-    _mode = mode;
-    _resumeOverride = resume;
-    _pendingSeek = null;
-    _historyOwner = null;
-    _positionTrackId = null;
-    _heard.clear();
-    _heardCursor = -1;
-    _heardTarget = null;
-    _resetShuffle();
-  }
-
-  void _resetShuffle() {
-    _shuffleVisited.clear();
-    if (current != null) _shuffleVisited.add(current!.id);
-    _shuffleBag
-      ..clear()
-      ..addAll(
-        queue
-            .where((track) => track.id != current?.id)
-            .map((track) => track.id),
-      )
-      ..shuffle(_random);
-  }
-
-  Future<Album> _existingAlbum(
-    Album requested, {
-    bool allowRetainedSnapshot = false,
-  }) async {
-    final existing = history == null
-        ? requested
-        : await history!.historyAlbum(requested.id);
-    if (allowRetainedSnapshot &&
-        _retainingAlbumSnapshot &&
-        requested.id == albumId) {
-      return _album!;
-    }
-    if (existing == null) {
-      throw const AppFailure.localized(MessageKey.albumMissing);
-    }
-    if (existing.tracks.isEmpty) {
-      throw const AppFailure.localized(MessageKey.albumEmpty);
-    }
-    return existing;
-  }
-
   Future<void> startAlbum(Album album, {int at = 0, PlaybackMode? mode}) async {
     if (album.tracks.isEmpty) {
       throw const AppFailure.localized(MessageKey.albumEmpty);
@@ -649,266 +481,6 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     historyRevision.value++;
   });
 
-  Future<bool> _refreshAlbumQueue() async {
-    if (_album == null || history == null || _retainingAlbumSnapshot) {
-      return true;
-    }
-    final selected = current;
-    final fresh = await history!.historyAlbum(_album!.id);
-    if (_closed) return false;
-    if (_retainingAlbumSnapshot) return true;
-    final at = selected == null || fresh == null
-        ? -1
-        : fresh.tracks.indexWhere(
-            (track) => sameTrackIdentity(track, selected),
-          );
-    if (fresh == null || at < 0) {
-      await engine.pause();
-      await audioFocus?.deactivate();
-      _loaded = false;
-      _setError(
-        fresh == null ? MessageKey.albumMissing : MessageKey.chapterMissing,
-      );
-      return false;
-    }
-    _adoptAlbumQueue(fresh, at);
-    return true;
-  }
-
-  void _adoptAlbumQueue(Album fresh, int at) {
-    _album = fresh;
-    queue = List.unmodifiable(fresh.tracks);
-    index = at;
-    final ids = queue.map((track) => track.id).toSet();
-    final prefix = _heard.take(_heardCursor + 1).where(ids.contains).length;
-    _heard.removeWhere((id) => !ids.contains(id));
-    _heardCursor = prefix - 1;
-    _shuffleVisited.retainAll(ids);
-    _shuffleBag.removeWhere((id) => !ids.contains(id));
-    _shuffleBag.addAll(
-      ids.where(
-        (id) => !_shuffleVisited.contains(id) && !_shuffleBag.contains(id),
-      ),
-    );
-  }
-
-  void _markHeard() {
-    final target = _heardTarget;
-    if (target != null &&
-        target >= 0 &&
-        target < _heard.length &&
-        _heard[target] == current!.id) {
-      _heardCursor = target;
-    } else {
-      if (_heardCursor + 1 < _heard.length) {
-        _heard.removeRange(_heardCursor + 1, _heard.length);
-      }
-      _heard.add(current!.id);
-      if (_heard.length > maxTimelineEntries) _heard.removeAt(0);
-      _heardCursor = _heard.length - 1;
-    }
-    _heardTarget = null;
-  }
-
-  Future<void> _recordPlay() async {
-    final owner = _historyOwner;
-    if (history == null || owner == null || _closed || _openFailed) return;
-    try {
-      final session = await history!.recordPlayback(
-        track: owner.track,
-        albumId: owner.albumId,
-        albumTitle: _album?.title,
-        position: position.value,
-        playedAt: _clock().toUtc(),
-      );
-      if (_closed) return;
-      _historyOwner = (
-        albumId: owner.albumId,
-        track: owner.track,
-        sessionId: session,
-      );
-      historyRevision.value++;
-    } catch (_) {
-      if (_closed) return;
-      _setError(MessageKey.historySaveFailed);
-      notifyListeners();
-    }
-  }
-
-  void _checkOpen(int generation) {
-    if (_closed || generation != _generation) throw const _OpenCancelled();
-    if (_openFailed) throw const _EngineOpenFailed();
-  }
-
-  Future<void> _open({
-    bool retry = false,
-    bool playAfter = true,
-    bool preservePosition = false,
-  }) async {
-    final track = current;
-    if (track == null || _closed) return;
-    if (!retry) {
-      _streamRetryUsed = false;
-      _openSequencePlayed = false;
-    }
-    final previousOwner = _historyOwner;
-    final pendingSeek = _pendingSeek;
-    _retryAfterOpen = false;
-    _openFailed = false;
-    _completedTrackId = null;
-    final generation = ++_generation;
-    final pauseGeneration = _transitionPauseGeneration;
-    _lastPlayPauseGeneration = -1;
-    _loaded = false;
-    error = null;
-    errorMessage = null;
-    _positionTrackId = null;
-    _historyOwner = null;
-    position.value = Duration.zero;
-    duration.value = track.duration;
-    playbackLocation = null;
-    notifyListeners();
-    try {
-      await engine.pause();
-      _checkOpen(generation);
-      final output = engine;
-      if (output is VideoPlaybackEngine) {
-        await output.setMediaMode(_mediaMode);
-        _checkOpen(generation);
-      }
-      final saved =
-          (pendingSeek?.albumId == albumId &&
-                  pendingSeek != null &&
-                  sameTrackIdentity(pendingSeek.track, track)
-              ? pendingSeek.position
-              : null) ??
-          _resumeOverride ??
-          (_ephemeral
-              ? Duration.zero
-              : albumId == null
-              ? await repository.loadPosition(track.id)
-              : await history?.loadAlbumPosition(albumId!, track) ??
-                    Duration.zero);
-      _checkOpen(generation);
-      final resume = preservePosition
-          ? saved
-          : resumablePosition(saved, track.duration);
-      _positionTrackId = track.id;
-      _historyOwner = _ephemeral
-          ? null
-          : (
-              albumId: albumId,
-              track: track,
-              sessionId:
-                  (retry || !playAfter) &&
-                      previousOwner?.albumId == albumId &&
-                      previousOwner != null &&
-                      sameTrackIdentity(previousOwner.track, track)
-                  ? previousOwner.sessionId
-                  : null,
-            );
-      position.value = resume;
-      final provider = resolver;
-      final source = provider is ModePlaybackResolver
-          ? await provider.resolveForMode(track, _mediaMode)
-          : await resolver.resolve(track);
-      _checkOpen(generation);
-      await engine.open(source, initialPosition: resume);
-      _checkOpen(generation);
-      playbackLocation = switch (Uri.tryParse(source.uri)?.scheme) {
-        'http' || 'https' => PlaybackLocation.streaming,
-        _ => PlaybackLocation.offline,
-      };
-      notifyListeners();
-      await engine.setRate(rate);
-      _checkOpen(generation);
-      _loaded = true;
-      final played = playAfter && await _playWithFocus(pauseGeneration);
-      _checkOpen(generation);
-      if (!_ephemeral && history == null) {
-        await repository.saveLastTrack(track.id);
-      }
-      _checkOpen(generation);
-      _resumeOverride = null;
-      _pendingSeek = null;
-      if (played && !_openSequencePlayed) {
-        _markHeard();
-        _openSequencePlayed = true;
-        await _recordPlay();
-      }
-    } on _OpenCancelled {
-      return;
-    } on _EngineOpenFailed {
-      // The stream error already owns the actionable message and retry decision.
-    } catch (e) {
-      _loaded = false;
-      if (!_openFailed) {
-        if (current?.kind == SourceKind.bilibili &&
-            _refreshableStreamFailure('$e') &&
-            !_streamRetryUsed) {
-          _streamRetryUsed = true;
-          _retryAfterOpen = true;
-        }
-        _setException(e, MessageKey.playbackFailed);
-      }
-      _openFailed = true;
-    }
-    if (_retryAfterOpen && !_closed) {
-      await _open(
-        retry: true,
-        playAfter: playAfter && pauseGeneration == _pauseGeneration,
-        preservePosition: preservePosition,
-      );
-    }
-    if (!_retryAfterOpen) _heardTarget = null;
-  }
-
-  Future<bool> _playWithFocus(
-    int pauseGeneration, {
-    Set<String>? expectedRoute,
-  }) async {
-    if (_closed || _openFailed || pauseGeneration != _pauseGeneration) {
-      return false;
-    }
-    final bool granted;
-    try {
-      granted =
-          await audioFocus?.activate(expectedRoute: expectedRoute) ?? true;
-    } catch (_) {
-      _setError(MessageKey.mobileAudioFailed);
-      notifyListeners();
-      throw const AppFailure.localized(MessageKey.mobileAudioFailed);
-    }
-    if (_closed || _openFailed || pauseGeneration != _pauseGeneration) {
-      await audioFocus?.deactivate();
-      return false;
-    }
-    if (!granted) {
-      _setError(MessageKey.mobileAudioFocusDenied);
-      notifyListeners();
-      throw const AppFailure.localized(MessageKey.mobileAudioFocusDenied);
-    }
-    if (errorMessage?.key == MessageKey.mobileAudioFocusDenied ||
-        errorMessage?.key == MessageKey.mobileAudioFailed) {
-      errorMessage = null;
-      error = null;
-    }
-    _lastPlayPauseGeneration = pauseGeneration;
-    try {
-      await engine.play();
-    } catch (_) {
-      _lastPlayPauseGeneration = -1;
-      await engine.pause();
-      await audioFocus?.deactivate();
-      rethrow;
-    }
-    if (_closed || pauseGeneration != _pauseGeneration) {
-      await engine.pause();
-      return false;
-    }
-    return true;
-  }
-
   Future<void> toggle() {
     if (_opening || _closed) return Future.value();
     return isPlaying ? pause() : play();
@@ -989,62 +561,6 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
 
   @override
   Future<void> seek(Duration value) => _transition(() => _seek(value));
-
-  Future<void> _seek(Duration value) async {
-    if (current == null) return;
-    // Native play replies can arrive before the public playing event. Preserve
-    // the accepted play intent across our temporary pause, not a lagging event.
-    final resumePlaying = _lastPlayPauseGeneration == _pauseGeneration;
-    final pauseGeneration = _transitionPauseGeneration;
-    final bounded = Duration(
-      milliseconds: value.inMilliseconds.clamp(
-        0,
-        duration.value.inMilliseconds > 0
-            ? duration.value.inMilliseconds
-            : value.inMilliseconds.clamp(0, 1 << 31),
-      ),
-    );
-    position.value = bounded;
-    _pendingSeek = (albumId: albumId, track: current!, position: bounded);
-    if (!_loaded) {
-      await _open(playAfter: false);
-      await persist();
-      return;
-    }
-    _retryAfterOpen = false;
-    try {
-      // The engine's native seek can resume itself. Pause first so every resume
-      // passes through focus and cancellation checks, including route loss
-      // while libmpv is waiting for a remote seek to become ready.
-      await engine.pause();
-      await engine.seek(bounded);
-      if (_closed) return;
-      if (!_openFailed) {
-        _pendingSeek = null;
-        if (resumePlaying) await _playWithFocus(pauseGeneration);
-      }
-    } catch (value) {
-      _loaded = false;
-      if (!_openFailed) {
-        if (current?.kind == SourceKind.bilibili &&
-            _refreshableStreamFailure('$value') &&
-            !_streamRetryUsed) {
-          _streamRetryUsed = true;
-          _retryAfterOpen = true;
-        }
-        _setException(value, MessageKey.playbackFailed);
-      }
-      _openFailed = true;
-    }
-    if (_closed) return;
-    await persist();
-    if (_retryAfterOpen) {
-      await _open(
-        retry: true,
-        playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
-      );
-    }
-  }
 
   @override
   Future<void> skip(int seconds) =>

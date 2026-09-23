@@ -20,6 +20,22 @@ env:
   FLUTTER_VERSION: 3.47.5
 
 jobs:
+  source-size:
+    name: Source size
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test file length policy
+        run: python -m unittest discover -s .github/scripts -p "test_check_file_lengths.py"
+
+      - name: Enforce file length policy
+        run: python .github/scripts/check_file_lengths.py
+
   application:
     name: Application tests
     runs-on: windows-2022

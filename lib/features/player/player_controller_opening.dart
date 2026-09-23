@@ -1,0 +1,233 @@
+part of 'player_controller.dart';
+
+extension _PlayerControllerOpeningOperations on PlayerController {
+  void _checkOpen(int generation) {
+    if (_closed || generation != _generation) throw const _OpenCancelled();
+    if (_openFailed) throw const _EngineOpenFailed();
+  }
+
+  Future<void> _open({
+    bool retry = false,
+    bool playAfter = true,
+    bool preservePosition = false,
+  }) async {
+    final track = current;
+    if (track == null || _closed) return;
+    if (!retry) {
+      _streamRetryUsed = false;
+      _openSequencePlayed = false;
+    }
+    final previousOwner = _historyOwner;
+    final pendingSeek = _pendingSeek;
+    _retryAfterOpen = false;
+    _openFailed = false;
+    _completedTrackId = null;
+    final generation = ++_generation;
+    final pauseGeneration = _transitionPauseGeneration;
+    _lastPlayPauseGeneration = -1;
+    _loaded = false;
+    error = null;
+    errorMessage = null;
+    _positionTrackId = null;
+    _historyOwner = null;
+    position.value = Duration.zero;
+    duration.value = track.duration;
+    playbackLocation = null;
+    _notify();
+    try {
+      await engine.pause();
+      _checkOpen(generation);
+      final output = engine;
+      if (output is VideoPlaybackEngine) {
+        await output.setMediaMode(_mediaMode);
+        _checkOpen(generation);
+      }
+      final saved =
+          (pendingSeek?.albumId == albumId &&
+                  pendingSeek != null &&
+                  sameTrackIdentity(pendingSeek.track, track)
+              ? pendingSeek.position
+              : null) ??
+          _resumeOverride ??
+          (_ephemeral
+              ? Duration.zero
+              : albumId == null
+              ? await repository.loadPosition(track.id)
+              : await history?.loadAlbumPosition(albumId!, track) ??
+                    Duration.zero);
+      _checkOpen(generation);
+      final resume = preservePosition
+          ? saved
+          : resumablePosition(saved, track.duration);
+      _positionTrackId = track.id;
+      _historyOwner = _ephemeral
+          ? null
+          : (
+              albumId: albumId,
+              track: track,
+              sessionId:
+                  (retry || !playAfter) &&
+                      previousOwner?.albumId == albumId &&
+                      previousOwner != null &&
+                      sameTrackIdentity(previousOwner.track, track)
+                  ? previousOwner.sessionId
+                  : null,
+            );
+      position.value = resume;
+      final provider = resolver;
+      final source = provider is ModePlaybackResolver
+          ? await provider.resolveForMode(track, _mediaMode)
+          : await resolver.resolve(track);
+      _checkOpen(generation);
+      await engine.open(source, initialPosition: resume);
+      _checkOpen(generation);
+      playbackLocation = switch (Uri.tryParse(source.uri)?.scheme) {
+        'http' || 'https' => PlaybackLocation.streaming,
+        _ => PlaybackLocation.offline,
+      };
+      _notify();
+      await engine.setRate(rate);
+      _checkOpen(generation);
+      _loaded = true;
+      final played = playAfter && await _playWithFocus(pauseGeneration);
+      _checkOpen(generation);
+      if (!_ephemeral && history == null) {
+        await repository.saveLastTrack(track.id);
+      }
+      _checkOpen(generation);
+      _resumeOverride = null;
+      _pendingSeek = null;
+      if (played && !_openSequencePlayed) {
+        _markHeard();
+        _openSequencePlayed = true;
+        await _recordPlay();
+      }
+    } on _OpenCancelled {
+      return;
+    } on _EngineOpenFailed {
+      // The stream error already owns the actionable message and retry decision.
+    } catch (e) {
+      _loaded = false;
+      if (!_openFailed) {
+        if (current?.kind == SourceKind.bilibili &&
+            _refreshableStreamFailure('$e') &&
+            !_streamRetryUsed) {
+          _streamRetryUsed = true;
+          _retryAfterOpen = true;
+        }
+        _setException(e, MessageKey.playbackFailed);
+      }
+      _openFailed = true;
+    }
+    if (_retryAfterOpen && !_closed) {
+      await _open(
+        retry: true,
+        playAfter: playAfter && pauseGeneration == _pauseGeneration,
+        preservePosition: preservePosition,
+      );
+    }
+    if (!_retryAfterOpen) _heardTarget = null;
+  }
+
+  Future<bool> _playWithFocus(
+    int pauseGeneration, {
+    Set<String>? expectedRoute,
+  }) async {
+    if (_closed || _openFailed || pauseGeneration != _pauseGeneration) {
+      return false;
+    }
+    final bool granted;
+    try {
+      granted =
+          await audioFocus?.activate(expectedRoute: expectedRoute) ?? true;
+    } catch (_) {
+      _setError(MessageKey.mobileAudioFailed);
+      _notify();
+      throw const AppFailure.localized(MessageKey.mobileAudioFailed);
+    }
+    if (_closed || _openFailed || pauseGeneration != _pauseGeneration) {
+      await audioFocus?.deactivate();
+      return false;
+    }
+    if (!granted) {
+      _setError(MessageKey.mobileAudioFocusDenied);
+      _notify();
+      throw const AppFailure.localized(MessageKey.mobileAudioFocusDenied);
+    }
+    if (errorMessage?.key == MessageKey.mobileAudioFocusDenied ||
+        errorMessage?.key == MessageKey.mobileAudioFailed) {
+      errorMessage = null;
+      error = null;
+    }
+    _lastPlayPauseGeneration = pauseGeneration;
+    try {
+      await engine.play();
+    } catch (_) {
+      _lastPlayPauseGeneration = -1;
+      await engine.pause();
+      await audioFocus?.deactivate();
+      rethrow;
+    }
+    if (_closed || pauseGeneration != _pauseGeneration) {
+      await engine.pause();
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _seek(Duration value) async {
+    if (current == null) return;
+    // Native play replies can arrive before the public playing event. Preserve
+    // the accepted play intent across our temporary pause, not a lagging event.
+    final resumePlaying = _lastPlayPauseGeneration == _pauseGeneration;
+    final pauseGeneration = _transitionPauseGeneration;
+    final bounded = Duration(
+      milliseconds: value.inMilliseconds.clamp(
+        0,
+        duration.value.inMilliseconds > 0
+            ? duration.value.inMilliseconds
+            : value.inMilliseconds.clamp(0, 1 << 31),
+      ),
+    );
+    position.value = bounded;
+    _pendingSeek = (albumId: albumId, track: current!, position: bounded);
+    if (!_loaded) {
+      await _open(playAfter: false);
+      await persist();
+      return;
+    }
+    _retryAfterOpen = false;
+    try {
+      // The engine's native seek can resume itself. Pause first so every resume
+      // passes through focus and cancellation checks, including route loss
+      // while libmpv is waiting for a remote seek to become ready.
+      await engine.pause();
+      await engine.seek(bounded);
+      if (_closed) return;
+      if (!_openFailed) {
+        _pendingSeek = null;
+        if (resumePlaying) await _playWithFocus(pauseGeneration);
+      }
+    } catch (value) {
+      _loaded = false;
+      if (!_openFailed) {
+        if (current?.kind == SourceKind.bilibili &&
+            _refreshableStreamFailure('$value') &&
+            !_streamRetryUsed) {
+          _streamRetryUsed = true;
+          _retryAfterOpen = true;
+        }
+        _setException(value, MessageKey.playbackFailed);
+      }
+      _openFailed = true;
+    }
+    if (_closed) return;
+    await persist();
+    if (_retryAfterOpen) {
+      await _open(
+        retry: true,
+        playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
+      );
+    }
+  }
+}
