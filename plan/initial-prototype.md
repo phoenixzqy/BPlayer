@@ -135,8 +135,9 @@ where its benefits justify the maintenance. No premature multi-package split.
   repeatable frames exceeding the display budget in profile mode.
 - Package the complete Windows release directory (EXE, DLLs, data), not just
   the executable, into a ZIP outside source control with checksum.
-- README: setup, architecture, launch/demo steps, live API caveats and mobile
-  gaps. Update this plan with factual delivery status and remaining limitations.
+- Documentation: keep README as the first-visit overview, human reference under
+  `docs/`, and implementation/validation guidance under `.github`. Update this
+  plan with factual delivery status and remaining limitations.
 - Commit coherent implementation milestones with the required coauthor trailer.
 
 ## Completion evidence

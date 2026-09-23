@@ -1,0 +1,178 @@
+# BPlayer user guide
+
+## Local media and albums
+
+After verifying a Bilibili account, use **Import audio or video** to create an
+album from media you own or are authorized to use. Production keeps library,
+player, settings, and backup navigation behind this account gate. Local imports
+reference the selected files, so moving or deleting an original file makes that
+chapter unavailable.
+
+Albums are editable local snapshots. You can rename albums, reorder or remove
+chapters, merge chapters without duplicating source identities, add bookmarks,
+and select which chapter starts playing. Closing and reopening BPlayer preserves
+albums, track order, bookmarks, and listening position; restoring a session
+never starts audio automatically.
+
+For supported local audio, a chapter's **Save offline** action copies the file
+into BPlayer's app-private storage. **Offline** shows saved and pending items and
+lets you remove copies. Local video remains referenced in place: audio extraction
+and offline video copies are not currently supported.
+
+## Listening history and playback order
+
+**History** offers two views:
+
+- **Albums** contains one recent-listening entry per album. **Resume listening**
+  restores that album's last chapter and position using its current local chapter
+  order. The same source in two albums has independent resume positions.
+- **Timeline** contains successful listening sessions, newest first. Replaying a
+  timeline entry resumes its saved track snapshot and position as a single-track
+  queue rather than restoring its former album.
+
+Choose **Sequential**, **Repeat album**, or **Shuffle** from album history or the
+player. Sequential stops at the end, repeat wraps to the first chapter, and
+shuffle visits every chapter before another cycle. Previous follows actual
+listening order. Playback modes survive restart.
+
+History is local and bounded to 200 album entries and 1,000 timeline entries.
+Removing album history forgets album resume positions while preserving timeline
+entries and playback-mode choices. Removing timeline history preserves album
+resume. Neither action deletes albums, media, or bookmarks.
+
+Deleting an album is different: it stops playback of that album, clears its queue,
+and removes its album-owned resume and timeline records. Other albums remain
+independent even when they contain the same source. Original media files are not
+deleted.
+
+The player displays the complete, lazily rendered queue and initially positions
+it at the current chapter. **Show current chapter** returns to that position.
+Conflicting transport controls are disabled during source loading and uncached
+seeks. A failed operation stops native audio instead of leaving sound playing
+behind a frozen display.
+
+## Followed creators and local favorites
+
+Open **Discover -> Following** to page through the signed-in Bilibili account's
+following list. Select a creator to browse videos or playlists, then preview or
+import selected chapters into a local album. Public creator pages linked from
+search remain available while signed out, and Back restores the previous search
+position.
+
+Following pages retain only their current bounded page: 50 creators, 30 videos,
+or up to 20 seasons plus 20 series. The name filter searches the currently loaded
+following page, not the full account. Refresh is explicit. BPlayer never changes
+following relationships unless you choose **Follow** or confirm **Unfollow**.
+Logout, account changes, and session revalidation clear account-scoped browsing
+data.
+
+Star a creator to save a **Local favorite** on this device. Local favorites are
+separate from Bilibili following relationships, survive logout and account
+changes, and are limited to 200 creators. Unstar a creator to remove it.
+
+## Bilibili album source sync
+
+Complete Bilibili imports store a typed source identity and a full upstream
+snapshot, including chapters excluded during selection. Older albums without
+that provenance remain local-only; BPlayer never guesses their origin from a
+chapter.
+
+Use **Preview source sync** from album options to compare additions, missing
+chapters, metadata, and source ordering with the last confirmed snapshot.
+Canceling changes nothing. Applying a preview can append new chapters and update
+metadata that you have not edited locally. Local titles, chapter edits, order,
+additions, and exclusions are preserved by default. Removing missing chapters
+and adopting source order are explicit choices.
+
+Source sync is never automatic. It does not run at startup or on a timer, and it
+does not persist playback URLs. Applying a sync leaves an active playback queue
+on its existing snapshot; deliberately start the album again to adopt the new
+saved version.
+
+Incomplete, truncated, inaccessible, or ambiguous source reads cannot advance
+the baseline or delete chapters. Fetches are bounded to 100 videos and 500
+expanded chapters.
+
+## Cache and offline storage
+
+**Offline -> Cache & storage** measures artwork memory, incomplete downloads, and
+saved audio separately. **Clear cache** evicts artwork and removes incomplete
+download files and recovery records after confirmation. It does not remove saved
+audio, albums, local favorites, history, credentials, or original imported
+files.
+
+Only one offline transfer runs at a time, with a queue of at most 200 items.
+Saved audio is bounded by available device storage and can be removed
+individually. An active transfer blocks cache cleanup, and the copy selected in
+the player cannot be removed until another chapter is selected.
+
+Bilibili offline audio requires a fresh affirmative permission result for the
+exact chapter. Playability alone never grants offline rights. Protected, paid,
+preview, region-restricted, or ambiguous cases remain unsupported. BPlayer does
+not bypass provider restrictions.
+
+## Appearance, navigation, and car mode
+
+**Settings -> Appearance** provides green or pink/blue color inspirations with
+system, light, and dark brightness. These are accessible Material color schemes,
+not official Spotify or Bilibili interfaces or endorsements.
+
+Navigation is Discover, Library, Offline, History, then Settings in compact and
+desktop layouts. BPlayer starts in Library. Compact layouts use an immersive
+player page and a separate full-length queue; desktop uses bounded browsing,
+player, and queue panes. Resizing preserves playback navigation and the active
+browsing destination.
+
+The car icon opens **Simple car mode** immediately. This mode provides a static
+cover, title, progress, and large play/pause, previous/next, and 15-second
+controls. It contains no library editing or video. It does not detect driving,
+keep the screen awake, or provide Android Auto or CarPlay certification. Set it
+up while parked and prefer headset or vehicle controls while driving.
+
+## Backup and restore
+
+Open **Settings -> Backup and restore** to export a versioned JSON archive or
+import one through the platform file picker. Older `.bplayer-backup` files remain
+readable.
+
+Backups contain albums and chapter order, source-sync baselines and exclusions,
+creator favorites, bookmarks, album resume positions, playback modes, and
+bounded listening history. They exclude credentials, cookies, cloud tokens,
+offline files, cached artwork, local media paths, and device preferences.
+
+Archives are not password-encrypted and contain personal listening history.
+Store them privately and restore only files you trust. SHA-256 detects accidental
+corruption but does not authenticate an untrusted archive. Exports and imports
+are limited to 32 MB.
+
+Restore is replace-on-next-launch rather than a live database swap. The current
+player continues uninterrupted, and you can cancel before restarting. Startup
+validates the complete archive and replaces allowed tables in one transaction
+while retaining one pre-restore recovery copy. Original media is never deleted,
+and restored libraries do not inherit old download-path associations.
+
+## Account continuity and privacy
+
+BPlayer validates its saved Bilibili session before opening an account workspace.
+A network failure on cold startup leaves the login gate closed with an explicit
+retry action. Maintenance runs on foreground resume and before authenticated
+provider use; it does not use periodic background keepalive timers.
+
+Provider revocation, security policy, or long inactivity can require QR login
+again. Each verified account owns a separate local directory for its library,
+history, preferences, offline state, and staged restore. Logout stops playback
+and transfers and unloads that workspace without deleting it. Signing back into
+the same account restores it; another account cannot browse it. Older unowned
+root-level application data is not automatically attached, migrated, or deleted.
+An explicitly selected backup can be imported into the active account.
+
+Each device stores credentials independently in platform secure storage. Backups
+never transfer credentials. Logout clears BPlayer's local session rather than
+signing out every device.
+
+## Language
+
+English is the default, including on Chinese-language systems. Use
+**Settings -> Language** to choose English or Simplified Chinese. The explicit
+choice is saved and restored before the main screen appears. User-created titles,
+imported source metadata, and original media are not translated.

@@ -93,6 +93,14 @@ expose it to another account or automatically assign unowned legacy data.
 ## Change quality
 
 - Fix root causes with small, typed changes.
+- Keep authored files within their configured CI line-count group. Split large
+  classes and objects by cohesive responsibility and explicit state ownership:
+  extract focused collaborators or same-library components with narrow
+  contracts, preserve the public API, and move tests with the behavior they
+  verify. Never split arbitrary line ranges, create forwarding-only fragments,
+  duplicate state, or weaken cohesion merely to satisfy the metric. A higher
+  limit requires a documented format or responsibility that is clearer as one
+  file; it is not an exemption for mixed concerns.
 - Add tests with behavior changes and reproduce regressions before fixing them.
 - Do not weaken tests, suppress diagnostics, silently catch failures, or return
   success-shaped fallbacks.
