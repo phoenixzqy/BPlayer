@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/contracts.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
+
 import 'support/fakes.dart';
 
 class CountingResolver implements PlaybackResolver {
@@ -24,6 +26,41 @@ class DurationEngine extends FakeEngine {
     await super.open(source, initialPosition: initialPosition);
     durationController.add(const Duration(seconds: 90));
   }
+}
+
+class RecordingAlbumArtworkStore implements AlbumArtworkStore {
+  final Map<String, CoverUri?> albums = {};
+  var synchronizations = 0;
+  var removals = 0;
+
+  @override
+  Future<void> synchronizeAlbums(Map<String, CoverUri?> covers) async {
+    synchronizations++;
+    albums
+      ..clear()
+      ..addAll(covers);
+  }
+
+  @override
+  Future<void> upsertAlbum(String albumId, CoverUri? cover) async {
+    albums[albumId] = cover;
+  }
+
+  @override
+  Future<void> removeAlbum(String albumId) async {
+    removals++;
+    albums.remove(albumId);
+  }
+}
+
+class FailingLoadLibrary extends MemoryLibrary {
+  @override
+  Future<List<Album>> loadAlbums() => throw StateError('load failed');
+}
+
+class FailingDeleteLibrary extends MemoryLibrary {
+  @override
+  Future<void> deleteAlbum(String id) => throw StateError('delete failed');
 }
 
 void main() {
@@ -133,6 +170,91 @@ void main() {
       expect(library.albums.single.tracks.first.id, 'demo:2');
       expect(DemoCatalog.decoderTracks.first.id, 'demo:1');
       library.dispose();
+    },
+  );
+  test(
+    'album artwork lifecycle follows complete persisted library changes',
+    () async {
+      final repo = MemoryLibrary();
+      final artwork = RecordingAlbumArtworkStore();
+      final library = LibraryController(
+        repo,
+        FakePicker(),
+        null,
+        null,
+        artwork,
+      );
+      final firstCover = CoverUri.parse(
+        'https://i0.hdslb.com/bfs/archive/first.jpg',
+      )!;
+      final secondCover = CoverUri.parse(
+        'https://i0.hdslb.com/bfs/archive/second.jpg',
+      )!;
+      final album = await library.create('Mine', [
+        Track(
+          id: 'one',
+          title: 'One',
+          kind: SourceKind.bilibili,
+          source: 'BV1xx411c7mD',
+          cover: firstCover,
+        ),
+      ]);
+      expect(artwork.albums[album.id], firstCover);
+
+      final changed = album.copyWith(
+        tracks: [
+          Track(
+            id: 'two',
+            title: 'Two',
+            kind: SourceKind.bilibili,
+            source: 'BV1xx411c7mD',
+            cover: secondCover,
+          ),
+        ],
+      );
+      await library.update(changed);
+      expect(artwork.albums[album.id], secondCover);
+      await library.remove(changed);
+      expect(artwork.albums, isEmpty);
+      expect(artwork.removals, 1);
+      library.dispose();
+    },
+  );
+  test(
+    'failed library reads and deletes do not sweep or remove artwork',
+    () async {
+      final artwork = RecordingAlbumArtworkStore();
+      final failedLoad = LibraryController(
+        FailingLoadLibrary(),
+        FakePicker(),
+        null,
+        null,
+        artwork,
+      );
+      await expectLater(failedLoad.load(), throwsStateError);
+      expect(artwork.synchronizations, 0);
+      failedLoad.dispose();
+
+      final repo = FailingDeleteLibrary();
+      final cover = CoverUri.parse(
+        'https://i0.hdslb.com/bfs/archive/retained.jpg',
+      )!;
+      final album = Album(id: 'album', title: 'Album', cover: cover);
+      await repo.saveAlbum(album);
+      artwork.albums[album.id] = cover;
+      final failedDelete = LibraryController(
+        repo,
+        FakePicker(),
+        null,
+        null,
+        artwork,
+      );
+      await failedDelete.load();
+      await expectLater(failedDelete.remove(album), throwsStateError);
+      expect((await repo.loadAlbums()).single, album);
+      expect(artwork.albums[album.id], cover);
+      expect(artwork.removals, 0);
+      failedDelete.dispose();
     },
   );
   test(

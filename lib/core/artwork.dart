@@ -39,3 +39,9 @@ class CoverUri {
 abstract interface class ArtworkProvider {
   ImageProvider image(CoverUri cover, {required int pixels});
 }
+
+abstract interface class AlbumArtworkStore {
+  Future<void> synchronizeAlbums(Map<String, CoverUri?> covers);
+  Future<void> upsertAlbum(String albumId, CoverUri? cover);
+  Future<void> removeAlbum(String albumId);
+}

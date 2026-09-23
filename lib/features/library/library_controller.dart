@@ -13,11 +13,13 @@ class LibraryController extends ChangeNotifier {
     this.picker, [
     this.demo,
     this.sourceCatalog,
+    this.artwork,
   ]);
   final LibraryRepository repository;
   final LocalAudioPicker picker;
   final Catalog? demo;
   final SourcePreviewCatalog? sourceCatalog;
+  final AlbumArtworkStore? artwork;
 
   /// Composition can retain a running queue without coupling imports to playback.
   void Function(String albumId)? onSourceSyncApplied;
@@ -89,13 +91,18 @@ class LibraryController extends ChangeNotifier {
         .toList();
     if (selected?.id == replacement.id) selected = replacement;
     if (!_disposed) notifyListeners();
+    await artwork?.upsertAlbum(replacement.id, replacement.artwork);
   }
 
   bool get canUseDemo => demo != null;
   List<Album> albums = [];
   Album? selected;
   Future<void> load() async {
-    albums = await repository.loadAlbums();
+    final loaded = await repository.loadAlbums();
+    await artwork?.synchronizeAlbums({
+      for (final album in loaded) album.id: album.artwork,
+    });
+    albums = loaded;
     if (!_disposed) notifyListeners();
   }
 
@@ -127,6 +134,7 @@ class LibraryController extends ChangeNotifier {
     albums = [album, ...albums];
     selected = album;
     if (!_disposed) notifyListeners();
+    await artwork?.upsertAlbum(album.id, album.artwork);
     return album;
   }
 
@@ -147,6 +155,7 @@ class LibraryController extends ChangeNotifier {
     albums = albums.map((a) => a.id == album.id ? album : a).toList();
     if (selected?.id == album.id) selected = album;
     if (!_disposed) notifyListeners();
+    await artwork?.upsertAlbum(album.id, album.artwork);
   }
 
   Future<void> merge(Album album, List<Track> incoming) async {
@@ -163,6 +172,7 @@ class LibraryController extends ChangeNotifier {
     albums = albums.where((a) => a.id != album.id).toList();
     if (selected?.id == album.id) selected = null;
     if (!_disposed) notifyListeners();
+    await artwork?.removeAlbum(album.id);
   }
 
   Future<void> importFiles({String? title}) async {

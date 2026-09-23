@@ -1,18 +1,26 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:path/path.dart' as p;
+
 import '../../core/artwork.dart';
 import '../../core/cache.dart';
 
 /// Separate from the session client: images never receive account headers.
-class BilibiliArtwork implements ArtworkProvider, ArtworkCache {
-  BilibiliArtwork({HttpClientAdapter? adapter})
-    : _http = Dio(
+class BilibiliArtwork
+    implements ArtworkProvider, ArtworkCache, AlbumArtworkStore {
+  BilibiliArtwork({HttpClientAdapter? adapter, Directory? directory})
+    : _directory = directory,
+      _http = Dio(
         BaseOptions(
           connectTimeout: const Duration(seconds: 8),
           receiveTimeout: const Duration(seconds: 8),
@@ -22,14 +30,20 @@ class BilibiliArtwork implements ArtworkProvider, ArtworkCache {
     if (adapter != null) _http.httpClientAdapter = adapter;
   }
   final Dio _http;
+  final Directory? _directory;
   final ImageCache cache = ImageCache()
     ..maximumSize = 48
     ..maximumSizeBytes = 12 * 1024 * 1024;
   final Queue<Completer<void>> _waiting = Queue();
+  final Map<CoverUri, Future<Uint8List>> _loads = {};
+  final Map<String, CoverUri> _albumCovers = {};
   final CancelToken _cancel = CancelToken();
   int _active = 0;
+  int _temporaryFileRevision = 0;
   bool _disposed = false;
   static const maxBytes = 2 * 1024 * 1024;
+  static final _managedName = RegExp(r'^[0-9a-f]{64}$');
+  static const _temporaryPrefix = '.bplayer-artwork-';
 
   @override
   int get cachedBytes => cache.currentSizeBytes;
@@ -42,7 +56,117 @@ class BilibiliArtwork implements ArtworkProvider, ArtworkCache {
   ImageProvider image(CoverUri cover, {required int pixels}) =>
       _ArtworkImage(this, cover, pixels.clamp(1, 512));
 
-  Future<Uint8List> _load(CoverUri cover) async {
+  String _fileName(CoverUri cover) =>
+      sha256.convert(utf8.encode(cover.toString())).toString();
+
+  File? _file(CoverUri cover) {
+    final directory = _directory;
+    return directory == null
+        ? null
+        : File(p.join(directory.path, _fileName(cover)));
+  }
+
+  bool _isRetained(CoverUri cover) => _albumCovers.containsValue(cover);
+
+  @override
+  Future<void> synchronizeAlbums(Map<String, CoverUri?> covers) async {
+    _albumCovers
+      ..clear()
+      ..addEntries(
+        covers.entries
+            .where((entry) => entry.value != null)
+            .map((entry) => MapEntry(entry.key, entry.value!)),
+      );
+    final directory = _directory;
+    if (directory == null) return;
+    await directory.create(recursive: true);
+    final retained = _albumCovers.values.map(_fileName).toSet();
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = p.basename(entity.path);
+      if (name.startsWith(_temporaryPrefix) ||
+          (_managedName.hasMatch(name) && !retained.contains(name))) {
+        await entity.delete();
+      }
+    }
+  }
+
+  @override
+  Future<void> upsertAlbum(String albumId, CoverUri? cover) async {
+    final previous = _albumCovers[albumId];
+    if (cover == null) {
+      _albumCovers.remove(albumId);
+    } else {
+      _albumCovers[albumId] = cover;
+    }
+    if (previous != null &&
+        previous != cover &&
+        !_albumCovers.containsValue(previous)) {
+      await _deleteFile(previous);
+    }
+  }
+
+  @override
+  Future<void> removeAlbum(String albumId) async {
+    final removed = _albumCovers.remove(albumId);
+    if (removed != null && !_albumCovers.containsValue(removed)) {
+      await _deleteFile(removed);
+    }
+  }
+
+  Future<void> _deleteFile(CoverUri cover) async {
+    final file = _file(cover);
+    if (file != null && await file.exists()) await file.delete();
+  }
+
+  Future<Uint8List> _load(CoverUri cover) {
+    final active = _loads[cover];
+    if (active != null) return active;
+    final load = _loadOnce(cover);
+    _loads[cover] = load;
+    return load.whenComplete(() {
+      if (identical(_loads[cover], load)) _loads.remove(cover);
+    });
+  }
+
+  Future<Uint8List> _loadOnce(CoverUri cover) async {
+    final persisted = _isRetained(cover) ? _file(cover) : null;
+    if (persisted != null && await persisted.exists()) {
+      if (await persisted.length() <= maxBytes) {
+        return persisted.readAsBytes();
+      }
+      await persisted.delete();
+    }
+    final bytes = await _download(cover);
+    if (persisted != null && _isRetained(cover)) {
+      await _persist(persisted, bytes);
+      if (!_isRetained(cover)) await _deleteFile(cover);
+    }
+    return bytes;
+  }
+
+  Future<void> _persist(File destination, Uint8List bytes) async {
+    final directory = _directory!;
+    await directory.create(recursive: true);
+    final temporary = File(
+      p.join(
+        directory.path,
+        '$_temporaryPrefix${_fileNameFromPath(destination.path)}-'
+        '${_temporaryFileRevision++}.tmp',
+      ),
+    );
+    try {
+      await temporary.writeAsBytes(bytes, flush: true);
+      if (await destination.exists()) await destination.delete();
+      await temporary.rename(destination.path);
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
+  }
+
+  String _fileNameFromPath(String path) => p.basename(path);
+
+  Future<Uint8List> _download(CoverUri cover) async {
     if (_disposed || _waiting.length >= 64) {
       throw StateError('Artwork unavailable');
     }
@@ -172,6 +296,7 @@ class _ArtworkImage extends ImageProvider<_ArtworkImage> {
         },
       );
     } catch (_) {
+      await owner._deleteFile(cover);
       scheduleMicrotask(() => owner.cache.evict(this));
       rethrow;
     }

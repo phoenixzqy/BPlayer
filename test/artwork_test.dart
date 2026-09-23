@@ -3,22 +3,41 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/artwork/bilibili_artwork.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import 'bilibili_contract_test.dart' show FixtureAdapter;
 
 final cover = CoverUri.parse('https://i0.hdslb.com/bfs/archive/a.jpg')!;
 final albumCover = CoverUri.parse(
   'https://archive.biliimg.com/bfs/archive/b.jpg',
 )!;
+
+Future<Uint8List> imageBytes() async {
+  final recorder = ui.PictureRecorder();
+  Canvas(
+    recorder,
+  ).drawRect(const Rect.fromLTWH(0, 0, 8, 8), Paint()..color = Colors.blue);
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(8, 8);
+  final bytes = (await image.toByteData(
+    format: ui.ImageByteFormat.png,
+  ))!.buffer.asUint8List();
+  image.dispose();
+  picture.dispose();
+  return bytes;
+}
 
 Future<ui.Image> decoded(ImageProvider provider) {
   final result = Completer<ui.Image>();
@@ -235,6 +254,127 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    'saved album covers are restored offline and removed with their final album',
+    (tester) async {
+      await tester.runAsync(() async {
+        final root = await Directory.systemTemp.createTemp(
+          'bplayer-artwork-store-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final bytes = await imageBytes();
+        final online = FixtureAdapter(
+          (_) => ResponseBody.fromBytes(bytes, 200),
+        );
+        var provider = BilibiliArtwork(adapter: online, directory: root);
+        await provider.synchronizeAlbums({'one': cover, 'two': cover});
+        final first = await decoded(provider.image(cover, pixels: 64));
+        first.dispose();
+        expect(online.requests, hasLength(1));
+        provider.dispose();
+
+        final offline = FixtureAdapter(
+          (_) => throw StateError('network must not be used'),
+        );
+        provider = BilibiliArtwork(adapter: offline, directory: root);
+        await provider.synchronizeAlbums({'one': cover, 'two': cover});
+        final restored = await decoded(provider.image(cover, pixels: 64));
+        restored.dispose();
+        expect(offline.requests, isEmpty);
+        final stored = root.listSync().whereType<File>().single;
+        expect(p.basename(stored.path), matches(RegExp(r'^[0-9a-f]{64}$')));
+
+        await provider.removeAlbum('one');
+        expect(await stored.exists(), isTrue);
+        await provider.removeAlbum('two');
+        expect(await stored.exists(), isFalse);
+        provider.dispose();
+      });
+    },
+  );
+
+  testWidgets(
+    'only saved album artwork is persisted and synchronization sweeps managed orphans',
+    (tester) async {
+      await tester.runAsync(() async {
+        final root = await Directory.systemTemp.createTemp(
+          'bplayer-artwork-sweep-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final bytes = await imageBytes();
+        final adapter = FixtureAdapter(
+          (_) => ResponseBody.fromBytes(bytes, 200),
+        );
+        final provider = BilibiliArtwork(adapter: adapter, directory: root);
+        await provider.synchronizeAlbums({'album': cover});
+        final saved = await decoded(provider.image(cover, pixels: 64));
+        saved.dispose();
+        final transient = await decoded(provider.image(albumCover, pixels: 64));
+        transient.dispose();
+        final retainedName = sha256
+            .convert(utf8.encode(cover.toString()))
+            .toString();
+        final orphan = await File(
+          p.join(root.path, List.filled(64, 'f').join()),
+        ).writeAsBytes(bytes);
+        final temporary = await File(
+          p.join(root.path, '.bplayer-artwork-crash.tmp'),
+        ).writeAsBytes(bytes);
+        final unrelated = await File(
+          p.join(root.path, 'keep.txt'),
+        ).writeAsString('keep');
+
+        await provider.synchronizeAlbums({'album': cover});
+
+        expect(await File(p.join(root.path, retainedName)).exists(), isTrue);
+        expect(await orphan.exists(), isFalse);
+        expect(await temporary.exists(), isFalse);
+        expect(await unrelated.readAsString(), 'keep');
+        expect(
+          root
+              .listSync()
+              .whereType<File>()
+              .where(
+                (file) =>
+                    RegExp(r'^[0-9a-f]{64}$').hasMatch(p.basename(file.path)),
+              )
+              .length,
+          1,
+        );
+        provider.dispose();
+      });
+    },
+  );
+
+  testWidgets('corrupt persisted artwork is deleted instead of retained', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final root = await Directory.systemTemp.createTemp(
+        'bplayer-artwork-corrupt-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final file = File(
+        p.join(
+          root.path,
+          sha256.convert(utf8.encode(cover.toString())).toString(),
+        ),
+      );
+      await root.create(recursive: true);
+      await file.writeAsBytes([1, 2, 3]);
+      final adapter = FixtureAdapter((_) => throw StateError('offline'));
+      final provider = BilibiliArtwork(adapter: adapter, directory: root);
+      await provider.synchronizeAlbums({'album': cover});
+      await expectLater(
+        decoded(provider.image(cover, pixels: 64)),
+        throwsA(anything),
+      );
+      expect(adapter.requests, isEmpty);
+      expect(await file.exists(), isFalse);
+      provider.dispose();
+    });
+  });
 
   testWidgets(
     'redirects, corrupt images and oversized responses fail without fallback fetches',

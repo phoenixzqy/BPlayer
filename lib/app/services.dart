@@ -157,6 +157,9 @@ class AppServices {
     }
     final signer = WbiSigner(api);
     final catalog = BilibiliCatalog(api, signer);
+    final artwork = BilibiliArtwork(
+      directory: Directory(p.join(directory.path, 'artwork')),
+    );
     final resolver = LocalFirstResolver(
       repository,
       catalog,
@@ -167,6 +170,7 @@ class AppServices {
       FileAudioPicker(),
       demoCatalog,
       catalog,
+      artwork,
     );
     final engine = MediaKitEngine();
     PlatformMobileAudioSession? mobileAudioSession;
@@ -174,6 +178,7 @@ class AppServices {
       mobileAudioSession = await PlatformMobileAudioSession.create();
     } catch (_) {
       await engine.dispose();
+      artwork.dispose();
       library.dispose();
       await repository.close();
       dio.close(force: true);
@@ -221,12 +226,12 @@ class AppServices {
       await player.shutdown();
       player.dispose();
       await mobileAudioSession?.dispose();
+      artwork.dispose();
       library.dispose();
       await repository.close();
       dio.close(force: true);
       rethrow;
     }
-    final artwork = BilibiliArtwork();
     return AppServices(
       library: library,
       player: player,
