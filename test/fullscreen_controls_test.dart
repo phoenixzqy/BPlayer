@@ -349,12 +349,11 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester
-            .widget<PopupMenuButton<double>>(
-              find.byKey(const ValueKey('video-speed')),
-            )
-            .focusNode
-            ?.hasFocus,
+        Focus.of(
+          tester.element(
+            find.byKey(const ValueKey('video-speed-focus-anchor')),
+          ),
+        ).hasFocus,
         isTrue,
       );
 
@@ -386,7 +385,11 @@ void main() {
       find.byKey(const ValueKey('video-speed')),
     );
     expect(speed.enabled, isFalse);
-    speed.focusNode!.requestFocus();
+    final speedFocus = Focus.of(
+      tester.element(find.byKey(const ValueKey('video-speed-focus-anchor'))),
+    );
+    expect(speedFocus.canRequestFocus, isFalse);
+    speedFocus.requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();

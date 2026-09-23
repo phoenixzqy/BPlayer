@@ -218,7 +218,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   static const _controlsTimeout = Duration(seconds: 5);
 
   final FocusNode _exitFullscreenFocusNode = FocusNode();
-  final FocusNode _speedFocusNode = FocusNode();
+  final GlobalKey _speedFocusAnchorKey = GlobalKey();
   bool _locked = false;
   bool _fill = false;
   bool _leaving = false;
@@ -266,7 +266,6 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   void dispose() {
     _controlsTimer?.cancel();
     _exitFullscreenFocusNode.dispose();
-    _speedFocusNode.dispose();
     widget.player.removeListener(_changed);
     super.dispose();
   }
@@ -325,7 +324,10 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (reverse) {
-          _speedFocusNode.requestFocus();
+          final anchorContext = _speedFocusAnchorKey.currentContext;
+          if (anchorContext != null) {
+            Focus.of(anchorContext).requestFocus();
+          }
         } else {
           _exitFullscreenFocusNode.requestFocus();
         }
@@ -410,7 +412,6 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
           13,
           PopupMenuButton<double>(
             key: const ValueKey('video-speed'),
-            focusNode: _speedFocusNode,
             tooltip: context.l10n.playbackSpeed,
             enabled: !player.loading,
             onSelected: (v) => perform(context, () => player.setRate(v)),
@@ -422,9 +423,15 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                   ),
                 )
                 .toList(),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(context.l10n.speedLabel(player.rate)),
+            child: Builder(
+              key: _speedFocusAnchorKey,
+              builder: (context) => KeyedSubtree(
+                key: const ValueKey('video-speed-focus-anchor'),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(context.l10n.speedLabel(player.rate)),
+                ),
+              ),
             ),
           ),
         ),
