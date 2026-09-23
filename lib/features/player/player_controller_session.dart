@@ -86,7 +86,9 @@ extension _PlayerControllerSessionOperations on PlayerController {
     final done = _transitionDone = Completer<void>();
     _notify();
     try {
-      await action();
+      // Mark the transition on its own zone so work running inside it can tell
+      // that awaiting this barrier would deadlock on itself.
+      await runZoned(action, zoneValues: {#bplayerTransition: done});
     } finally {
       if (_openFailed && !_closed) {
         try {

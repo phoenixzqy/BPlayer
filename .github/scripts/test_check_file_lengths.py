@@ -36,6 +36,14 @@ class FileLengthCheckTest(unittest.TestCase):
             ("A", 1600),
         )
         self.assertEqual(
+            check_file_lengths.limit_for("test/artwork_test.dart"),
+            ("A", 1600),
+        )
+        self.assertEqual(
+            check_file_lengths.limit_for("test/journeys/app_journeys_test.dart"),
+            ("A", 1600),
+        )
+        self.assertEqual(
             check_file_lengths.limit_for("lib/core/models.dart"),
             ("B", 400),
         )

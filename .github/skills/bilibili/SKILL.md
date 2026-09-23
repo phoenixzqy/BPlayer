@@ -72,8 +72,9 @@ depends on it.
   then page `/x/relation/followings` (50/page). Creator videos use WBI-signed
   `/x/space/wbi/arc/search` (30/page); playlists use
   `/x/polymer/web-space/seasons_series_list` (20/page).
-  Public creator pages are reachable from stable search-result `mid` values
-  without requiring login. Authenticated relationship status uses
+  Public creator metadata resolves from stable search-result `mid` values;
+  the production app still requires a verified account workspace to browse it.
+  Authenticated relationship status uses
   `GET /x/relation`; explicit follow/unfollow uses the CSRF-protected form POST
   `/x/relation/modify` with action 1 or 2. Mutation is single-flight, never
   automatic, and unfollow requires confirmation. These are community-observed
@@ -87,8 +88,9 @@ depends on it.
   and clear following/creator data when authentication scope changes.
 - Explicit local creator favorites are separate from those ephemeral following
   pages. Persist only deliberately starred creator identities/display metadata,
-  cap the list at 200, and disclose that these device-local bookmarks survive
-  logout/account changes. Starring never calls follow/unfollow APIs.
+  cap the list at 200, and keep these device-local bookmarks in the verified
+  account's workspace. They survive logout but appear only after signing back
+  into that account. Starring never calls follow/unfollow APIs.
 
 ## Provider boundaries
 

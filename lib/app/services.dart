@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as mobile;
@@ -21,6 +23,7 @@ import '../features/session/session_controller.dart';
 import '../features/settings/settings_controller.dart';
 import '../features/cache/cache_controller.dart';
 import '../infrastructure/persistence/file_preferences.dart';
+import '../infrastructure/persistence/account_directory.dart';
 import '../infrastructure/bilibili/bilibili_api.dart';
 import '../infrastructure/bilibili/bilibili_catalog.dart';
 import '../infrastructure/bilibili/bilibili_creator_catalog.dart';
@@ -55,6 +58,7 @@ class AppServices {
     this.mobileAudio,
     this.mobileAudioSession,
     this.backup,
+    this.ownsSession = true,
   }) : settings = settings ?? SettingsController();
   final SettingsController settings;
   final HistoryController? history;
@@ -71,6 +75,7 @@ class AppServices {
   final MobileAudioService? mobileAudio;
   final PlatformMobileAudioSession? mobileAudioSession;
   final BackupController? backup;
+  final bool ownsSession;
   static Future<SettingsController> loadSettings({
     Directory? dataDirectory,
   }) async {
@@ -90,8 +95,17 @@ class AppServices {
     Catalog? demoCatalog,
     PlaybackResolver? demoResolver,
     SessionVault? sessionVault,
+    SessionController? accountSession,
   }) async {
-    final directory = dataDirectory ?? await getApplicationSupportDirectory();
+    final owner = accountSession?.accountId;
+    if (accountSession == null && demoCatalog == null) {
+      throw StateError('Production services require an authenticated account');
+    }
+    if (accountSession != null && owner == null) {
+      throw const AppFailure.localized(MessageKey.loginRequired);
+    }
+    final root = dataDirectory ?? await getApplicationSupportDirectory();
+    final directory = owner == null ? root : accountDirectory(root, owner);
     await directory.create(recursive: true);
     settings ??= await loadSettings(dataDirectory: directory);
     final factory = Platform.isWindows || Platform.isLinux
@@ -114,8 +128,40 @@ class AppServices {
     }
     final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15)));
     final api = BilibiliApi(dio);
+    final session =
+        accountSession ??
+        SessionController(
+          BilibiliSession(api, sessionVault ?? SecureSessionVault()),
+        );
+    void ensureAccount() {
+      if (owner != null && accountSession!.accountId != owner) {
+        throw const AppFailure.localized(MessageKey.sessionExpired);
+      }
+    }
+
+    if (owner != null) {
+      final gateway = session.gateway;
+      if (gateway is! BilibiliSession) {
+        throw StateError('Production account requires a Bilibili session');
+      }
+      void authorize() {
+        ensureAccount();
+        gateway.api.copyCookiesTo(api);
+      }
+
+      gateway.api.copyCookiesTo(api);
+      api.beforeAuthenticatedRequest = () async {
+        await session.maintain();
+        authorize();
+      };
+    } else {
+      api.beforeAuthenticatedRequest = session.maintain;
+    }
     final signer = WbiSigner(api);
     final catalog = BilibiliCatalog(api, signer);
+    final artwork = BilibiliArtwork(
+      directory: Directory(p.join(directory.path, 'artwork')),
+    );
     final resolver = LocalFirstResolver(
       repository,
       catalog,
@@ -126,17 +172,20 @@ class AppServices {
       FileAudioPicker(),
       demoCatalog,
       catalog,
+      artwork,
     );
     final engine = MediaKitEngine();
     PlatformMobileAudioSession? mobileAudioSession;
     try {
       mobileAudioSession = await PlatformMobileAudioSession.create();
-    } catch (_) {
-      await engine.dispose();
-      library.dispose();
-      await repository.close();
-      dio.close(force: true);
-      rethrow;
+    } catch (error, stackTrace) {
+      final stoppingArtwork = Future<void>.sync(artwork.shutdown);
+      await cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
+        engine.dispose,
+        library.dispose,
+        repository.close,
+        () => dio.close(force: true),
+      ]);
     }
     final player = PlayerController(
       engine,
@@ -158,8 +207,10 @@ class AppServices {
     );
     MobileAudioService? mobileAudio;
     try {
+      ensureAccount();
       await library.load();
       await player.restore(library.albums);
+      ensureAccount();
       mobileAudio = mobileAudioSession == null
           ? null
           : await MobileAudioService.initialize(
@@ -170,29 +221,32 @@ class AppServices {
               ).mobileAudioChannel,
             );
       await downloads.restore(library.albums);
-    } catch (_) {
-      await mobileAudio?.dispose();
-      await downloads.shutdown();
-      downloads.dispose();
-      await player.shutdown();
-      player.dispose();
-      await mobileAudioSession?.dispose();
-      library.dispose();
-      await repository.close();
-      dio.close(force: true);
-      rethrow;
+      ensureAccount();
+    } catch (error, stackTrace) {
+      final stoppingArtwork = Future<void>.sync(artwork.shutdown);
+      await cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
+        () async {
+          await mobileAudio?.dispose();
+        },
+        downloads.shutdown,
+        downloads.dispose,
+        player.shutdown,
+        player.dispose,
+        () async {
+          await mobileAudioSession?.dispose();
+        },
+        library.dispose,
+        repository.close,
+        () => dio.close(force: true),
+      ]);
     }
-    final session = SessionController(
-      BilibiliSession(api, sessionVault ?? SecureSessionVault()),
-    );
-    final artwork = BilibiliArtwork();
-    api.beforeAuthenticatedRequest = session.maintain;
     return AppServices(
       library: library,
       player: player,
       discovery: DiscoveryController(live: catalog, demo: demoCatalog),
       downloads: downloads,
       session: session,
+      ownsSession: accountSession == null,
       following: FollowingController(
         following: BilibiliFollowingCatalog(api),
         creators: BilibiliCreatorCatalog(api, signer),
@@ -223,24 +277,84 @@ class AppServices {
     await session.maintain();
   }
 
+  @visibleForTesting
+  static Future<Never> cleanupInitializationFailure(
+    Object error,
+    StackTrace stackTrace,
+    Future<void> stoppingArtwork,
+    Iterable<FutureOr<void> Function()> cleanup,
+  ) async {
+    for (final dispose in cleanup) {
+      try {
+        await Future<void>.sync(dispose);
+      } catch (cleanupError, cleanupStack) {
+        _reportInitializationCleanupFailure(
+          cleanupError,
+          cleanupStack,
+          'disposing an application service',
+        );
+      }
+    }
+    try {
+      await stoppingArtwork;
+    } catch (cleanupError, cleanupStack) {
+      _reportInitializationCleanupFailure(
+        cleanupError,
+        cleanupStack,
+        'stopping album artwork storage',
+      );
+    }
+    Error.throwWithStackTrace(error, stackTrace);
+  }
+
+  static void _reportInitializationCleanupFailure(
+    Object error,
+    StackTrace stack,
+    String context,
+  ) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'BPlayer application services',
+        context: ErrorDescription(
+          '$context after application initialization failed',
+        ),
+      ),
+    );
+  }
+
   Future<void> close() => _shutdown ??= _close();
   Future<void> _close() async {
-    backup?.dispose();
-    following?.dispose();
-    cache?.dispose();
-    history?.dispose();
-    session.dispose();
-    settings.dispose();
-    discovery.dispose();
-    artwork?.dispose();
-    library.dispose();
-    await downloads.shutdown();
-    downloads.dispose();
-    await mobileAudio?.dispose();
-    await player.shutdown();
-    await mobileAudioSession?.dispose();
-    player.dispose();
-    await repository.close();
-    http?.close(force: true);
+    // Drain artwork filesystem work here: a replacement provider may reopen the
+    // same account artwork directory as soon as close() completes.
+    final stoppingArtwork = artwork == null
+        ? null
+        : Future<void>.sync(artwork!.shutdown);
+    try {
+      backup?.dispose();
+      following?.dispose();
+      cache?.dispose();
+      history?.dispose();
+      if (ownsSession) session.dispose();
+      discovery.dispose();
+      library.dispose();
+      http?.close(force: true);
+      final stoppingDownloads = downloads.shutdown();
+      final stoppingPlayer = player.shutdown();
+      await Future.wait([
+        stoppingDownloads,
+        stoppingPlayer,
+        if (mobileAudio != null) mobileAudio!.dispose(),
+      ]);
+      downloads.dispose();
+      await mobileAudioSession?.dispose();
+      player.dispose();
+      await repository.close();
+      await settings.finishSaving();
+      settings.dispose();
+    } finally {
+      await stoppingArtwork;
+    }
   }
 }

@@ -2,9 +2,11 @@
 
 ## Local media and albums
 
-Use **Import audio or video** to create an album from media you own or are
-authorized to use. Local imports reference the selected files, so moving or
-deleting an original file makes that chapter unavailable.
+After verifying a Bilibili account, use **Import audio or video** to create an
+album from media you own or are authorized to use. Production keeps library,
+player, settings, and backup navigation behind this account gate. Local imports
+reference the selected files, so moving or deleting an original file makes that
+chapter unavailable.
 
 Albums are editable local snapshots. You can rename albums, reorder or remove
 chapters, merge chapters without duplicating source identities, add bookmarks,
@@ -151,14 +153,22 @@ and restored libraries do not inherit old download-path associations.
 
 ## Account continuity and privacy
 
-BPlayer can restore its own saved Bilibili session after the first library frame.
-Maintenance runs on foreground resume and before authenticated provider use; it
-does not use periodic background keepalive timers or delay local playback.
+BPlayer validates its saved Bilibili session before opening an account workspace.
+A network failure on cold startup leaves the login gate closed with an explicit
+retry action. Maintenance runs on foreground resume and before authenticated
+provider use; it does not use periodic background keepalive timers.
 
 Provider revocation, security policy, or long inactivity can require QR login
-again. Each device stores credentials independently in platform secure storage.
-Backups never transfer credentials. Logout clears BPlayer's local session rather
-than signing out every device.
+again. Each verified account owns a separate local directory for its library,
+history, preferences, offline state, and staged restore. Logout stops playback
+and transfers and unloads that workspace without deleting it. Signing back into
+the same account restores it; another account cannot browse it. Older unowned
+root-level application data is not automatically attached, migrated, or deleted.
+An explicitly selected backup can be imported into the active account.
+
+Each device stores credentials independently in platform secure storage. Backups
+never transfer credentials. Logout clears BPlayer's local session rather than
+signing out every device.
 
 ## Language
 

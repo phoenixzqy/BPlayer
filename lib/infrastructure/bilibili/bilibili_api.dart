@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:dio/dio.dart';
+
 import '../../core/models.dart';
 export '../../core/session.dart' show SessionVault;
 export '../auth/secure_session_vault.dart';
@@ -51,6 +53,10 @@ class BilibiliApi {
   }
 
   void clearCookies() => _cookies = [];
+  void copyCookiesTo(BilibiliApi target) => target.restoreCookies(
+    _cookies.map((cookie) => cookie.toString()).toList(),
+  );
+
   String? cookieValue(String name) {
     final header = cookieHeader(Uri.https('passport.bilibili.com', '/'));
     for (final pair in header.split('; ')) {

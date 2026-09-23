@@ -28,8 +28,11 @@ AppServices fixture({
   VideoOutput? videoOutput,
   SessionController? session,
   BackupController? backup,
+  DownloadController? downloads,
+  bool ownsSession = true,
+  MemoryLibrary? repository,
 }) {
-  final repo = MemoryLibrary();
+  final repo = repository ?? MemoryLibrary();
   final resolver = playbackResolver ?? FakeResolver();
   return AppServices(
     library: LibraryController(
@@ -44,11 +47,9 @@ AppServices fixture({
       videoOutput: videoOutput,
     ),
     discovery: DiscoveryController(live: DemoCatalog(), demo: DemoCatalog()),
-    downloads: DownloadController(
-      repo,
-      resolver,
-      Directory('.scratch/widget-unused'),
-    ),
+    downloads:
+        downloads ??
+        DownloadController(repo, resolver, Directory('.scratch/widget-unused')),
     session:
         session ??
         SessionController(BilibiliSession(BilibiliApi(Dio()), MemoryVault())),
@@ -57,5 +58,6 @@ AppServices fixture({
     artwork: artwork,
     following: following,
     backup: backup,
+    ownsSession: ownsSession,
   );
 }

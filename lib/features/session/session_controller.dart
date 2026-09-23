@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../../core/models.dart';
 import '../../core/following.dart';
 import '../../core/session.dart';
@@ -26,6 +28,13 @@ class SessionController extends ChangeNotifier implements AccountScope {
   int get accountRevision => _generation;
   @override
   bool get signedIn => state == LoginState.signedIn;
+  String? get accountId {
+    final source = gateway;
+    return signedIn && source is IdentifiedSessionGateway
+        ? source.accountId
+        : null;
+  }
+
   int? _pollingGeneration;
   Future<void> maintain() {
     if (_closed ||
@@ -53,10 +62,16 @@ class SessionController extends ChangeNotifier implements AccountScope {
 
   Future<void> _maintain() async {
     final generation = _generation;
+    final previousOwner = accountId;
     try {
       final next = await gateway.maintain();
       if (_closed || generation != _generation) return;
-      if (next != state) _generation++;
+      if (next != state ||
+          (gateway is IdentifiedSessionGateway &&
+              (gateway as IdentifiedSessionGateway).accountId !=
+                  previousOwner)) {
+        _generation++;
+      }
       state = next;
       statusMessage = next == LoginState.expired
           ? const AppMessage(MessageKey.sessionExpired)

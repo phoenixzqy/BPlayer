@@ -6,6 +6,29 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     if (_openFailed) throw const _EngineOpenFailed();
   }
 
+  /// Stops waiting for a provider request that closure cannot abort, so a
+  /// transition drains on shutdown instead of outliving the workspace. A late
+  /// reply is discarded; it can no longer reach the engine.
+  Future<PlaybackSource> _untilClosed(Future<PlaybackSource> request) {
+    if (_closed) {
+      request.ignore();
+      return Future.error(const _OpenCancelled());
+    }
+    final result = Completer<PlaybackSource>();
+    request.then(
+      (value) {
+        if (!result.isCompleted) result.complete(value);
+      },
+      onError: (Object error, StackTrace trace) {
+        if (!result.isCompleted) result.completeError(error, trace);
+      },
+    );
+    _closing.future.then((_) {
+      if (!result.isCompleted) result.completeError(const _OpenCancelled());
+    });
+    return result.future;
+  }
+
   Future<void> _open({
     bool retry = false,
     bool playAfter = true,
@@ -75,9 +98,11 @@ extension _PlayerControllerOpeningOperations on PlayerController {
             );
       position.value = resume;
       final provider = resolver;
-      final source = provider is ModePlaybackResolver
-          ? await provider.resolveForMode(track, _mediaMode)
-          : await resolver.resolve(track);
+      final source = await _untilClosed(
+        provider is ModePlaybackResolver
+            ? provider.resolveForMode(track, _mediaMode)
+            : resolver.resolve(track),
+      );
       _checkOpen(generation);
       await engine.open(source, initialPosition: resume);
       _checkOpen(generation);

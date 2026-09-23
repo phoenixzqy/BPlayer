@@ -1,6 +1,7 @@
 // Community protocol documentation reviewed 2026-09-20. Fixtures do not prove live login.
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/session/session_controller.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
@@ -9,6 +10,7 @@ import 'package:bplayer/infrastructure/bilibili/bilibili_session.dart';
 import 'package:bplayer/infrastructure/bilibili/wbi_signer.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fakes.dart';
 
 class FixtureAdapter implements HttpClientAdapter {
@@ -354,6 +356,9 @@ void main() {
     () async {
       var pollCode = 86101;
       final adapter = FixtureAdapter((o) {
+        if (o.uri.path.endsWith('/nav')) {
+          return response({'isLogin': true, 'mid': 123});
+        }
         if (o.uri.path.endsWith('/generate')) {
           return response({
             'url':
@@ -386,6 +391,7 @@ void main() {
       pollCode = 0;
       await session.pollOnce();
       expect(session.state, LoginState.signedIn);
+      expect(session.accountId, '123');
       expect(vault.value, contains('refresh_token'));
       expect(
         api.cookieHeader(Uri.https('api.bilibili.com', '/')),

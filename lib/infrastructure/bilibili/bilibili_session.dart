@@ -1,11 +1,12 @@
 import 'dart:convert';
+
 import '../../core/models.dart';
 import '../../core/session.dart';
 import '../auth/session_write_queue.dart';
 import 'bilibili_api.dart';
 import 'bilibili_cookie_refresh.dart';
 
-class BilibiliSession implements SessionGateway {
+class BilibiliSession implements IdentifiedSessionGateway {
   BilibiliSession(
     this.api,
     this.vault, {
@@ -17,6 +18,19 @@ class BilibiliSession implements SessionGateway {
   final SessionVault vault;
   final BilibiliCookieRefresh _refresh;
   final DateTime Function() _now;
+  @override
+  String? get accountId => _accountId;
+  String? _accountId;
+
+  // Community nav contract checked 2026-09-23: mid is the authenticated owner.
+  String _owner(Map<String, dynamic> nav) {
+    final mid = nav['mid'];
+    if (nav['isLogin'] != true || mid is! int || mid <= 0) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    return '$mid';
+  }
+
   Future<LoginState>? _maintenance;
   // The live generate endpoint moved its QR page to account on 2026-09-20.
   // These are QR destinations, not hosts authorized to receive our cookies.
@@ -31,12 +45,18 @@ class BilibiliSession implements SessionGateway {
     await _writes.idle;
     if (generation != _generation) return LoginState.signedOut;
     final value = await vault.read();
-    if (value == null || generation != _generation) return LoginState.signedOut;
+    if (generation != _generation) return LoginState.signedOut;
+    if (value == null) {
+      _accountId = null;
+      api.clearCookies();
+      return LoginState.signedOut;
+    }
     try {
       final saved = jsonDecode(value) as Map;
       api.restoreCookies((saved['cookies'] as List).cast<String>());
     } catch (_) {
       api.clearCookies();
+      _accountId = null;
       rethrow;
     }
     final Map<String, dynamic> nav;
@@ -46,11 +66,20 @@ class BilibiliSession implements SessionGateway {
       if (generation != _generation) return LoginState.signedOut;
       if (error.presentation.key != MessageKey.loginRequired) rethrow;
       api.clearCookies();
+      _accountId = null;
       return LoginState.expired;
     }
     if (generation != _generation) return LoginState.signedOut;
-    if (nav['isLogin'] == true) return LoginState.signedIn;
+    if (nav['isLogin'] == true) {
+      // A malformed owner in an otherwise successful response is a protocol
+      // failure, not a sign-out: keep the verified account until the session
+      // is confirmed signed out or expired.
+      final owner = _owner(nav);
+      _accountId = owner;
+      return LoginState.signedIn;
+    }
     api.clearCookies();
+    _accountId = null;
     return LoginState.expired;
   }
 
@@ -128,6 +157,7 @@ class BilibiliSession implements SessionGateway {
       if (error.presentation.key == MessageKey.loginRequired ||
           error.presentation.key == MessageKey.sessionExpired) {
         api.clearCookies();
+        _accountId = null;
         return LoginState.expired;
       }
       throw SessionMaintenanceFailure(error.presentation);
@@ -187,11 +217,14 @@ class BilibiliSession implements SessionGateway {
           throw const AppFailure.localized(MessageKey.noSessionCookies);
         }
         try {
+          final owner = _owner(await checked.get('/x/web-interface/nav'));
+          _active(generation);
           await _save({
             'cookies': cookies,
             'refresh_token': data['refresh_token'],
           }, generation);
           api.restoreCookies(cookies);
+          _accountId = owner;
         } catch (_) {
           if (generation == _generation) api.clearCookies();
           rethrow;
@@ -208,6 +241,7 @@ class BilibiliSession implements SessionGateway {
   Future<void> logout() async {
     cancelMaintenance();
     api.clearCookies();
+    _accountId = null;
     await _writes.run(vault.clear);
   }
 

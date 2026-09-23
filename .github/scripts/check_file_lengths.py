@@ -55,7 +55,16 @@ class LimitGroup:
 # file type has a cohesive reason to differ from the default, not to excuse a
 # monolith that should be decomposed.
 LIMIT_GROUPS = (
-    LimitGroup("A", 1600, ("integration_test/live/*.dart",)),
+    LimitGroup(
+        "A",
+        1600,
+        (
+            "integration_test/*.dart",
+            "integration_test/**/*.dart",
+            "test/*.dart",
+            "test/**/*.dart",
+        ),
+    ),
     LimitGroup(
         "B",
         400,

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../../core/contracts.dart';
 import '../../core/models.dart';
 import '../../core/artwork.dart';
@@ -12,11 +15,13 @@ class LibraryController extends ChangeNotifier {
     this.picker, [
     this.demo,
     this.sourceCatalog,
+    this.artwork,
   ]);
   final LibraryRepository repository;
   final LocalAudioPicker picker;
   final Catalog? demo;
   final SourcePreviewCatalog? sourceCatalog;
+  final AlbumArtworkStore? artwork;
 
   /// Composition can retain a running queue without coupling imports to playback.
   void Function(String albumId)? onSourceSyncApplied;
@@ -88,14 +93,25 @@ class LibraryController extends ChangeNotifier {
         .toList();
     if (selected?.id == replacement.id) selected = replacement;
     if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'updating source-synchronized album artwork',
+      () => artwork!.upsertAlbum(replacement.id, replacement.artwork),
+    );
   }
 
   bool get canUseDemo => demo != null;
   List<Album> albums = [];
   Album? selected;
   Future<void> load() async {
-    albums = await repository.loadAlbums();
-    notifyListeners();
+    final loaded = await repository.loadAlbums();
+    albums = loaded;
+    if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'reconciling loaded album artwork',
+      () => artwork!.synchronizeAlbums({
+        for (final album in loaded) album.id: album.artwork,
+      }),
+    );
   }
 
   void select(Album? album) {
@@ -109,6 +125,7 @@ class LibraryController extends ChangeNotifier {
     CoverUri? cover,
     AlbumProvenance? provenance,
   ]) async {
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
     if (albums.length >= 200) {
       throw const AppFailure.localized(MessageKey.albumLimit);
     }
@@ -124,11 +141,16 @@ class LibraryController extends ChangeNotifier {
     await repository.saveAlbum(album);
     albums = [album, ...albums];
     selected = album;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'registering created album artwork',
+      () => artwork!.upsertAlbum(album.id, album.artwork),
+    );
     return album;
   }
 
   Future<void> update(Album album) async {
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
     final previous = albums.where((a) => a.id == album.id).firstOrNull;
     if (previous?.provenance != null && album.provenance != null) {
       final current = album.tracks.map(sourceTrackIdentity).toSet();
@@ -143,7 +165,11 @@ class LibraryController extends ChangeNotifier {
     await repository.saveAlbum(album);
     albums = albums.map((a) => a.id == album.id ? album : a).toList();
     if (selected?.id == album.id) selected = album;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'updating edited album artwork',
+      () => artwork!.upsertAlbum(album.id, album.artwork),
+    );
   }
 
   Future<void> merge(Album album, List<Track> incoming) async {
@@ -159,11 +185,33 @@ class LibraryController extends ChangeNotifier {
     await repository.deleteAlbum(album.id);
     albums = albums.where((a) => a.id != album.id).toList();
     if (selected?.id == album.id) selected = null;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'removing deleted album artwork',
+      () => artwork!.removeAlbum(album.id),
+    );
+  }
+
+  void _maintainArtwork(String context, Future<void> Function() operation) {
+    if (artwork == null) return;
+    unawaited(
+      Future<void>.sync(operation).catchError((Object error, StackTrace stack) {
+        if (error is ArtworkStoreDisposed) return;
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'BPlayer album artwork cache',
+            context: ErrorDescription(context),
+          ),
+        );
+      }),
+    );
   }
 
   Future<void> importFiles({String? title}) async {
     final tracks = await picker.pick();
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
     if (tracks.isNotEmpty) {
       await create(title ?? MessageKey.localListening.diagnostic, tracks);
     }

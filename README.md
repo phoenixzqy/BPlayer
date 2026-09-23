@@ -25,19 +25,22 @@ the primary product targets, with Windows and macOS desktop support. See
   media.
 - Native Android/iOS media controls and background-audio integration.
 
-## Getting started without an account
+## Getting started
 
 1. Download a package from the repository's Releases page and extract the full
    bundle. On Windows, keep the executable, DLLs, and `data/` directory together.
-2. Launch BPlayer and choose **Import audio or video** for media you own or are
-   authorized to use.
-3. Create or open an album, select a chapter, and start playback.
+2. Launch BPlayer and verify a Bilibili account using the login page. Production
+   keeps all library and playback navigation behind this account gate.
+3. Choose **Import audio or video** for media you own or are authorized to use,
+   then create or open an album and start playback.
 4. For supported local audio, use the chapter menu's **Save offline** action to
    copy it into app-private storage.
 
-Albums, chapter order, bookmarks, and listening positions remain local and
-survive restart. Restoring the application never starts playback automatically.
-The production build contains no demo recordings or silent fallback provider.
+Each verified Bilibili account owns a separate local workspace containing its
+albums, history, preferences, and offline media. Logging out unloads but does not
+delete that workspace. Restoring the application never starts playback
+automatically. The production build contains no demo recordings or silent
+fallback provider.
 
 For complete feature behavior, privacy boundaries, backup details, history,
 creator browsing, source sync, offline storage, and car mode, read the

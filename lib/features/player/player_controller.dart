@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
+
 import '../../core/contracts.dart';
 import '../../core/history.dart';
 import '../../core/models.dart';
@@ -206,6 +208,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   int _lastSavedSecond = -1;
   int _generation = 0;
   bool _closed = false;
+  final Completer<void> _closing = Completer<void>();
   bool _streamRetryUsed = false;
   bool _retryAfterOpen = false;
   bool _openFailed = false;
@@ -679,18 +682,57 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     }
   }
 
-  Future<void> shutdown() async {
+  Future<void> shutdown() => _shutdownOperation ??= _shutdown();
+
+  Future<void>? _shutdownOperation;
+
+  Future<void> _shutdown() async {
     _closed = true;
     ++_playbackRevision;
     ++_pauseGeneration;
     ++_generation;
     _sleep?.cancel();
-    for (final s in _subscriptions) {
-      await s.cancel();
+    if (!_closing.isCompleted) _closing.complete();
+    try {
+      // Cancel the native operation the engine is executing so an in-flight
+      // open or seek observes the closed generation and completes its barrier
+      // instead of racing engine disposal.
+      await engine.stop();
+    } catch (value) {
+      // A broken engine can refuse to stop. Record that failure and continue:
+      // teardown must still drain and release every resource.
+      _setException(value, MessageKey.playbackFailed);
     }
-    await persist();
-    await audioFocus?.deactivate();
-    await engine.dispose();
+    try {
+      await _drainTransition();
+    } finally {
+      try {
+        for (final s in _subscriptions) {
+          await s.cancel();
+        }
+      } finally {
+        try {
+          await engine.dispose();
+          await persist();
+        } finally {
+          await audioFocus?.deactivate();
+        }
+      }
+    }
+  }
+
+  /// Waits for the active transition to finish. Closure already invalidated
+  /// every generation, so no further transition can start and the wait is
+  /// bounded by the running transition's completion or cancellation.
+  Future<void> _drainTransition() async {
+    final self = Zone.current[#bplayerTransition];
+    var pending = _transitionDone;
+    while (pending != null && !identical(pending, self)) {
+      await pending.future;
+      final next = _transitionDone;
+      if (identical(next, pending)) break;
+      pending = next;
+    }
   }
 
   @override
