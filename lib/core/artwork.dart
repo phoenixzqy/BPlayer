@@ -39,3 +39,20 @@ class CoverUri {
 abstract interface class ArtworkProvider {
   ImageProvider image(CoverUri cover, {required int pixels});
 }
+
+/// Filesystem work was rejected because the artwork store is shutting down.
+///
+/// Queued maintenance must never start after disposal begins: a late sweep can
+/// otherwise delete files owned by a store reopened on the same directory.
+class ArtworkStoreDisposed implements Exception {
+  const ArtworkStoreDisposed();
+  @override
+  String toString() => 'Album artwork store is shutting down';
+}
+
+/// Operations fail with [ArtworkStoreDisposed] once disposal begins.
+abstract interface class AlbumArtworkStore {
+  Future<void> synchronizeAlbums(Map<String, CoverUri?> covers);
+  Future<void> upsertAlbum(String albumId, CoverUri? cover);
+  Future<void> removeAlbum(String albumId);
+}

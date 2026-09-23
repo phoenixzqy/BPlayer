@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/contracts.dart';
@@ -13,11 +15,13 @@ class LibraryController extends ChangeNotifier {
     this.picker, [
     this.demo,
     this.sourceCatalog,
+    this.artwork,
   ]);
   final LibraryRepository repository;
   final LocalAudioPicker picker;
   final Catalog? demo;
   final SourcePreviewCatalog? sourceCatalog;
+  final AlbumArtworkStore? artwork;
 
   /// Composition can retain a running queue without coupling imports to playback.
   void Function(String albumId)? onSourceSyncApplied;
@@ -89,14 +93,25 @@ class LibraryController extends ChangeNotifier {
         .toList();
     if (selected?.id == replacement.id) selected = replacement;
     if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'updating source-synchronized album artwork',
+      () => artwork!.upsertAlbum(replacement.id, replacement.artwork),
+    );
   }
 
   bool get canUseDemo => demo != null;
   List<Album> albums = [];
   Album? selected;
   Future<void> load() async {
-    albums = await repository.loadAlbums();
+    final loaded = await repository.loadAlbums();
+    albums = loaded;
     if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'reconciling loaded album artwork',
+      () => artwork!.synchronizeAlbums({
+        for (final album in loaded) album.id: album.artwork,
+      }),
+    );
   }
 
   void select(Album? album) {
@@ -127,6 +142,10 @@ class LibraryController extends ChangeNotifier {
     albums = [album, ...albums];
     selected = album;
     if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'registering created album artwork',
+      () => artwork!.upsertAlbum(album.id, album.artwork),
+    );
     return album;
   }
 
@@ -147,6 +166,10 @@ class LibraryController extends ChangeNotifier {
     albums = albums.map((a) => a.id == album.id ? album : a).toList();
     if (selected?.id == album.id) selected = album;
     if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'updating edited album artwork',
+      () => artwork!.upsertAlbum(album.id, album.artwork),
+    );
   }
 
   Future<void> merge(Album album, List<Track> incoming) async {
@@ -163,6 +186,27 @@ class LibraryController extends ChangeNotifier {
     albums = albums.where((a) => a.id != album.id).toList();
     if (selected?.id == album.id) selected = null;
     if (!_disposed) notifyListeners();
+    _maintainArtwork(
+      'removing deleted album artwork',
+      () => artwork!.removeAlbum(album.id),
+    );
+  }
+
+  void _maintainArtwork(String context, Future<void> Function() operation) {
+    if (artwork == null) return;
+    unawaited(
+      Future<void>.sync(operation).catchError((Object error, StackTrace stack) {
+        if (error is ArtworkStoreDisposed) return;
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'BPlayer album artwork cache',
+            context: ErrorDescription(context),
+          ),
+        );
+      }),
+    );
   }
 
   Future<void> importFiles({String? title}) async {
