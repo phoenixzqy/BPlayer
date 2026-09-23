@@ -58,8 +58,13 @@ void main() {
         final context = tester.element(
           find.byKey(const ValueKey('video-toggle')),
         );
-        expect(Theme.of(context).brightness, brightness);
-        expect(Theme.of(context).colorScheme, theme.colorScheme);
+        expect(Theme.of(context).brightness, Brightness.dark);
+        expect(Theme.of(context).colorScheme.brightness, Brightness.dark);
+        expect(
+          (Theme.of(context).colorScheme.onSurface.computeLuminance() + .05) /
+              .05,
+          greaterThanOrEqualTo(4.5),
+        );
         expect(Scaffold.of(context).widget.backgroundColor, Colors.black);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.runAsync(player.shutdown);
