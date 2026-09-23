@@ -23,8 +23,10 @@ class BilibiliArtwork
     Directory? directory,
     Future<void> Function(File destination, Uint8List bytes)? persistFile,
     Future<void> Function(File file)? deleteFile,
+    Stream<FileSystemEntity> Function(Directory directory)? listDirectory,
   }) : _persistFile = persistFile,
        _deleteFileOverride = deleteFile,
+       _listDirectory = listDirectory,
        _directory = directory,
        _http = Dio(
          BaseOptions(
@@ -39,6 +41,7 @@ class BilibiliArtwork
   final Directory? _directory;
   final Future<void> Function(File destination, Uint8List bytes)? _persistFile;
   final Future<void> Function(File file)? _deleteFileOverride;
+  final Stream<FileSystemEntity> Function(Directory directory)? _listDirectory;
   final ImageCache cache = ImageCache()
     ..maximumSize = 48
     ..maximumSizeBytes = 12 * 1024 * 1024;
@@ -46,7 +49,9 @@ class BilibiliArtwork
   final Map<CoverUri, Future<_ArtworkLoad>> _loads = {};
   final Map<CoverUri, Future<_ArtworkLoad>> _networkLoads = {};
   final Map<String, CoverUri> _albumCovers = {};
+  final Set<String> _retainedFileNames = {};
   final CancelToken _cancel = CancelToken();
+  Future<void> _fileOperations = Future.value();
   int _active = 0;
   int _temporaryFileRevision = 0;
   bool _disposed = false;
@@ -77,6 +82,23 @@ class BilibiliArtwork
 
   bool _isRetained(CoverUri cover) => _albumCovers.containsValue(cover);
 
+  bool _isFileRetained(String name) => _retainedFileNames.contains(name);
+
+  void _refreshRetainedFileNames() {
+    _retainedFileNames
+      ..clear()
+      ..addAll(_albumCovers.values.map(_fileName));
+  }
+
+  Future<T> _serializeFileOperation<T>(Future<T> Function() operation) {
+    final result = _fileOperations.then((_) => operation());
+    _fileOperations = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
+
   @override
   Future<void> synchronizeAlbums(Map<String, CoverUri?> covers) async {
     _albumCovers
@@ -86,19 +108,25 @@ class BilibiliArtwork
             .where((entry) => entry.value != null)
             .map((entry) => MapEntry(entry.key, entry.value!)),
       );
+    _refreshRetainedFileNames();
     await _reconcileFiles();
   }
 
   Future<void> _reconcileFiles() async {
+    await _serializeFileOperation(_reconcileFilesLocked);
+  }
+
+  Future<void> _reconcileFilesLocked() async {
     final directory = _directory;
     if (directory == null) return;
     await directory.create(recursive: true);
-    final retained = _albumCovers.values.map(_fileName).toSet();
-    await for (final entity in directory.list(followLinks: false)) {
+    final entities =
+        _listDirectory?.call(directory) ?? directory.list(followLinks: false);
+    await for (final entity in entities) {
       if (entity is! File) continue;
       final name = p.basename(entity.path);
       if (name.startsWith(_temporaryPrefix) ||
-          (_managedName.hasMatch(name) && !retained.contains(name))) {
+          (_managedName.hasMatch(name) && !_isFileRetained(name))) {
         await _removeFile(entity);
       }
     }
@@ -111,16 +139,22 @@ class BilibiliArtwork
     } else {
       _albumCovers[albumId] = cover;
     }
+    _refreshRetainedFileNames();
     await _reconcileFiles();
   }
 
   @override
   Future<void> removeAlbum(String albumId) async {
     _albumCovers.remove(albumId);
+    _refreshRetainedFileNames();
     await _reconcileFiles();
   }
 
   Future<void> _deleteFile(CoverUri cover) async {
+    await _serializeFileOperation(() => _deleteFileLocked(cover));
+  }
+
+  Future<void> _deleteFileLocked(CoverUri cover) async {
     final file = _file(cover);
     if (file != null && await file.exists()) await _removeFile(file);
   }
@@ -144,7 +178,7 @@ class BilibiliArtwork
       if (await persisted.length() <= maxBytes) {
         return _ArtworkLoad(await persisted.readAsBytes(), persisted: true);
       }
-      await persisted.delete();
+      await _deleteFile(cover);
     }
     return _loadNetwork(cover);
   }
@@ -161,14 +195,15 @@ class BilibiliArtwork
 
   Future<_ArtworkLoad> _downloadAndPersist(CoverUri cover) async {
     final bytes = await _download(cover);
-    final persisted = _isRetained(cover) ? _file(cover) : null;
-    if (persisted != null && _isRetained(cover)) {
-      try {
+    try {
+      await _serializeFileOperation(() async {
+        final persisted = _isRetained(cover) ? _file(cover) : null;
+        if (persisted == null) return;
         await (_persistFile ?? _persist)(persisted, bytes);
-        if (!_isRetained(cover)) await _deleteFile(cover);
-      } catch (error, stack) {
-        _report(error, stack, 'persisting downloaded album artwork');
-      }
+        if (!_isRetained(cover)) await _deleteFileLocked(cover);
+      });
+    } catch (error, stack) {
+      _report(error, stack, 'persisting downloaded album artwork');
     }
     return _ArtworkLoad(bytes, persisted: false);
   }

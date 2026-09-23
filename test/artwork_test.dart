@@ -347,6 +347,108 @@ void main() {
     },
   );
 
+  testWidgets(
+    'reconciliation rechecks desired covers after an interleaved upsert',
+    (tester) async {
+      await tester.runAsync(() async {
+        final root = await Directory.systemTemp.createTemp(
+          'bplayer-artwork-recheck-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final stored = await File(
+          p.join(
+            root.path,
+            sha256.convert(utf8.encode(cover.toString())).toString(),
+          ),
+        ).writeAsBytes(await imageBytes());
+        final scanStarted = Completer<void>();
+        final continueScan = Completer<void>();
+        final provider = BilibiliArtwork(
+          directory: root,
+          listDirectory: (_) async* {
+            if (!scanStarted.isCompleted) {
+              scanStarted.complete();
+              await continueScan.future;
+            }
+            yield stored;
+          },
+        );
+
+        final staleSweep = provider.synchronizeAlbums({});
+        await scanStarted.future;
+        final retainCover = provider.upsertAlbum('album', cover);
+        continueScan.complete();
+        await staleSweep;
+        await retainCover;
+
+        expect(await stored.exists(), isTrue);
+        provider.dispose();
+      });
+    },
+  );
+
+  testWidgets(
+    'reconciliation cannot delete an active persistence temporary file',
+    (tester) async {
+      await tester.runAsync(() async {
+        final root = await Directory.systemTemp.createTemp(
+          'bplayer-artwork-serialized-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final bytes = await imageBytes();
+        final adapter = FixtureAdapter(
+          (_) => ResponseBody.fromBytes(bytes, 200),
+        );
+        final persistenceStarted = Completer<void>();
+        final continuePersistence = Completer<void>();
+        final deleted = <String>[];
+        late File temporary;
+        final provider = BilibiliArtwork(
+          adapter: adapter,
+          directory: root,
+          persistFile: (destination, value) async {
+            temporary = File(p.join(root.path, '.bplayer-artwork-active.tmp'));
+            await temporary.writeAsBytes(value);
+            persistenceStarted.complete();
+            await continuePersistence.future;
+            await temporary.rename(destination.path);
+          },
+          deleteFile: (file) async {
+            deleted.add(p.basename(file.path));
+            await file.delete();
+          },
+        );
+        await provider.synchronizeAlbums({'album': cover});
+
+        final rendering = decoded(provider.image(cover, pixels: 64));
+        await persistenceStarted.future;
+        final reconciliation = provider.synchronizeAlbums({'album': cover});
+        await Future<void>.delayed(Duration.zero);
+
+        expect(await temporary.exists(), isTrue);
+        expect(deleted, isEmpty);
+
+        continuePersistence.complete();
+        final rendered = await rendering;
+        rendered.dispose();
+        await reconciliation;
+
+        expect(await temporary.exists(), isFalse);
+        expect(
+          await File(
+            p.join(
+              root.path,
+              sha256.convert(utf8.encode(cover.toString())).toString(),
+            ),
+          ).exists(),
+          isTrue,
+        );
+        expect(deleted, isEmpty);
+        provider.dispose();
+      });
+    },
+  );
+
   testWidgets('corrupt persisted artwork is evicted and retried online once', (
     tester,
   ) async {
