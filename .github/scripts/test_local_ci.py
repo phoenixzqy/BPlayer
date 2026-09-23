@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import local_ci
+import ci_process
 
 
 class PushTargetTest(unittest.TestCase):
@@ -133,40 +134,57 @@ class PushTargetTest(unittest.TestCase):
 
 class LocalCiTest(unittest.TestCase):
     def test_windows_command_wiring_and_failures(self):
-        script = str(local_ci.ROOT / ".github/scripts/test-ci-windows.ps1")
-        if os.name != "nt":
-            script = subprocess.check_output(
-                ["wslpath", "-w", script], text=True,
-            ).strip()
-        result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive",
-             "-ExecutionPolicy", "Bypass", "-File", script],
-            capture_output=True, text=True,
+        ci_process.run(
+            ci_process.windows_command(
+                local_ci.ROOT,
+                local_ci.ROOT / ".github/scripts/test-ci-windows.ps1",
+            ),
+            cwd=local_ci.ROOT, timeout=60, cooperative=True,
         )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_runs_python_suite_size_check_and_windows_bridge(self):
         commands = local_ci.gate_commands(local_ci.ROOT)
         self.assertIn("test_*.py", commands[0])
         self.assertTrue(commands[1][-1].endswith("check_file_lengths.py"))
         self.assertIn("ci", commands[2])
-        for host in ("nt", "posix"):
-            with patch.object(local_ci.os, "name", host):
-                command = local_ci.gate_commands(local_ci.ROOT)[-1]
-                self.assertEqual(
-                    command[0], "powershell.exe" if host == "nt" else "bash",
-                )
+        self.assertEqual(commands[2][0], "powershell.exe")
+        self.assertTrue(any("run-ci-windows.ps1" in arg for arg in commands[2]))
 
     def test_failed_gate_stops_remaining_commands(self):
         with (
-            patch.object(local_ci.subprocess, "run") as run,
+            patch.object(local_ci.ci_process, "run") as run,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             run.side_effect = subprocess.CalledProcessError(9, "gate")
             with self.assertRaises(subprocess.CalledProcessError):
                 local_ci.run_gates(local_ci.ROOT)
             self.assertEqual(run.call_count, 1)
-            self.assertTrue(run.call_args.kwargs["check"])
+            self.assertEqual(run.call_args.kwargs["timeout"], 300)
+
+    def test_every_stage_has_a_deadline(self):
+        with (
+            patch.object(local_ci.ci_process, "run") as run,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            local_ci.run_gates(local_ci.ROOT)
+            self.assertEqual(
+                [call.kwargs["timeout"] for call in run.call_args_list],
+                [300, 60, 2700],
+            )
+            self.assertTrue(run.call_args_list[-1].kwargs["cooperative"])
+
+    def test_cancel_and_timeout_have_clear_exit_statuses(self):
+        for failure, status, message in (
+            (KeyboardInterrupt(), 130, "cancelled"),
+            (subprocess.TimeoutExpired("gate", 3), 124, "timed out after 3s"),
+        ):
+            with (
+                patch.object(local_ci, "run_gates", side_effect=failure),
+                contextlib.redirect_stderr(io.StringIO()) as output,
+            ):
+                self.assertEqual(local_ci.main([]), status)
+                self.assertIn(message, output.getvalue())
+                self.assertNotIn("Traceback", output.getvalue())
 
     def test_main_reports_missing_tools_as_failure(self):
         with (

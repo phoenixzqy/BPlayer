@@ -32,13 +32,13 @@ try {
     if ($Group -in @("application", "all")) {
         Invoke-CiCommand dart @("format", "--output=none", "--set-exit-if-changed", "lib", "test", "integration_test", "test_driver", "tool")
         Invoke-CiCommand flutter @("analyze", "--no-pub")
-        Invoke-CiCommand flutter @("test", "--no-pub", "--flavor", "demo", "--exclude-tags", "visual || journey")
-        Invoke-CiCommand flutter @("test", "--no-pub", "--flavor", "demo", "--tags", "journey", "test/journeys", "--reporter", "expanded")
-        Invoke-CiCommand flutter @("test", "--no-pub", "test/production_boundary_test.dart")
+        Invoke-CiCommand flutter @("test", "--no-pub", "--fail-fast", "--flavor", "demo", "--exclude-tags", "visual || journey")
+        Invoke-CiCommand flutter @("test", "--no-pub", "--fail-fast", "--flavor", "demo", "--tags", "journey", "test/journeys", "--reporter", "expanded")
+        Invoke-CiCommand flutter @("test", "--no-pub", "--fail-fast", "test/production_boundary_test.dart")
         & "$PSScriptRoot/test-native-environment.ps1"
     }
     if ($Group -in @("visual", "all")) {
-        Invoke-CiCommand flutter @("test", "--no-pub", "--flavor", "demo", "--tags", "visual", "test/visual")
+        Invoke-CiCommand flutter @("test", "--no-pub", "--fail-fast", "--flavor", "demo", "--tags", "visual", "test/visual")
     }
 } finally {
     Pop-Location

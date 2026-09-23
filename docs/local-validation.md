@@ -46,7 +46,20 @@ out. Annotated/lightweight tags pointing at HEAD are supported; empty and
 deletion-only pushes need no tests. Avoid editing the checkout or running
 another Windows validation command during validation.
 
-Any failed gate blocks the push. Fix it and retry; there is no cached pass.
+Any failed gate blocks the push. Flutter test commands stop after the first
+failure instead of continuing into cascading failures. Fix it and retry; there
+is no cached pass.
+
+The local runner limits tooling tests to 5 minutes, source-size checks to
+1 minute, and the complete Windows CI stage (including staging/setup) to
+45 minutes. Timeout exits with status 124; Ctrl+C or termination exits with
+status 130 and a cancellation message, not a Python traceback.
+The runner owns its subprocesses: POSIX stages run in separate process groups,
+and Windows CI runs in a kill-on-close Windows Job Object. A private control
+pipe stops the Windows job when the parent cancels or disappears, including
+across WSL interop. Native tools receive closed stdin rather than the control
+pipe. Cleanup never targets other processes by executable name.
+
 Visual difference files stay in the isolated Windows workspace under
 `test/visual/**/failures/`; locate it with `.github/scripts/flutter-win.sh path`.
 No artifacts are uploaded by the local hook.

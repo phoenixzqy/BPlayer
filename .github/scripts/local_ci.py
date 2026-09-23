@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
 import subprocess
 import sys
 from typing import Iterable
+
+import ci_process
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,22 +59,25 @@ def gate_commands(root: Path) -> list[list[str]]:
          "-p", "test_*.py"],
         [sys.executable, str(scripts / "check_file_lengths.py")],
     ]
-    if os.name == "nt":
-        commands.append([
-            "powershell.exe", "-NoProfile", "-NonInteractive",
-            "-ExecutionPolicy", "Bypass", "-File",
-            str(scripts / "flutter-win.ps1"), "-Action", "ci",
-            "-SourceRoot", str(root),
-        ])
-    else:
-        commands.append(["bash", str(scripts / "flutter-win.sh"), "ci"])
+    commands.append(ci_process.windows_command(root))
     return commands
 
 
 def run_gates(root: Path) -> None:
-    for command in gate_commands(root):
-        print(f"==> {subprocess.list2cmdline(command)}", flush=True)
-        subprocess.run(command, cwd=root, check=True)
+    stages = (
+        ("Tooling tests", 300),
+        ("Source size", 60),
+        ("Windows CI", 2700),
+    )
+    for command, (name, timeout) in zip(gate_commands(root), stages, strict=True):
+        print(
+            f"==> {name} (limit {timeout // 60} min): "
+            f"{subprocess.list2cmdline(command)}",
+            flush=True,
+        )
+        ci_process.run(
+            command, cwd=root, timeout=timeout, cooperative=name == "Windows CI",
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,6 +92,16 @@ def main(argv: list[str] | None = None) -> int:
         run_gates(ROOT)
         if head is not None:
             assert_clean(ROOT, head)
+    except KeyboardInterrupt:
+        print("Local CI cancelled; push blocked.", file=sys.stderr)
+        return 130
+    except subprocess.TimeoutExpired as error:
+        print(
+            f"Local CI timed out after {error.timeout:g}s; "
+            "owned processes stopped and push blocked.",
+            file=sys.stderr,
+        )
+        return 124
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Local CI failed: {error}", file=sys.stderr)
         return 1

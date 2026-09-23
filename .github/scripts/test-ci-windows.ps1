@@ -34,11 +34,11 @@ $common = @(
 $application = @(
     "dart format --output=none --set-exit-if-changed lib test integration_test test_driver tool",
     "flutter analyze --no-pub",
-    "flutter test --no-pub --flavor demo --exclude-tags visual || journey",
-    "flutter test --no-pub --flavor demo --tags journey test/journeys --reporter expanded",
-    "flutter test --no-pub test/production_boundary_test.dart"
+    "flutter test --no-pub --fail-fast --flavor demo --exclude-tags visual || journey",
+    "flutter test --no-pub --fail-fast --flavor demo --tags journey test/journeys --reporter expanded",
+    "flutter test --no-pub --fail-fast test/production_boundary_test.dart"
 )
-$visual = @("flutter test --no-pub --flavor demo --tags visual test/visual")
+$visual = @("flutter test --no-pub --fail-fast --flavor demo --tags visual test/visual")
 foreach ($group in @("application", "visual", "all")) {
     $global:bplayerCiTestCalls.Clear()
     & "$PSScriptRoot/ci-windows.ps1" -Group $group

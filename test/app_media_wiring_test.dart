@@ -35,8 +35,10 @@ void main() {
   testWidgets(
     'app installs its artwork provider and preserves an injected scope',
     (tester) async {
-      final production = BilibiliArtwork();
-      final injected = BilibiliArtwork();
+      // Drain artwork in the same real-async zone that owns its operation queue.
+      final (production, injected) = (await tester.runAsync(
+        () async => (BilibiliArtwork(), BilibiliArtwork()),
+      ))!;
       final services = fixture(artwork: production);
       await tester.pumpWidget(BPlayerApp(services: services));
       expect(
@@ -57,6 +59,7 @@ void main() {
       await tester.runAsync(services.close);
       injected.dispose();
     },
+    timeout: const Timeout(Duration(seconds: 30)),
   );
 
   testWidgets(
@@ -90,5 +93,6 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(services.close);
     },
+    timeout: const Timeout(Duration(seconds: 30)),
   );
 }
