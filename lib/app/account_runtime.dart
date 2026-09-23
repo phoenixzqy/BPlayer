@@ -40,8 +40,15 @@ class AccountRuntime extends ChangeNotifier {
 
   void _changed() {
     if (_closed) return;
+    // A failure belongs to the identity that failed to open. Once the session
+    // moves to another owner or signs out, that state is stale and must not
+    // keep the failure screen in place of the login gate.
+    if (failed && _failedOwner != session.accountId) {
+      failed = false;
+      _failedOwner = null;
+    }
     notifyListeners();
-    if (failed && _failedOwner == session.accountId) return;
+    if (failed) return;
     if (!_running) _draining = _reconcile();
   }
 

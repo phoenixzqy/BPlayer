@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import 'package:bplayer/core/contracts.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fakes.dart';
 
 const a = Track(
@@ -125,7 +127,106 @@ class LoadingEngine extends FakeEngine {
   }
 }
 
+class ShutdownRaceEngine extends FakeEngine {
+  final openedSources = <String>[];
+  final stopped = Completer<void>();
+  bool disposed = false;
+  final events = <String>[];
+
+  @override
+  Future<void> open(
+    PlaybackSource source, {
+    Duration initialPosition = Duration.zero,
+  }) async {
+    events.add(disposed ? 'open-after-dispose' : 'open');
+    openedSources.add(source.uri);
+    await super.open(source, initialPosition: initialPosition);
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    events.add(disposed ? 'seek-after-dispose' : 'seek');
+    await super.seek(position);
+  }
+
+  @override
+  Future<void> stop() async {
+    if (!stopped.isCompleted) stopped.complete();
+    await super.stop();
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+    events.add('dispose');
+    await super.dispose();
+  }
+}
+
+class HeldSeekEngine extends ShutdownRaceEngine {
+  final entered = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> seek(Duration position) async {
+    if (!entered.isCompleted) {
+      entered.complete();
+      await release.future;
+    }
+    await super.seek(position);
+  }
+}
+
 void main() {
+  test(
+    'shutdown cancels a stuck resolution and never reopens disposed audio',
+    () async {
+      final engine = ShutdownRaceEngine();
+      final resolver = ControlledResolver()
+        ..pendingB = Completer<PlaybackSource>();
+      final player = PlayerController(engine, resolver, MemoryLibrary());
+      final starting = player.start([b], 0);
+      await resolver.enteredB.future;
+      await player.shutdown();
+      expect(engine.stopped.isCompleted, isTrue);
+      expect(engine.disposed, isTrue);
+      resolver.pendingB!.complete(PlaybackSource(b.source));
+      await starting;
+      expect(
+        engine.openedSources,
+        isEmpty,
+        reason: 'A cancelled request never reaches the engine',
+      );
+      expect(engine.events.where((e) => e.endsWith('after-dispose')), isEmpty);
+      player.dispose();
+    },
+  );
+
+  test(
+    'shutdown during a held seek drains before disposing the engine',
+    () async {
+      final engine = HeldSeekEngine();
+      final player = PlayerController(engine, FakeResolver(), MemoryLibrary());
+      await player.start([a], 0);
+      final seeking = player.seek(const Duration(seconds: 30));
+      await engine.entered.future;
+      final closing = player.shutdown();
+      var closed = false;
+      unawaited(closing.then((_) => closed = true));
+      await Future<void>.delayed(Duration.zero);
+      expect(closed, isFalse, reason: 'Shutdown waits for the native seek');
+      expect(engine.disposed, isFalse);
+      engine.release.complete();
+      await seeking;
+      await closing;
+      expect(engine.disposed, isTrue);
+      expect(engine.events.where((e) => e.endsWith('after-dispose')), isEmpty);
+      expect(identical(player.shutdown(), player.shutdown()), isTrue);
+      await player.shutdown();
+      player.dispose();
+    },
+  );
+
   test(
     'a terminal native error cannot leave audible playback behind a frozen UI',
     () async {

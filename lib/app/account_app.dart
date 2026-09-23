@@ -57,7 +57,9 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
       // Replace the entire Navigator, including dialogs and pushed routes.
       return MaterialApp(
         key: const ValueKey('account-gate'),
-        locale: const Locale('en'),
+        // No account is open, so no account-scoped language preference exists.
+        // Resolve the platform locale against the supported list, which falls
+        // back to English when the platform locale is unsupported.
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         debugShowCheckedModeBanner: false,

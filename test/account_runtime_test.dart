@@ -321,6 +321,101 @@ void main() {
     });
   }
 
+  test('sign-out after a failed open restores the login gate', () async {
+    final gateway = AccountGateway()..accountId = '1';
+    final session = SessionController(gateway);
+    final runtime = AccountRuntime(
+      session: session,
+      open: (_) async => throw StateError('Fixture storage failure'),
+    );
+    await runtime.start();
+    expect(runtime.failed, isTrue);
+    await session.logout();
+    await settleRuntime();
+    expect(runtime.failed, isFalse, reason: 'Signed out shows the login gate');
+    expect(runtime.loading, isFalse);
+    expect(runtime.services, isNull);
+    await runtime.close();
+    runtime.dispose();
+  });
+
+  testWidgets('expiry after a failed open shows the login gate', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final gateway = AccountGateway()..accountId = '1';
+    final session = SessionController(gateway);
+    final runtime = AccountRuntime(
+      session: session,
+      open: (_) async => throw StateError('Fixture storage failure'),
+    );
+    await tester.pumpWidget(AccountApp(runtime: runtime));
+    await tester.runAsync(settleRuntime);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
+    await tester.runAsync(session.logout);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Retry'), findsNothing);
+    expect(find.text('Sign in to BPlayer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(runtime.close);
+    runtime.dispose();
+  });
+
+  testWidgets('signed-out gate follows the platform locale', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.localesTestValue = const [
+      Locale('zh', 'CN'),
+      Locale('en'),
+    ];
+    tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    final runtime = AccountRuntime(
+      session: SessionController(AccountGateway()),
+      open: (_) => throw StateError('No signed-out workspace'),
+    );
+    await tester.pumpWidget(AccountApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    expect(find.text('登录 BPlayer'), findsOneWidget);
+    expect(find.text('Sign in to BPlayer'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final closing = runtime.close();
+    await tester.pump();
+    await closing;
+    runtime.dispose();
+  });
+
+  testWidgets('unsupported platform locale falls back to English', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('fr', 'FR')];
+    tester.platformDispatcher.localeTestValue = const Locale('fr', 'FR');
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    final runtime = AccountRuntime(
+      session: SessionController(AccountGateway()),
+      open: (_) => throw StateError('No signed-out workspace'),
+    );
+    await tester.pumpWidget(AccountApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to BPlayer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final closing = runtime.close();
+    await tester.pump();
+    await closing;
+    runtime.dispose();
+  });
+
   testWidgets('signed-out gate remains usable at 200 percent text scale', (
     tester,
   ) async {

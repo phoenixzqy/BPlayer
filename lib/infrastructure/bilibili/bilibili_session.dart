@@ -71,8 +71,11 @@ class BilibiliSession implements IdentifiedSessionGateway {
     }
     if (generation != _generation) return LoginState.signedOut;
     if (nav['isLogin'] == true) {
-      _accountId = null;
-      _accountId = _owner(nav);
+      // A malformed owner in an otherwise successful response is a protocol
+      // failure, not a sign-out: keep the verified account until the session
+      // is confirmed signed out or expired.
+      final owner = _owner(nav);
+      _accountId = owner;
       return LoginState.signedIn;
     }
     api.clearCookies();

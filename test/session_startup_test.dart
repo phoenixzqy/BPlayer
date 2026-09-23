@@ -121,6 +121,37 @@ void main() {
     );
   }
 
+  test('malformed nav owner keeps the verified account signed in', () async {
+    final vault = MemoryVault()..value = savedSession;
+    final dio = Dio();
+    addTearDown(() => dio.close(force: true));
+    Object? owner = 123;
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (request, handler) => handler.resolve(
+          Response(
+            requestOptions: request,
+            data: {
+              'code': 0,
+              'data': {'isLogin': true, 'mid': owner},
+            },
+          ),
+        ),
+      ),
+    );
+    final gateway = BilibiliSession(BilibiliApi(dio), vault);
+    expect(await gateway.restore(), LoginState.signedIn);
+    expect(gateway.accountId, '123');
+    owner = null;
+    await expectLater(gateway.maintain(), throwsA(isA<AppFailure>()));
+    expect(
+      gateway.accountId,
+      '123',
+      reason: 'A protocol failure is not a confirmed sign-out',
+    );
+    expect(gateway.api.cookieValue('SESSDATA'), isNotNull);
+  });
+
   test('restoration waits for logout to remove old credentials', () async {
     final vault = _HeldClearVault()..value = savedSession;
     final dio = Dio();
