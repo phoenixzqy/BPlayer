@@ -287,16 +287,41 @@ class AppServices {
     for (final dispose in cleanup) {
       try {
         await Future<void>.sync(dispose);
-      } catch (_) {
-        // Cleanup must not replace the initialization failure.
+      } catch (cleanupError, cleanupStack) {
+        _reportInitializationCleanupFailure(
+          cleanupError,
+          cleanupStack,
+          'disposing an application service',
+        );
       }
     }
     try {
       await stoppingArtwork;
-    } catch (_) {
-      // Cleanup must not replace the initialization failure.
+    } catch (cleanupError, cleanupStack) {
+      _reportInitializationCleanupFailure(
+        cleanupError,
+        cleanupStack,
+        'stopping album artwork storage',
+      );
     }
     Error.throwWithStackTrace(error, stackTrace);
+  }
+
+  static void _reportInitializationCleanupFailure(
+    Object error,
+    StackTrace stack,
+    String context,
+  ) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'BPlayer application services',
+        context: ErrorDescription(
+          '$context after application initialization failed',
+        ),
+      ),
+    );
   }
 
   Future<void> close() => _shutdown ??= _close();

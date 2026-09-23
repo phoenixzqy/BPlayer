@@ -573,12 +573,17 @@ void main() {
         await scanStarted.future;
         final initializationError = StateError('initialization failed');
         final initializationStack = StackTrace.current;
+        final cleanupError = StateError('earlier cleanup failed');
+        final reported = <FlutterErrorDetails>[];
+        final originalOnError = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        addTearDown(() => FlutterError.onError = originalOnError);
 
         final cleanup = AppServices.cleanupInitializationFailure(
           initializationError,
           initializationStack,
           Future<void>.sync(artwork.shutdown),
-          [() => throw StateError('earlier cleanup failed')],
+          [() => throw cleanupError],
         );
         var completed = false;
         unawaited(
@@ -594,6 +599,9 @@ void main() {
         await inFlight;
         await expectLater(cleanup, throwsA(same(initializationError)));
         expect(completed, isTrue);
+        expect(reported, hasLength(1));
+        expect(reported.single.exception, same(cleanupError));
+        expect(reported.single.stack, isNotNull);
       });
     },
   );
