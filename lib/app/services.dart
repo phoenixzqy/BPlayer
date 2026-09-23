@@ -178,7 +178,7 @@ class AppServices {
       mobileAudioSession = await PlatformMobileAudioSession.create();
     } catch (_) {
       await engine.dispose();
-      artwork.dispose();
+      await artwork.shutdown();
       library.dispose();
       await repository.close();
       dio.close(force: true);
@@ -226,7 +226,7 @@ class AppServices {
       await player.shutdown();
       player.dispose();
       await mobileAudioSession?.dispose();
-      artwork.dispose();
+      await artwork.shutdown();
       library.dispose();
       await repository.close();
       dio.close(force: true);
@@ -277,7 +277,9 @@ class AppServices {
     history?.dispose();
     if (ownsSession) session.dispose();
     discovery.dispose();
-    artwork?.dispose();
+    // Drain artwork filesystem work here: a replacement provider may reopen the
+    // same account artwork directory as soon as close() completes.
+    final stoppingArtwork = artwork?.shutdown();
     library.dispose();
     http?.close(force: true);
     final stoppingDownloads = downloads.shutdown();
@@ -285,6 +287,7 @@ class AppServices {
     await Future.wait([
       stoppingDownloads,
       stoppingPlayer,
+      ?stoppingArtwork,
       if (mobileAudio != null) mobileAudio!.dispose(),
     ]);
     downloads.dispose();

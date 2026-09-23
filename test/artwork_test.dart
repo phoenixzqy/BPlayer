@@ -388,6 +388,93 @@ void main() {
   );
 
   testWidgets(
+    'disposal rejects queued sweeps and drains in-flight work before the '
+    'directory is reused',
+    (tester) async {
+      await tester.runAsync(() async {
+        final root = await Directory.systemTemp.createTemp(
+          'bplayer-artwork-shutdown-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final bytes = await imageBytes();
+        final managed = File(
+          p.join(
+            root.path,
+            sha256.convert(utf8.encode(cover.toString())).toString(),
+          ),
+        );
+        await managed.writeAsBytes(bytes);
+        final deleted = <String>[];
+        final scanStarted = Completer<void>();
+        final continueScan = Completer<void>();
+        var scans = 0;
+        final retiring = BilibiliArtwork(
+          directory: root,
+          listDirectory: (_) async* {
+            scans++;
+            if (!scanStarted.isCompleted) {
+              scanStarted.complete();
+              await continueScan.future;
+            }
+            yield managed;
+          },
+          deleteFile: (file) async {
+            deleted.add(p.basename(file.path));
+            await file.delete();
+          },
+        );
+
+        final inFlight = retiring.synchronizeAlbums({});
+        await scanStarted.future;
+        final queued = retiring.synchronizeAlbums({});
+        final stopping = retiring.shutdown();
+        final rejection = expectLater(
+          queued,
+          throwsA(isA<ArtworkStoreDisposed>()),
+        );
+
+        var drained = false;
+        unawaited(stopping.then((_) => drained = true));
+        await Future<void>.delayed(Duration.zero);
+        expect(drained, isFalse);
+        expect(scans, 1);
+
+        continueScan.complete();
+        await stopping;
+        expect(deleted, [p.basename(managed.path)]);
+        expect(await managed.exists(), isFalse);
+        await inFlight;
+        await rejection;
+        expect(scans, 1);
+        await expectLater(
+          retiring.synchronizeAlbums({}),
+          throwsA(isA<ArtworkStoreDisposed>()),
+        );
+        expect(scans, 1);
+
+        final adapter = FixtureAdapter(
+          (_) => ResponseBody.fromBytes(bytes, 200),
+        );
+        final replacement = BilibiliArtwork(adapter: adapter, directory: root);
+        await replacement.synchronizeAlbums({'album': cover});
+        final rendered = await decoded(replacement.image(cover, pixels: 64));
+        rendered.dispose();
+
+        expect(await managed.exists(), isTrue);
+        expect(deleted, hasLength(1));
+        expect(scans, 1);
+        expect(
+          root.listSync().whereType<File>().where(
+            (file) => p.basename(file.path).startsWith('.bplayer-artwork-'),
+          ),
+          isEmpty,
+        );
+        await replacement.shutdown();
+      });
+    },
+  );
+
+  testWidgets(
     'reconciliation cannot delete an active persistence temporary file',
     (tester) async {
       await tester.runAsync(() async {

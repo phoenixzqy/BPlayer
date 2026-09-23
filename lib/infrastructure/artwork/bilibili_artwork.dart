@@ -91,7 +91,15 @@ class BilibiliArtwork
   }
 
   Future<T> _serializeFileOperation<T>(Future<T> Function() operation) {
-    final result = _fileOperations.then((_) => operation());
+    if (_disposed) {
+      return Future<T>.error(const ArtworkStoreDisposed(), StackTrace.current);
+    }
+    final result = _fileOperations.then((_) {
+      // Disposal can begin while this operation waits its turn; a sweep started
+      // after shutdown could delete a reopened store's active files.
+      if (_disposed) throw const ArtworkStoreDisposed();
+      return operation();
+    });
     _fileOperations = result.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
@@ -202,6 +210,9 @@ class BilibiliArtwork
         await (_persistFile ?? _persist)(persisted, bytes);
         if (!_isRetained(cover)) await _deleteFileLocked(cover);
       });
+    } on ArtworkStoreDisposed {
+      // Shutdown deliberately rejected optional persistence; the downloaded
+      // bytes still render for the remaining lifetime of this provider.
     } catch (error, stack) {
       _report(error, stack, 'persisting downloaded album artwork');
     }
@@ -299,6 +310,8 @@ class BilibiliArtwork
     }
   }
 
+  /// Stops accepting work and cancels in-flight network requests. Queued
+  /// filesystem operations that have not started are rejected.
   void dispose() {
     _disposed = true;
     _cancel.cancel();
@@ -308,6 +321,14 @@ class BilibiliArtwork
     while (_waiting.isNotEmpty) {
       _waiting.removeFirst().completeError(StateError('Artwork unavailable'));
     }
+  }
+
+  /// Disposes, then completes once the filesystem operation that was already
+  /// running has finished. Await this before the same account artwork
+  /// directory is reopened by a replacement provider.
+  Future<void> shutdown() {
+    dispose();
+    return _fileOperations;
   }
 }
 
@@ -390,6 +411,8 @@ class _ArtworkImage extends ImageProvider<_ArtworkImage> {
   Future<void> _evictPersistedFile() async {
     try {
       await owner._deleteFile(cover);
+    } on ArtworkStoreDisposed {
+      // The provider is shutting down; its files belong to shutdown, not here.
     } catch (error, stack) {
       owner._report(error, stack, 'evicting invalid album artwork');
     }
