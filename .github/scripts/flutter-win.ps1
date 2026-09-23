@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "streaming", "video", "live", "frames", "build", "demo", "profile", "verify", "path")]
+    [ValidateSet("doctor", "bootstrap", "format", "analyze", "test", "integration", "decode", "streaming", "video", "live", "frames", "build", "demo", "profile", "verify", "ci", "path")]
     [string]$Action = "verify",
     [string]$SourceRoot = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
 )
@@ -150,10 +150,11 @@ function Invoke-ProductionBuild {
     Assert-ProductionAssets
 }
 
-if ($Action -ne "build") {
+if ($Action -notin @("build", "ci")) {
     Invoke-Checked $flutter @("pub", "get", "--enforce-lockfile")
 }
 switch ($Action) {
+    "ci" { & "$stage/.github/scripts/ci-windows.ps1" }
     "bootstrap" { }
     "format" { Invoke-Format }
     "analyze" { Invoke-Checked $flutter @("analyze") }

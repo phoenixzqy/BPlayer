@@ -74,6 +74,7 @@ Not implemented:
 - [User guide](docs/user-guide.md)
 - [Platform support](docs/platform-support.md)
 - [Signing and releases](docs/releases.md)
+- [Temporary local CI and pre-push setup](docs/local-validation.md)
 - [Branding and icon regeneration](assets/branding/README.md)
 
 Contributor and automated-agent guidance is intentionally canonical under

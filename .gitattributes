@@ -1,2 +1,5 @@
 # Y4M mixes text headers with raw pixel bytes; newline conversion corrupts it.
 *.y4m binary
+
+# Git for Windows must execute the hook with Unix line endings.
+.github/hooks/* text eol=lf

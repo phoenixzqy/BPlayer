@@ -46,6 +46,11 @@ process. This is test-host isolation, not a production playback workaround.
 
 ## Change-scoped inner loop
 
+Hosted CI is temporarily paused. Install the local pre-push hook from
+[`docs/local-validation.md`](../../../docs/local-validation.md) to run all
+preserved CI gates before pushing. This does not replace the change-scoped
+inner loop below or require the broader `verify` cycle on each push.
+
 Choose the smallest validation that proves the changed behavior. Do not run the
 full `verify` cycle merely because a file changed.
 
