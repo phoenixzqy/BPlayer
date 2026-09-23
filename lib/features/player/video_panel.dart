@@ -218,6 +218,8 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   static const _controlsTimeout = Duration(seconds: 5);
 
   final FocusNode _exitFullscreenFocusNode = FocusNode();
+  final FocusNode _speedFocusNode = FocusNode();
+  final GlobalKey<PopupMenuButtonState<double>> _speedMenuKey = GlobalKey();
   bool _locked = false;
   bool _fill = false;
   bool _leaving = false;
@@ -225,6 +227,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   bool _controlsFocused = false;
   double? _volumePreview;
   Timer? _controlsTimer;
+  late ThemeData _fullscreenTheme;
 
   @override
   void initState() {
@@ -240,6 +243,10 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _fullscreenTheme = _buildFullscreenTheme(
+      Theme.of(context),
+      highContrast: MediaQuery.highContrastOf(context),
+    );
     if (MediaQuery.accessibleNavigationOf(context)) {
       _controlsTimer?.cancel();
       _controlsVisible = true;
@@ -260,6 +267,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   void dispose() {
     _controlsTimer?.cancel();
     _exitFullscreenFocusNode.dispose();
+    _speedFocusNode.dispose();
     widget.player.removeListener(_changed);
     super.dispose();
   }
@@ -308,10 +316,20 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
     if (event is! KeyDownEvent || _controlsVisible) {
       return KeyEventResult.ignored;
     }
+    if (event.logicalKey == LogicalKeyboardKey.shiftLeft ||
+        event.logicalKey == LogicalKeyboardKey.shiftRight) {
+      return KeyEventResult.ignored;
+    }
     _showControls();
     if (event.logicalKey == LogicalKeyboardKey.tab) {
+      final reverse = HardwareKeyboard.instance.isShiftPressed;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _exitFullscreenFocusNode.requestFocus();
+        if (!mounted) return;
+        if (reverse) {
+          _speedFocusNode.requestFocus();
+        } else {
+          _exitFullscreenFocusNode.requestFocus();
+        }
       });
       return KeyEventResult.handled;
     }
@@ -331,7 +349,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
     final player = widget.player;
     final compactLandscape =
         constraints.maxWidth > constraints.maxHeight &&
-        constraints.maxHeight <= 420;
+        constraints.maxHeight <= 480;
     final volumeHeight = compactLandscape
         ? 64.0
         : (constraints.maxHeight * 0.24).clamp(120.0, 180.0);
@@ -393,22 +411,36 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
         ),
         ordered(
           13,
-          PopupMenuButton<double>(
+          Focus(
             key: const ValueKey('video-speed'),
-            tooltip: context.l10n.playbackSpeed,
-            enabled: !player.loading,
-            onSelected: (v) => perform(context, () => player.setRate(v)),
-            itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
-                .map(
-                  (v) => PopupMenuItem(
-                    value: v,
-                    child: Text(context.l10n.speedValue(v)),
-                  ),
-                )
-                .toList(),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(context.l10n.speedLabel(player.rate)),
+            focusNode: _speedFocusNode,
+            descendantsAreFocusable: false,
+            onKeyEvent: (_, event) {
+              if (event is KeyDownEvent &&
+                  (event.logicalKey == LogicalKeyboardKey.enter ||
+                      event.logicalKey == LogicalKeyboardKey.space)) {
+                _speedMenuKey.currentState?.showButtonMenu();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: PopupMenuButton<double>(
+              key: _speedMenuKey,
+              tooltip: context.l10n.playbackSpeed,
+              enabled: !player.loading,
+              onSelected: (v) => perform(context, () => player.setRate(v)),
+              itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
+                  .map(
+                    (v) => PopupMenuItem(
+                      value: v,
+                      child: Text(context.l10n.speedValue(v)),
+                    ),
+                  )
+                  .toList(),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(context.l10n.speedLabel(player.rate)),
+              ),
             ),
           ),
         ),
@@ -652,7 +684,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                       end: Alignment.bottomCenter,
                       colors: highContrast
                           ? const [Colors.black87, Colors.black]
-                          : const [Colors.transparent, Colors.black87],
+                          : const [Color(0xB3000000), Colors.black87],
                     ),
                   ),
                   child: bottomContent,
@@ -665,9 +697,10 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
     );
   }
 
-  ThemeData _fullscreenTheme(BuildContext context) {
-    final inherited = Theme.of(context);
-    final highContrast = MediaQuery.highContrastOf(context);
+  ThemeData _buildFullscreenTheme(
+    ThemeData inherited, {
+    required bool highContrast,
+  }) {
     final scheme = ColorScheme.fromSeed(
       seedColor: inherited.colorScheme.primary,
       secondary: inherited.colorScheme.secondary,
@@ -700,7 +733,8 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: _fullscreenTheme(context),
+    key: const ValueKey('video-fullscreen-theme'),
+    data: _fullscreenTheme,
     child: CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>

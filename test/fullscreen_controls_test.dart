@@ -27,6 +27,7 @@ Widget _videoApp(
   ThemeData? theme,
   bool highContrast = false,
   double bottomPadding = 0,
+  bool initiallyFullscreen = false,
 }) => MaterialApp(
   theme: theme,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -38,7 +39,12 @@ Widget _videoApp(
     ),
     child: child!,
   ),
-  home: Scaffold(body: PlayerView(player: player)),
+  home: Scaffold(
+    body: PlayerView(
+      player: player,
+      initialVideoFullscreen: initiallyFullscreen,
+    ),
+  ),
 );
 
 Future<PlayerController> _openFullscreen(
@@ -46,10 +52,11 @@ Future<PlayerController> _openFullscreen(
   ThemeData? theme,
   bool highContrast = false,
   double bottomPadding = 0,
+  bool enterAtTargetSize = false,
 }) async {
   final targetSize = tester.view.physicalSize;
   final startsLandscape = targetSize.width > targetSize.height;
-  if (startsLandscape) {
+  if (startsLandscape && !enterAtTargetSize) {
     tester.view.physicalSize = const Size(390, 844);
   }
   final player = PlayerController(
@@ -66,13 +73,16 @@ Future<PlayerController> _openFullscreen(
       theme: theme,
       highContrast: highContrast,
       bottomPadding: bottomPadding,
+      initiallyFullscreen: enterAtTargetSize,
     ),
   );
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.byKey(const ValueKey('video-fullscreen')));
-  await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
-  await tester.pumpAndSettle();
-  if (startsLandscape) {
+  if (!enterAtTargetSize) {
+    await tester.ensureVisible(find.byKey(const ValueKey('video-fullscreen')));
+    await tester.tap(find.byKey(const ValueKey('video-fullscreen')));
+    await tester.pumpAndSettle();
+  }
+  if (startsLandscape && !enterAtTargetSize) {
     tester.view.physicalSize = targetSize;
     await tester.pumpAndSettle();
   }
@@ -121,6 +131,8 @@ void main() {
     Size(700, 900),
     Size(1280, 800),
     Size(844, 390),
+    Size(844, 421),
+    Size(932, 430),
     Size(800, 360),
   ]) {
     testWidgets(
@@ -175,6 +187,27 @@ void main() {
         await _disposePlayer(tester, player);
       },
     );
+  }
+
+  for (final size in const [Size(844, 390), Size(800, 360)]) {
+    testWidgets('enters fullscreen directly from landscape at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final player = await _openFullscreen(tester, enterAtTargetSize: true);
+
+      expect(player.videoFullscreen.value, isTrue);
+      expect(
+        find.byKey(const ValueKey('video-fullscreen-controls')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      await _disposePlayer(tester, player);
+    });
   }
 
   testWidgets('decorated bottom deck ends at the safe viewport bottom', (
@@ -256,6 +289,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Shift+Tab reveals hidden controls at the final ordered control',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final player = await _openFullscreen(tester);
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(
+        find.byKey(const ValueKey('video-fullscreen-controls')),
+        findsNothing,
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('video-fullscreen-controls')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Focus>(find.byKey(const ValueKey('video-speed')))
+            .focusNode
+            ?.hasFocus,
+        isTrue,
+      );
+
+      await _disposePlayer(tester, player);
+    },
+  );
+
   for (final brightness in Brightness.values) {
     for (final highContrast in [false, true]) {
       testWidgets('fullscreen uses on-dark controls from $brightness '
@@ -299,9 +368,50 @@ void main() {
                     .decoration
                 as BoxDecoration;
         expect(topDecoration.border, highContrast ? isNotNull : isNull);
+        final bottomDecoration =
+            tester
+                    .widget<DecoratedBox>(
+                      find.byKey(
+                        const ValueKey('video-fullscreen-bottom-controls'),
+                      ),
+                    )
+                    .decoration
+                as BoxDecoration;
+        final gradient = bottomDecoration.gradient! as LinearGradient;
+        for (final scrim in gradient.colors) {
+          final worstCaseBackdrop = Color.alphaBlend(scrim, Colors.white);
+          final backdropLuminance = worstCaseBackdrop.computeLuminance();
+          expect(
+            (math.max(foreground, backdropLuminance) + .05) /
+                (math.min(foreground, backdropLuminance) + .05),
+            greaterThanOrEqualTo(highContrast ? 7 : 4.5),
+            reason: 'control text must contrast over a bright video frame',
+          );
+        }
 
         await _disposePlayer(tester, player);
       });
     }
   }
+
+  testWidgets('volume drag reuses the cached fullscreen theme', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final player = await _openFullscreen(tester);
+    final control = find.byKey(const ValueKey('video-volume-slider'));
+    final themeFinder = find.byKey(const ValueKey('video-fullscreen-theme'));
+    final themeBefore = tester.widget<Theme>(themeFinder).data;
+
+    await tester.drag(control, const Offset(0, -20));
+    await tester.pump();
+
+    expect(
+      identical(tester.widget<Theme>(themeFinder).data, themeBefore),
+      isTrue,
+    );
+
+    await _disposePlayer(tester, player);
+  });
 }
