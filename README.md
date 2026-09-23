@@ -468,6 +468,67 @@ flutter test integration_test/native_playback_test.dart -d windows --flavor demo
 flutter build windows --release
 ```
 
+### Pull request and visual regression checks
+
+`.github/workflows/ci.yml` runs on every PR targeting `main`, pushes to `main`,
+merge-queue requests, and manual dispatch. Its stable checks are **Application
+tests** and **Visual regression**. Both use Windows Server 2022 and the pinned
+Flutter SDK above. Application tests check formatting, analysis, the existing
+unit/contract/widget suite, the production asset boundary, release tooling, and
+native test-environment isolation. They do not run authenticated/live probes.
+
+The visual check compares 48 deliberate golden fixtures in
+`test/visual/goldens/` with Flutter's strict pixel comparator. It covers empty and
+populated Library, album, player, queue, Offline overview and chapter states,
+Discover, Settings, buffering, and playback-error screens. Every scene runs at
+390x844 and 1280x800 in English
+light mode and Chinese dark mode with 200% text. Album/player also run at 360x800
+with 200% English text and 700x900 in Chinese. The fixtures use an in-memory
+library, fake playback, fixed progress, and a vendored Latin/CJK font; no account,
+network artwork, audio hardware, or host-installed text font is required.
+
+The test-only `NotoSansSC.ttf` is the unmodified `NotoSansSC[wght].ttf` from
+[`google/fonts` at `e44c4b011a820c2cbe2fd2cfa8052037d7edb571`](https://github.com/google/fonts/tree/e44c4b011a820c2cbe2fd2cfa8052037d7edb571/ofl/notosanssc),
+under the adjacent SIL Open Font License (`test/visual/fonts/OFL.txt`). Its
+SHA-256 is asserted by the suite. It is not a Flutter application asset and is
+not shipped in production.
+
+Missing baselines and pixel differences fail the job. On mismatch, download the
+`visual-differences-*` Actions artifact for expected, actual, and diff images.
+CI never regenerates baselines or accepts a percentage of changed pixels.
+These are Flutter widget snapshots, not native-window screenshots or evidence
+of mobile lifecycle behavior. Existing responsive/interaction tests complement
+the pixel checks.
+
+To compare locally on Windows with the pinned SDK, from the repository root:
+
+```powershell
+flutter pub get --enforce-lockfile
+flutter test --no-pub --flavor demo --tags visual test/visual
+```
+
+For an intentional visual change, update only the affected cases, inspect every
+changed PNG, and commit the reviewed baselines with the change:
+
+```powershell
+flutter test --no-pub --flavor demo --tags visual test/visual `
+  --plain-name compact-en-light-player --update-goldens
+```
+
+From WSL, `.github/scripts/flutter-win.sh bootstrap` stages the checkout and
+`.github/scripts/flutter-win.sh path` prints the isolated Windows directory.
+Run the commands there and copy only reviewed golden baselines back to the
+checkout. Golden tests are Windows-only; ordinary Linux tests do not validate
+these baselines. SDK/font upgrades require reviewing their visual impact.
+
+**Merge enforcement:** the workflow reports failing checks, but reporting alone
+does not prevent merging. Once the private repository's GitHub plan supports
+branch protection/rulesets, require **Application tests** and **Visual regression**
+from GitHub Actions on `main`, preserving any other protection rules. Until
+then, merges must be held manually when either check fails. PR jobs have
+read-only repository permissions, do not receive release secrets, and do not
+write or automatically approve baseline changes.
+
 ### Production and demo builds
 
 The default entry point is `lib/main.dart`; a normal release excludes the

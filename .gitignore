@@ -8,6 +8,8 @@ build/
 .pub-cache/
 __pycache__/
 coverage/
+test/visual/failures/
+test/visual/goldens/failures/
 lib/l10n/generated/
 *.log
 *.pfx

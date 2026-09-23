@@ -1,0 +1,2 @@
+# Y4M mixes text headers with raw pixel bytes; newline conversion corrupts it.
+*.y4m binary
