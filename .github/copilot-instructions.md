@@ -11,6 +11,11 @@ Albums are local application data. Persist stable Bilibili identities such as
 `bvid` and `cid`, never temporary CDN playback URLs. Resolve a fresh playback
 URL immediately before streaming unless a permitted local download is present.
 
+Production navigation requires a verified Bilibili account. Scope preferences,
+databases, downloads, and staged restores to that account's `mid`; close the old
+workspace before opening another. Logout retains local account data, but never
+expose it to another account or automatically assign unowned legacy data.
+
 ## Required skills
 
 - Use `.github/skills/flutter-dev-cycle` to select validation appropriate to each

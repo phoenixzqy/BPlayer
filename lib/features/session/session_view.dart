@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
 import '../../core/preferences.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/brand_mark.dart';
@@ -15,10 +16,12 @@ class SessionView extends StatelessWidget {
     required this.session,
     this.settings,
     this.backup,
+    this.loginOnly = false,
   });
   final SessionController session;
   final SettingsController? settings;
   final BackupController? backup;
+  final bool loginOnly;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -31,7 +34,9 @@ class SessionView extends StatelessWidget {
             const SizedBox(width: 16),
             Expanded(
               child: Text(
-                context.l10n.settingsHeading,
+                loginOnly
+                    ? context.l10n.accountLoginHeading
+                    : context.l10n.settingsHeading,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
@@ -221,10 +226,11 @@ class SessionView extends StatelessWidget {
                       onPressed: () => perform(context, session.restore),
                       child: Text(context.l10n.checkSession),
                     ),
-                    TextButton(
-                      onPressed: () => perform(context, session.logout),
-                      child: Text(context.l10n.logout),
-                    ),
+                    if (!loginOnly)
+                      TextButton(
+                        onPressed: () => perform(context, session.logout),
+                        child: Text(context.l10n.logout),
+                      ),
                   ],
                 ),
               ],

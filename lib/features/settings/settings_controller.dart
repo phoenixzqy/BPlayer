@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../core/models.dart';
 import '../../core/preferences.dart';
 
@@ -8,6 +11,8 @@ class SettingsController extends ChangeNotifier {
   Locale _locale = const Locale('en');
   Locale get locale => _locale;
   bool _saving = false;
+  bool _closed = false;
+  Completer<void>? _saveDone;
   bool get saving => _saving;
   AppearancePreferences _appearance = const AppearancePreferences();
   AppPalette get palette => _appearance.palette;
@@ -33,6 +38,9 @@ class SettingsController extends ChangeNotifier {
     AppPalette? palette,
     AppBrightness? brightness,
   }) async {
+    if (_closed) {
+      throw const AppFailure.localized(MessageKey.settingsSaveFailed);
+    }
     if (_saving) return;
     final next = AppearancePreferences(
       palette: palette ?? _appearance.palette,
@@ -43,6 +51,7 @@ class SettingsController extends ChangeNotifier {
       return;
     }
     _saving = true;
+    _saveDone = Completer<void>();
     notifyListeners();
     try {
       final preferences = store;
@@ -56,14 +65,19 @@ class SettingsController extends ChangeNotifier {
       throw const AppFailure.localized(MessageKey.settingsSaveFailed);
     } finally {
       _saving = false;
-      notifyListeners();
+      _saveDone!.complete();
+      if (!_closed) notifyListeners();
     }
   }
 
   Future<void> setLanguage(String code) async {
+    if (_closed) {
+      throw const AppFailure.localized(MessageKey.settingsSaveFailed);
+    }
     if (_saving || code == _locale.languageCode) return;
     if (code != 'en' && code != 'zh') throw ArgumentError.value(code);
     _saving = true;
+    _saveDone = Completer<void>();
     notifyListeners();
     try {
       await store?.writeLanguage(code);
@@ -72,7 +86,19 @@ class SettingsController extends ChangeNotifier {
       throw const AppFailure.localized(MessageKey.settingsSaveFailed);
     } finally {
       _saving = false;
-      notifyListeners();
+      _saveDone!.complete();
+      if (!_closed) notifyListeners();
     }
+  }
+
+  Future<void> finishSaving() async {
+    _closed = true;
+    if (_saving) await _saveDone!.future;
+  }
+
+  @override
+  void dispose() {
+    _closed = true;
+    super.dispose();
   }
 }

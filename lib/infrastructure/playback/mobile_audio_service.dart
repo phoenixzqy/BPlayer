@@ -8,11 +8,12 @@ import 'package:flutter/services.dart';
 import '../../core/mobile_audio.dart';
 import '../../features/player/mobile_audio_coordinator.dart';
 
-/// App-lifetime owner. Never dispose this on app pause or screen lock.
+/// Account binding to the app-lifetime platform handler. Keep it across pauses.
 class MobileAudioService {
   MobileAudioService._(this.handler, this._coordinator);
+  static SwitchAudioHandler? _platformHandler;
 
-  /// Call once, before exposing player controls. Both dependencies remain owned
+  /// Bind once per account, before exposing controls. Dependencies remain owned
   /// by AppServices; dispose this binding before the controller and session.
   static Future<MobileAudioService?> initialize({
     required MobileMediaPlayer player,
@@ -29,8 +30,14 @@ class MobileAudioService {
       session: session,
       networkLock: networkLock,
       initializePlatform: (handler) async {
-        await AudioService.init<BPlayerAudioHandler>(
-          builder: () => handler,
+        final existing = _platformHandler;
+        if (existing != null) {
+          existing.inner = handler;
+          return;
+        }
+        final switcher = SwitchAudioHandler(handler);
+        await AudioService.init<SwitchAudioHandler>(
+          builder: () => switcher,
           config: AudioServiceConfig(
             androidNotificationChannelId: 'dev.bplayer.playback',
             androidNotificationChannelName: notificationChannelName,
@@ -40,6 +47,7 @@ class MobileAudioService {
             androidNotificationIcon: 'drawable/ic_stat_audio',
           ),
         );
+        _platformHandler = switcher;
       },
     );
   }
@@ -75,6 +83,10 @@ class MobileAudioService {
   Future<void> dispose() async {
     await _coordinator.dispose();
     await handler.close();
+    final platform = _platformHandler;
+    if (platform != null && identical(platform.inner, handler)) {
+      platform.inner = BaseAudioHandler();
+    }
   }
 }
 

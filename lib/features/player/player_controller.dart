@@ -200,6 +200,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   int _lastSavedSecond = -1;
   int _generation = 0;
   bool _closed = false;
+  final Completer<void> _closing = Completer<void>();
   bool _streamRetryUsed = false;
   bool _retryAfterOpen = false;
   bool _openFailed = false;
@@ -316,7 +317,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     final done = _transitionDone = Completer<void>();
     notifyListeners();
     try {
-      await action();
+      // Mark the transition on its own zone so work running inside it can tell
+      // that awaiting this barrier would deadlock on itself.
+      await runZoned(action, zoneValues: {#bplayerTransition: done});
     } finally {
       if (_openFailed && !_closed) {
         try {
@@ -740,6 +743,29 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     if (_openFailed) throw const _EngineOpenFailed();
   }
 
+  /// Stops waiting for a provider request that closure cannot abort, so a
+  /// transition drains on shutdown instead of outliving the workspace. A late
+  /// reply is discarded; it can no longer reach the engine.
+  Future<PlaybackSource> _untilClosed(Future<PlaybackSource> request) {
+    if (_closed) {
+      request.ignore();
+      return Future.error(const _OpenCancelled());
+    }
+    final result = Completer<PlaybackSource>();
+    request.then(
+      (value) {
+        if (!result.isCompleted) result.complete(value);
+      },
+      onError: (Object error, StackTrace trace) {
+        if (!result.isCompleted) result.completeError(error, trace);
+      },
+    );
+    _closing.future.then((_) {
+      if (!result.isCompleted) result.completeError(const _OpenCancelled());
+    });
+    return result.future;
+  }
+
   Future<void> _open({
     bool retry = false,
     bool playAfter = true,
@@ -809,9 +835,11 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
             );
       position.value = resume;
       final provider = resolver;
-      final source = provider is ModePlaybackResolver
-          ? await provider.resolveForMode(track, _mediaMode)
-          : await resolver.resolve(track);
+      final source = await _untilClosed(
+        provider is ModePlaybackResolver
+            ? provider.resolveForMode(track, _mediaMode)
+            : resolver.resolve(track),
+      );
       _checkOpen(generation);
       await engine.open(source, initialPosition: resume);
       _checkOpen(generation);
@@ -1163,18 +1191,57 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     }
   }
 
-  Future<void> shutdown() async {
+  Future<void> shutdown() => _shutdownOperation ??= _shutdown();
+
+  Future<void>? _shutdownOperation;
+
+  Future<void> _shutdown() async {
     _closed = true;
     ++_playbackRevision;
     ++_pauseGeneration;
     ++_generation;
     _sleep?.cancel();
-    for (final s in _subscriptions) {
-      await s.cancel();
+    if (!_closing.isCompleted) _closing.complete();
+    try {
+      // Cancel the native operation the engine is executing so an in-flight
+      // open or seek observes the closed generation and completes its barrier
+      // instead of racing engine disposal.
+      await engine.stop();
+    } catch (value) {
+      // A broken engine can refuse to stop. Record that failure and continue:
+      // teardown must still drain and release every resource.
+      _setException(value, MessageKey.playbackFailed);
     }
-    await persist();
-    await audioFocus?.deactivate();
-    await engine.dispose();
+    try {
+      await _drainTransition();
+    } finally {
+      try {
+        for (final s in _subscriptions) {
+          await s.cancel();
+        }
+      } finally {
+        try {
+          await engine.dispose();
+          await persist();
+        } finally {
+          await audioFocus?.deactivate();
+        }
+      }
+    }
+  }
+
+  /// Waits for the active transition to finish. Closure already invalidated
+  /// every generation, so no further transition can start and the wait is
+  /// bounded by the running transition's completion or cancellation.
+  Future<void> _drainTransition() async {
+    final self = Zone.current[#bplayerTransition];
+    var pending = _transitionDone;
+    while (pending != null && !identical(pending, self)) {
+      await pending.future;
+      final next = _transitionDone;
+      if (identical(next, pending)) break;
+      pending = next;
+    }
   }
 
   @override

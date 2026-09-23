@@ -22,6 +22,10 @@ abstract interface class SessionGateway {
   Future<void> logout();
 }
 
+abstract interface class IdentifiedSessionGateway implements SessionGateway {
+  String? get accountId;
+}
+
 abstract interface class SessionVault {
   Future<String?> read();
   Future<void> write(String value);

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../../core/contracts.dart';
 import '../../core/models.dart';
 import '../../core/artwork.dart';
@@ -95,7 +96,7 @@ class LibraryController extends ChangeNotifier {
   Album? selected;
   Future<void> load() async {
     albums = await repository.loadAlbums();
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   void select(Album? album) {
@@ -109,6 +110,7 @@ class LibraryController extends ChangeNotifier {
     CoverUri? cover,
     AlbumProvenance? provenance,
   ]) async {
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
     if (albums.length >= 200) {
       throw const AppFailure.localized(MessageKey.albumLimit);
     }
@@ -124,11 +126,12 @@ class LibraryController extends ChangeNotifier {
     await repository.saveAlbum(album);
     albums = [album, ...albums];
     selected = album;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
     return album;
   }
 
   Future<void> update(Album album) async {
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
     final previous = albums.where((a) => a.id == album.id).firstOrNull;
     if (previous?.provenance != null && album.provenance != null) {
       final current = album.tracks.map(sourceTrackIdentity).toSet();
@@ -143,7 +146,7 @@ class LibraryController extends ChangeNotifier {
     await repository.saveAlbum(album);
     albums = albums.map((a) => a.id == album.id ? album : a).toList();
     if (selected?.id == album.id) selected = album;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> merge(Album album, List<Track> incoming) async {
@@ -159,11 +162,12 @@ class LibraryController extends ChangeNotifier {
     await repository.deleteAlbum(album.id);
     albums = albums.where((a) => a.id != album.id).toList();
     if (selected?.id == album.id) selected = null;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> importFiles({String? title}) async {
     final tracks = await picker.pick();
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
     if (tracks.isNotEmpty) {
       await create(title ?? MessageKey.localListening.diagnostic, tracks);
     }

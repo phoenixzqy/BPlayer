@@ -56,17 +56,41 @@ resolved. Mobile background/headset/vehicle integration still needs native
 builds and physical-device validation. See the
 [0.7.0 delivery notes](plan/visual-upgrade.md#delivery-070).
 
-## Listen without an account
+## Sign in and listen
 
 1. Extract the Windows ZIP and launch `Release\bplayer.exe`. Keep the complete
    bundle together, not an EXE copied alone. Windows machines without the
    Microsoft Visual C++ x64 runtime need the supported Microsoft redistributable.
-2. Use **Import audio or video** for your own supported media files.
+2. Sign in with Bilibili using the login page. Until a session is verified,
+   only that page is available: there is no library, player, settings, or backup
+   navigation. Then use **Import audio or video** for your own supported media files.
    Local imports reference the selected files; moving a file makes it unavailable.
 3. Open a chapter menu → **Save offline** to copy authorized local audio
    into app-private storage. **Offline** shows state and removes copies.
 4. Close and reopen: albums, track order, bookmarks, and listening position remain.
    Restoring a session never starts audio automatically.
+
+### Account-local storage (breaking change)
+
+Each verified Bilibili `mid` owns a separate
+`accounts/bilibili/<mid>/` directory under application support storage. Its SQLite
+library, listening history, bookmarks, local creator favorites, preferences,
+offline audio/partials, and staged backup restores are isolated together.
+Logout stops playback and transfers and unloads the workspace without deleting
+it. Signing back into the same account restores it; another account cannot browse
+it. Credentials remain in platform secure storage, not these directories.
+Only one account workspace is open at a time; startup opens none until login
+validation succeeds. A network failure on cold startup leaves the login gate
+closed, with a retry/check-session action. A transient maintenance failure after
+successful login preserves that account's active workspace.
+
+Older builds used unowned shared data. This release deliberately does not
+automatically migrate, attach, or delete the old root-level database, preferences,
+offline directory, or pending restore. Accounts start fresh rather than risk
+revealing someone else's data. An explicitly selected backup can still be
+imported into the currently signed-in account; downloads and credentials are
+never restored from an archive. The separate developer demo retains its
+explicitly isolated storage and does not bypass the production login gate.
 
 The production app starts with live Bilibili discovery. It includes no bundled
 demo recordings, demo provider, fixture entry points, or demo picker.
@@ -149,8 +173,8 @@ Open **Discover -> Following** and sync your existing Bilibili following list.
 The signed-in account is identified automatically; no own-account UID is needed.
 Select a creator to browse **Videos** or **Playlists**, then preview/import into
 a local album using the same chapter-selection workflow as search. Search
-results and playlist previews also link directly to the creator page; public
-creator content remains browsable while signed out, and Back restores the
+results and playlist previews also link directly to the creator page within
+the signed-in workspace, and Back restores the
 original search position.
 
 Lists are paginated and retain only the current page: 50 followed creators,
@@ -166,8 +190,8 @@ becoming an empty successful result.
 
 Star a creator to save an explicit **Local favorite**. Unlike the account's
 following pages, these bookmarks (creator UID, display name and avatar) persist
-on this device across logout and account changes. **Local favorites** filters
-all saved creators across pages, is accessible while signed out, and never
+on this device for that account across logout. **Local favorites** filters
+that account's saved creators across pages after sign-in, and never
 changes Bilibili follow relationships. The list is limited to 200; unstar to
 remove one. Unsaved following-page data is still cleared on account changes.
 
