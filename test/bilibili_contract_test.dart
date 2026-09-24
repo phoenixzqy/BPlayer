@@ -110,6 +110,42 @@ void main() {
       await expectLater(catalog.search('audio'), throwsA(isA<AppFailure>()));
     },
   );
+  test(
+    'video search reports malformed pagination as a protocol failure',
+    () async {
+      var payload = <String, dynamic>{'result': <Object>[], 'numPages': 1};
+      final api = BilibiliApi(
+        Dio()
+          ..httpClientAdapter = FixtureAdapter(
+            (options) => options.uri.path.endsWith('/nav')
+                ? response(navData, code: -101)
+                : response(payload),
+          ),
+      );
+      final catalog = BilibiliCatalog(api, WbiSigner(api));
+
+      for (final invalid in [
+        {'result': <String, dynamic>{}, 'numPages': 1},
+        {'result': <Object>[], 'numPages': 'two'},
+        {'result': <Object>[], 'numPages': -1},
+        {'result': <Object>[], 'numPages': 1.5},
+        {'numPages': 1},
+        {'result': <Object>[]},
+      ]) {
+        payload = invalid;
+        await expectLater(
+          catalog.search('audio'),
+          throwsA(
+            isA<AppFailure>().having(
+              (failure) => failure.presentation.key,
+              'message key',
+              MessageKey.unexpectedResponse,
+            ),
+          ),
+        );
+      }
+    },
+  );
   for (final host in ['passport.bilibili.com', 'account.bilibili.com']) {
     test('QR generation accepts the verified $host login origin', () async {
       final api = BilibiliApi(
