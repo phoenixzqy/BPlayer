@@ -54,6 +54,8 @@ The local runner limits tooling tests to 5 minutes, source-size checks to
 1 minute, and the complete Windows CI stage (including staging/setup) to
 45 minutes. Timeout exits with status 124; Ctrl+C or termination exits with
 status 130 and a cancellation message, not a Python traceback.
+The hook clears Git's repository-local environment before invoking the runner,
+so nested test repositories cannot inherit the checkout's Git metadata.
 The runner owns its subprocesses: POSIX stages run in separate process groups,
 and Windows CI runs in a kill-on-close Windows Job Object. A private control
 pipe stops the Windows job when the parent cancels or disappears, including

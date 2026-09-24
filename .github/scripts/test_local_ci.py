@@ -105,7 +105,19 @@ class PushTargetTest(unittest.TestCase):
     def test_real_git_push_is_blocked_by_hook_failure(self):
         scripts = self.root / ".github" / "scripts"
         scripts.mkdir(parents=True)
-        (scripts / "local_ci.py").write_text("raise SystemExit(17)\n")
+        (scripts / "local_ci.py").write_text(
+            "import os\n"
+            "from pathlib import Path\n"
+            "import subprocess\n"
+            "import tempfile\n"
+            "assert 'GIT_DIR' not in os.environ\n"
+            "assert 'GIT_WORK_TREE' not in os.environ\n"
+            "assert 'GIT_INDEX_FILE' not in os.environ\n"
+            "with tempfile.TemporaryDirectory() as directory:\n"
+            "    subprocess.run(['git', 'init', '--quiet', directory], check=True)\n"
+            "    assert Path(directory, '.git').is_dir()\n"
+            "raise SystemExit(17)\n"
+        )
         self.git(
             "config", "core.hooksPath", str(local_ci.ROOT / ".github" / "hooks"),
         )
