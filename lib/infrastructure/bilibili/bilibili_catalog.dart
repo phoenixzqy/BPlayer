@@ -143,7 +143,15 @@ class BilibiliCatalog
         'page_size': 20,
       }),
     );
-    final items = result['result'] as List? ?? [];
+    final items = result['result'];
+    final numPages = result['numPages'];
+    if (items is! List ||
+        numPages is! num ||
+        !numPages.isFinite ||
+        numPages < 0 ||
+        numPages % 1 != 0) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
     return SearchPage(
       items
           .whereType<Map>()
@@ -153,7 +161,7 @@ class BilibiliCatalog
           // Community search/search_response.md reviewed 2026-09-21.
           .map((item) => _summary(item, includeSearchMetadata: true))
           .toList(),
-      hasMore: page < (result['numPages'] as num? ?? 1) && page < 25,
+      hasMore: page < numPages && page < 25,
     );
   }
 
