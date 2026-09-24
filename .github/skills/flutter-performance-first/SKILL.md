@@ -5,7 +5,7 @@ description: Design, implement, measure, and review BPlayer Flutter code with st
 
 # Flutter performance-first development
 
-This skill adapts the performance-first discipline from Voltix to Flutter:
+This skill adapts the performance-first discipline from zai to Flutter:
 define a budget before implementation, keep idle work asleep, bound every
 resource, measure representative behavior, and reject regressions rather than
 optimizing after features accumulate.

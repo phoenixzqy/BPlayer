@@ -10,7 +10,7 @@ player controls, artwork, animation, responsive behavior, or any visible state.
 Skip it for provider, persistence, playback-engine, and refactoring changes that
 cannot alter pixels.
 
-This follows the useful separation in Voltix's screenshot skills:
+This follows the useful separation in zai's screenshot skills:
 
 - automated snapshots are regression evidence;
 - a screenshot is human-reviewable evidence;
