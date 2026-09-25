@@ -5,26 +5,32 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
     if (message.toLowerCase().contains('audio device')) {
       return MessageKey.noAudioDevice;
     }
-    if (RegExp(r'\bHTTP\s*401\b', caseSensitive: false).hasMatch(message)) {
+    if (RegExp(
+      r'\bHTTP(?:\s+error)?\s+401\b',
+      caseSensitive: false,
+    ).hasMatch(message)) {
       return MessageKey.loginRequired;
     }
     final expired = RegExp(
       r'\bexpired\b',
       caseSensitive: false,
     ).hasMatch(message);
-    if (RegExp(r'\bHTTP\s*403\b', caseSensitive: false).hasMatch(message) &&
+    if (RegExp(
+          r'\bHTTP(?:\s+error)?\s+403\b',
+          caseSensitive: false,
+        ).hasMatch(message) &&
         !expired) {
       return MessageKey.restrictedContent;
     }
     if (RegExp(
-          r'\bHTTP\s*(404|410)\b',
+          r'\bHTTP(?:\s+error)?\s+(404|410)\b',
           caseSensitive: false,
         ).hasMatch(message) &&
         !expired) {
       return MessageKey.itemUnavailable;
     }
     if (RegExp(
-      r'\bHTTP\s*(403|410)\b.*\bexpired\b|\bHTTP\s*(408|500|502|503|504)\b|\bexpired\b|tcp:|connection|timed out|timeout|network is unreachable|broken pipe|reset by peer|host is (?:down|unreachable)',
+      r'\bHTTP(?:\s+error)?\s+(408|500|502|503|504)\b|\bexpired\b|tcp:|connection|timed out|timeout|network is unreachable|broken pipe|reset by peer|host is (?:down|unreachable)',
       caseSensitive: false,
     ).hasMatch(message)) {
       return MessageKey.networkFailed;

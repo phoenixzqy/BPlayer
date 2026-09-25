@@ -187,7 +187,7 @@ void main() {
     offline.dispose();
   });
   for (final failure in [
-    'HTTP error 403 Forbidden',
+    'HTTP error 403 Forbidden: URL expired',
     'tcp: connection reset by peer',
   ]) {
     testWidgets(
@@ -224,29 +224,26 @@ void main() {
       },
     );
   }
-  test(
-    'album edits are local snapshots and merging preserves order without duplicates',
-    () async {
-      final repo = MemoryLibrary();
-      final library = LibraryController(repo, FakePicker(), DemoCatalog());
-      final album = await library.create('Mine', [
-        DemoCatalog.decoderTracks.first,
-      ]);
-      await library.merge(album, DemoCatalog.decoderTracks);
-      expect(library.selected!.tracks.length, 2);
-      await library.update(
-        library.selected!.copyWith(
-          title: 'Edited',
-          tracks: library.selected!.tracks.reversed.toList(),
-        ),
-      );
-      await library.load();
-      expect(library.albums.single.title, 'Edited');
-      expect(library.albums.single.tracks.first.id, 'demo:2');
-      expect(DemoCatalog.decoderTracks.first.id, 'demo:1');
-      library.dispose();
-    },
-  );
+  test('album edits are local snapshots and merging preserves order without duplicates', () async {
+    final repo = MemoryLibrary();
+    final library = LibraryController(repo, FakePicker(), DemoCatalog());
+    final album = await library.create('Mine', [
+      DemoCatalog.decoderTracks.first,
+    ]);
+    await library.merge(album, DemoCatalog.decoderTracks);
+    expect(library.selected!.tracks.length, 2);
+    await library.update(
+      library.selected!.copyWith(
+        title: 'Edited',
+        tracks: library.selected!.tracks.reversed.toList(),
+      ),
+    );
+    await library.load();
+    expect(library.albums.single.title, 'Edited');
+    expect(library.albums.single.tracks.first.id, 'demo:2');
+    expect(DemoCatalog.decoderTracks.first.id, 'demo:1');
+    library.dispose();
+  });
   test(
     'album artwork lifecycle follows complete persisted library changes',
     () async {

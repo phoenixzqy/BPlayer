@@ -102,6 +102,7 @@ void main() {
   for (final message in [
     'HTTP 401 https://media.example/audio',
     'HTTP 403 https://media.example/audio',
+    'HTTP error 403 Forbidden https://media.example/audio',
     'https://media.example/audio: decoder failed',
   ]) {
     testWidgets('access or URL-only engine failure is terminal: $message', (
