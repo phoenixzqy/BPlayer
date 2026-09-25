@@ -99,6 +99,30 @@ void main() {
     expect(player.loading, isFalse);
   });
 
+  for (final message in [
+    'HTTP 401 https://media.example/audio',
+    'HTTP 403 https://media.example/audio',
+    'https://media.example/audio: decoder failed',
+  ]) {
+    testWidgets('access or URL-only engine failure is terminal: $message', (
+      tester,
+    ) async {
+      final engine = FakeEngine();
+      final resolver = _Resolver();
+      final player = PlayerController(engine, resolver, MemoryLibrary());
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([_track], 0);
+      engine.errorController.add(message);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 15));
+      expect(resolver.calls, 1);
+      expect(player.errorMessage, isNotNull);
+    });
+  }
+
   testWidgets('errors emitted during every engine open exhaust three retries', (
     tester,
   ) async {
@@ -261,6 +285,7 @@ void main() {
     MessageKey.riskRejected,
     MessageKey.restrictedContent,
     MessageKey.itemUnavailable,
+    MessageKey.requestRejected,
   ]) {
     testWidgets('$key is terminal without retries', (tester) async {
       final resolver = _Resolver()..failure = AppFailure.localized(key);

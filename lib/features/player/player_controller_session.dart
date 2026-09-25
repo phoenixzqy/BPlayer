@@ -9,16 +9,7 @@ extension _PlayerControllerSessionOperations on PlayerController {
     _lastPlayPauseGeneration = -1;
     _loaded = false;
     _openFailed = true;
-    _setError(
-      message.toLowerCase().contains('audio device')
-          ? MessageKey.noAudioDevice
-          : RegExp(
-              r'tcp:|https?:|HTTP|connection|timed out',
-              caseSensitive: false,
-            ).hasMatch(message)
-          ? MessageKey.networkFailed
-          : MessageKey.decodeFailed,
-    );
+    _setError(_engineFailureKey(message));
     if (_queueStreamRetry(message)) {
       if (!_opening) {
         unawaited(

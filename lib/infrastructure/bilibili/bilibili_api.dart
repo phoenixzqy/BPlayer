@@ -104,10 +104,33 @@ class BilibiliApi {
         ),
       );
     } on DioException catch (e) {
-      if (e.response?.statusCode == 412 || e.response?.statusCode == 429) {
-        throw const AppFailure.localized(MessageKey.riskControl);
+      final status = e.response?.statusCode;
+      if (status != null) {
+        throw switch (status) {
+          401 => const AppFailure.localized(MessageKey.loginRequired),
+          403 => const AppFailure.localized(MessageKey.restrictedContent),
+          404 || 410 => const AppFailure.localized(MessageKey.itemUnavailable),
+          412 || 429 => const AppFailure.localized(MessageKey.riskControl),
+          408 ||
+          500 ||
+          502 ||
+          503 ||
+          504 => const AppFailure.localized(MessageKey.networkFailed),
+          _ => AppFailure.localized(
+            MessageKey.requestRejected,
+            arguments: {'code': '$status'},
+          ),
+        };
       }
-      throw const AppFailure.localized(MessageKey.networkFailed);
+      throw switch (e.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.connectionError => const AppFailure.localized(
+          MessageKey.networkFailed,
+        ),
+        _ => const AppFailure.localized(MessageKey.providerUnavailable),
+      };
     }
   }
 
