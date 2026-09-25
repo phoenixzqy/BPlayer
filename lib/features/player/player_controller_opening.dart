@@ -37,11 +37,12 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     final track = current;
     if (track == null || _closed) return;
     if (!retry) {
-      _streamRetryUsed = false;
+      _streamRetryAttempts = 0;
       _openSequencePlayed = false;
     }
     final previousOwner = _historyOwner;
     final pendingSeek = _pendingSeek;
+    _healthyStreamSince = null;
     _retryAfterOpen = false;
     _openFailed = false;
     _completedTrackId = null;
@@ -134,21 +135,15 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     } catch (e) {
       _loaded = false;
       if (!_openFailed) {
-        if (current?.kind == SourceKind.bilibili &&
-            _refreshableStreamFailure('$e') &&
-            !_streamRetryUsed) {
-          _streamRetryUsed = true;
-          _retryAfterOpen = true;
-        }
+        _queueStreamRetry(e);
         _setException(e, MessageKey.playbackFailed);
       }
       _openFailed = true;
     }
     if (_retryAfterOpen && !_closed) {
-      await _open(
-        retry: true,
+      await _retryStream(
         playAfter: playAfter && pauseGeneration == _pauseGeneration,
-        preservePosition: preservePosition,
+        pauseGeneration: pauseGeneration,
       );
     }
     if (!_retryAfterOpen) _heardTarget = null;
@@ -202,6 +197,7 @@ extension _PlayerControllerOpeningOperations on PlayerController {
 
   Future<void> _seek(Duration value) async {
     if (current == null) return;
+    _healthyStreamSince = null;
     // Native play replies can arrive before the public playing event. Preserve
     // the accepted play intent across our temporary pause, not a lagging event.
     final resumePlaying = _lastPlayPauseGeneration == _pauseGeneration;
@@ -236,12 +232,7 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     } catch (value) {
       _loaded = false;
       if (!_openFailed) {
-        if (current?.kind == SourceKind.bilibili &&
-            _refreshableStreamFailure('$value') &&
-            !_streamRetryUsed) {
-          _streamRetryUsed = true;
-          _retryAfterOpen = true;
-        }
+        _queueStreamRetry(value);
         _setException(value, MessageKey.playbackFailed);
       }
       _openFailed = true;
@@ -249,9 +240,9 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     if (_closed) return;
     await persist();
     if (_retryAfterOpen) {
-      await _open(
-        retry: true,
+      await _retryStream(
         playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
+        pauseGeneration: pauseGeneration,
       );
     }
   }

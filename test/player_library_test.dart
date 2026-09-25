@@ -187,34 +187,42 @@ void main() {
     offline.dispose();
   });
   for (final failure in [
-    'HTTP error 403 Forbidden',
+    'HTTP error 403 Forbidden: URL expired',
     'tcp: connection reset by peer',
   ]) {
-    test('a refreshable CDN failure resolves once for $failure', () async {
-      final resolver = CountingResolver();
-      final engine = FakeEngine();
-      final player = PlayerController(engine, resolver, MemoryLibrary());
-      await player.start(const [
-        Track(
-          id: 'b',
-          title: 'Live',
-          kind: SourceKind.bilibili,
-          source: 'BV1xx411c7mD',
-        ),
-      ], 0);
-      engine.positionController.add(const Duration(seconds: 42));
-      engine.errorController.add(failure);
-      await Future<void>.delayed(Duration.zero);
-      expect(resolver.calls, 2);
-      expect(engine.sought, const Duration(seconds: 42));
-      expect(player.error, isNull);
-      engine.errorController.add(failure);
-      await Future<void>.delayed(Duration.zero);
-      expect(resolver.calls, 2);
-      expect(player.error, isNotNull);
-      await player.shutdown();
-      player.dispose();
-    });
+    testWidgets(
+      'a refreshable CDN failure resolves with backoff for $failure',
+      (tester) async {
+        final resolver = CountingResolver();
+        final engine = FakeEngine();
+        final player = PlayerController(engine, resolver, MemoryLibrary());
+        addTearDown(() async {
+          await player.shutdown();
+          player.dispose();
+        });
+        await player.start(const [
+          Track(
+            id: 'b',
+            title: 'Live',
+            kind: SourceKind.bilibili,
+            source: 'BV1xx411c7mD',
+          ),
+        ], 0);
+        engine.positionController.add(const Duration(seconds: 42));
+        for (final seconds in [2, 4, 8]) {
+          engine.errorController.add(failure);
+          await tester.pump();
+          await tester.pump(Duration(seconds: seconds));
+          expect(engine.sought, const Duration(seconds: 42));
+          expect(player.error, isNull);
+        }
+        expect(resolver.calls, 4);
+        engine.errorController.add(failure);
+        await tester.pump();
+        expect(resolver.calls, 4);
+        expect(player.error, isNotNull);
+      },
+    );
   }
   test(
     'album edits are local snapshots and merging preserves order without duplicates',

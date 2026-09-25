@@ -12,6 +12,7 @@ import '../../core/video_output.dart';
 
 part 'player_controller_opening.dart';
 part 'player_controller_queue.dart';
+part 'player_controller_recovery.dart';
 part 'player_controller_session.dart';
 
 enum PlaybackLocation { offline, streaming }
@@ -40,11 +41,13 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
       }),
       engine.playing.listen((v) {
         if (_closed) return;
+        if (!v) _healthyStreamSince = null;
         isPlaying = v && _loaded && !_openFailed;
         notifyListeners();
       }),
       engine.buffering.listen((value) {
         if (buffering == value || _closed) return;
+        if (value) _healthyStreamSince = null;
         buffering = value;
         notifyListeners();
       }),
@@ -101,7 +104,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
         if (_closed || request != _mediaModeRequest) return;
         _mediaMode = value;
         _pendingSeek = (albumId: albumId, track: track, position: saved);
-        _streamRetryUsed = false;
+        _streamRetryAttempts = 0;
         await _open(retry: true, playAfter: resume, preservePosition: true);
       });
     } finally {
@@ -209,7 +212,11 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   int _generation = 0;
   bool _closed = false;
   final Completer<void> _closing = Completer<void>();
-  bool _streamRetryUsed = false;
+  int _streamRetryAttempts = 0;
+  Timer? _streamRetryTimer;
+  Completer<bool>? _streamRetryWait;
+  DateTime? _healthyStreamSince;
+  DateTime? _lastHealthyProgress;
   bool _retryAfterOpen = false;
   bool _openFailed = false;
   // Queue selection can change before an asynchronous open acquires a position.
@@ -524,6 +531,8 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     if (_closed) return;
     final revision = ++_playbackRevision;
     ++_pauseGeneration;
+    _cancelStreamRetry();
+    _healthyStreamSince = null;
     // Cancel pending play before waiting for a load/seek or focus acquisition.
     await engine.pause();
     while (_transitionDone != null) {
@@ -553,6 +562,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     if (_closed) return;
     ++_playbackRevision;
     ++_pauseGeneration;
+    _cancelStreamRetry();
     _loaded = false;
     _openFailed = true;
     _setError(MessageKey.mobileAudioFailed);
@@ -691,6 +701,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     ++_playbackRevision;
     ++_pauseGeneration;
     ++_generation;
+    _cancelStreamRetry();
     _sleep?.cancel();
     if (!_closing.isCompleted) _closing.complete();
     try {
@@ -737,6 +748,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
 
   @override
   void dispose() {
+    _cancelStreamRetry();
     _sleep?.cancel();
     position.dispose();
     duration.dispose();
