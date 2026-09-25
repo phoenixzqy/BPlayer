@@ -139,8 +139,10 @@ Import rules:
 
 ## Playback and download invariants
 
-- Resolve late and retry once with a newly resolved URL after an expiry-shaped
-  failure.
+- Resolve late. Retry transient streaming failures up to three times with fresh
+  URLs, waiting 2, 4, then 8 seconds. Restore the budget only after 30 seconds of
+  uninterrupted playback progress; cancel pending waits on pause/stop/shutdown.
+  Typed authentication, entitlement, and risk-control failures are not retryable.
 - Preserve required request headers and HTTP range behavior without logging
   cookies or signed URLs.
 - Select only representations returned for the current account.

@@ -93,6 +93,19 @@ Incomplete, truncated, inaccessible, or ambiguous source reads cannot advance
 the baseline or delete chapters. Fetches are bounded to 100 videos and 500
 expanded chapters.
 
+## Streaming recovery
+
+Transient Bilibili network failures during loading, seeking, or playback are
+retried up to three times, waiting 2, 4, then 8 seconds before requesting a fresh
+stream URL. Recovery retains the chapter position and playback mode. After
+30 seconds of uninterrupted playback progress, the retry allowance resets so a
+later interruption can recover too. Pausing, stopping, or closing the player
+cancels a pending retry.
+
+If recovery is exhausted, the player stops with an error; press **Play** to
+try again. Login, content access, and Bilibili risk-control errors are not retried
+automatically.
+
 ## Cache and offline storage
 
 **Offline -> Cache & storage** measures artwork memory, incomplete downloads, and

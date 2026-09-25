@@ -1,38 +1,14 @@
 part of 'player_controller.dart';
 
 extension _PlayerControllerSessionOperations on PlayerController {
-  bool _refreshableStreamFailure(String message) => RegExp(
-    r'\b(403|408|410|500|502|503|504)\b|expired|tcp:|https?:|connection|timed out|timeout|network is unreachable|broken pipe|reset by peer|host is (?:down|unreachable)',
-    caseSensitive: false,
-  ).hasMatch(message);
-
   void _engineError(String message) {
-    if (_closed) return;
+    if (_closed || _openFailed) return;
     ++_playbackRevision;
     final pauseGeneration = _pauseGeneration;
     final resumePlaying = _lastPlayPauseGeneration == _pauseGeneration;
     _lastPlayPauseGeneration = -1;
     _loaded = false;
     _openFailed = true;
-    if (current?.kind == SourceKind.bilibili &&
-        _refreshableStreamFailure(message) &&
-        !_streamRetryUsed) {
-      _streamRetryUsed = true;
-      if (_opening) {
-        _retryAfterOpen = true;
-      } else {
-        unawaited(
-          _transition(() async {
-            await persist();
-            await _open(
-              retry: true,
-              playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
-            );
-          }).catchError(_playbackError),
-        );
-      }
-      return;
-    }
     _setError(
       message.toLowerCase().contains('audio device')
           ? MessageKey.noAudioDevice
@@ -43,6 +19,20 @@ extension _PlayerControllerSessionOperations on PlayerController {
           ? MessageKey.networkFailed
           : MessageKey.decodeFailed,
     );
+    if (_queueStreamRetry(message)) {
+      if (!_opening) {
+        unawaited(
+          _transition(() async {
+            await persist();
+            await _retryStream(
+              playAfter: resumePlaying && pauseGeneration == _pauseGeneration,
+              pauseGeneration: pauseGeneration,
+            );
+          }).catchError(_playbackError),
+        );
+      }
+      return;
+    }
     _notify();
     if (!_opening) {
       unawaited(_transition(persist).catchError(_playbackError));
@@ -57,6 +47,7 @@ extension _PlayerControllerSessionOperations on PlayerController {
 
   void _position(Duration value) {
     if (_opening || _closed || !_loaded || _positionTrackId == null) return;
+    _observeStreamProgress(value);
     if ((value.inMilliseconds - position.value.inMilliseconds).abs() >= 250) {
       position.value = value;
     }

@@ -40,9 +40,12 @@ class HistoryEngine extends FakeEngine {
   }
 }
 
-Future<void> settlePlayer(PlayerController player) async {
+Future<void> settlePlayer(
+  PlayerController player, {
+  Duration interval = Duration.zero,
+}) async {
   for (var i = 0; player.loading && i < 100; i++) {
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(interval);
   }
   expect(player.loading, isFalse);
 }
@@ -605,7 +608,7 @@ void main() {
       await f.player.startAlbum(album);
       await f.player.seek(const Duration(seconds: 9));
       engine.errorController.add('HTTP 403 URL expired');
-      await settlePlayer(f.player);
+      await settlePlayer(f.player, interval: const Duration(milliseconds: 50));
       expect(engine.opens, 2);
       expect(engine.sought.inSeconds, 9);
       expect((await f.repository.loadTimeline()).length, 1);

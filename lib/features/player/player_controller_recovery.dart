@@ -1,0 +1,75 @@
+part of 'player_controller.dart';
+
+extension _PlayerControllerRecoveryOperations on PlayerController {
+  bool _queueStreamRetry(Object failure) {
+    final refreshable = failure is AppFailure
+        ? switch (failure.presentation.key) {
+            MessageKey.networkFailed || MessageKey.playbackTimedOut => true,
+            _ => false,
+          }
+        : RegExp(
+            r'\b(403|408|410|500|502|503|504)\b|expired|tcp:|https?:|connection|timed out|timeout|network is unreachable|broken pipe|reset by peer|host is (?:down|unreachable)',
+            caseSensitive: false,
+          ).hasMatch('$failure');
+    if (current?.kind != SourceKind.bilibili || !refreshable) return false;
+    if (_retryAfterOpen) return true;
+    if (_streamRetryAttempts >= 3) return false;
+    _streamRetryAttempts++;
+    _healthyStreamSince = null;
+    _retryAfterOpen = true;
+    return true;
+  }
+
+  void _cancelStreamRetry() {
+    _streamRetryTimer?.cancel();
+    _streamRetryTimer = null;
+    final wait = _streamRetryWait;
+    _streamRetryWait = null;
+    if (wait != null && !wait.isCompleted) wait.complete(false);
+  }
+
+  Future<void> _retryStream({
+    required bool playAfter,
+    required int pauseGeneration,
+  }) async {
+    if (_closed || pauseGeneration != _pauseGeneration) return;
+    final track = current;
+    if (track == null) return;
+    _pendingSeek ??= (albumId: albumId, track: track, position: position.value);
+    await engine.stop();
+    await audioFocus?.deactivate();
+    if (_closed || pauseGeneration != _pauseGeneration) return;
+    isPlaying = false;
+    buffering = false;
+    final wait = _streamRetryWait = Completer<bool>();
+    // One timer per failed attempt; cancellation drains the owning transition.
+    _streamRetryTimer = Timer(
+      Duration(seconds: 1 << _streamRetryAttempts),
+      () => wait.complete(true),
+    );
+    final elapsed = await wait.future;
+    _cancelStreamRetry();
+    if (!elapsed || _closed || pauseGeneration != _pauseGeneration) return;
+    await _open(retry: true, playAfter: playAfter, preservePosition: true);
+  }
+
+  void _observeStreamProgress(Duration value) {
+    if (_streamRetryAttempts == 0) return;
+    if (!isPlaying || buffering || value <= position.value) {
+      _healthyStreamSince = null;
+      return;
+    }
+    final now = _clock();
+    final previous = _lastHealthyProgress;
+    if (previous == null ||
+        now.difference(previous) > const Duration(seconds: 5)) {
+      _healthyStreamSince = null;
+    }
+    _lastHealthyProgress = now;
+    _healthyStreamSince ??= now;
+    if (now.difference(_healthyStreamSince!) >= const Duration(seconds: 30)) {
+      _streamRetryAttempts = 0;
+      _healthyStreamSince = null;
+    }
+  }
+}
