@@ -1,6 +1,39 @@
 part of 'player_controller.dart';
 
 extension _PlayerControllerQueueOperations on PlayerController {
+  Future<void> _queueAlbumAction(Future<void> Function() action) {
+    final previous = _albumActionDone;
+    final done = Completer<void>();
+    _albumActionDone = done.future;
+    return () async {
+      try {
+        if (previous != null) await previous;
+        while (_transitionDone != null && !_closed) {
+          await _transitionDone!.future;
+        }
+        if (!_closed) await _transition(action);
+      } finally {
+        if (identical(_albumActionDone, done.future)) _albumActionDone = null;
+        done.complete();
+      }
+    }();
+  }
+
+  Future<void> _setAlbumMode(
+    String? owner,
+    PlaybackMode value, {
+    bool refreshHistory = false,
+  }) => _queueAlbumAction(() async {
+    if (owner != null) await history?.saveAlbumMode(owner, value);
+    if (_closed || owner != albumId) return;
+    _mode = value;
+    if (_heardCursor + 1 < _heard.length) {
+      _heard.removeRange(_heardCursor + 1, _heard.length);
+    }
+    _resetShuffle();
+    if (owner != null && refreshHistory) historyRevision.value++;
+  });
+
   void _selectQueue(
     List<Track> tracks,
     int at, {

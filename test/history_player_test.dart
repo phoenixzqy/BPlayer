@@ -1,10 +1,13 @@
 import 'dart:async';
+
 import 'package:bplayer/core/contracts.dart';
 import 'package:bplayer/core/history.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/features/history/history_controller.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import 'support/fakes.dart';
 import 'support/history_fixture.dart';
 
@@ -204,6 +207,118 @@ void main() {
       expect(f.engine.sought.inSeconds, 17);
       expect((await f.repository.loadPosition('a')).inSeconds, 99);
       expect((await f.repository.loadTimeline()).length, 6);
+    },
+  );
+
+  test(
+    'rapid album switches preserve the final album and its playback mode',
+    () async {
+      final resolver = HistoryResolver();
+      final f = await fixture(resolver: resolver);
+      await f.player.startAlbum(albumOne, mode: PlaybackMode.shuffle);
+      await f.repository.saveAlbumMode('two', PlaybackMode.listLoop);
+      resolver.pending = Completer<PlaybackSource>();
+      final switching = f.player.startAlbum(albumTwo, at: 1);
+      while (f.player.albumId != 'two') {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final returning = f.player.startAlbum(albumOne, at: 2);
+      resolver.pending!.complete(const PlaybackSource('c.wav'));
+      await Future.wait([switching, returning]);
+      expect(f.player.albumId, 'one');
+      expect(f.player.mode, PlaybackMode.shuffle);
+      expect(await f.repository.loadAlbumMode('two'), PlaybackMode.listLoop);
+      await f.player.next();
+      expect(f.player.isPlaying, isTrue);
+      expect(f.player.current!.id, isNot('c'));
+    },
+  );
+
+  test(
+    'queued mode writes remain bound to their albums during a switch',
+    () async {
+      final resolver = HistoryResolver();
+      final f = await fixture(resolver: resolver);
+      await f.player.startAlbum(albumOne, mode: PlaybackMode.shuffle);
+      resolver.pending = Completer<PlaybackSource>();
+      final switching = f.player.startAlbum(albumTwo, at: 1);
+      while (f.player.albumId != 'two') {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final firstMode = f.player.setAlbumMode('one', PlaybackMode.listLoop);
+      final secondMode = f.player.setAlbumMode('two', PlaybackMode.sequential);
+      final returning = f.player.resumeAlbum(albumOne);
+      resolver.pending!.complete(const PlaybackSource('c.wav'));
+      await Future.wait([switching, firstMode, secondMode, returning]);
+      expect(f.player.albumId, 'one');
+      expect(f.player.mode, PlaybackMode.listLoop);
+      expect(await f.repository.loadAlbumMode('one'), PlaybackMode.listLoop);
+      expect(await f.repository.loadAlbumMode('two'), PlaybackMode.sequential);
+      await f.player.selectChapter(2);
+      f.engine.completedController.add(true);
+      await settlePlayer(f.player);
+      expect(f.player.current!.id, 'a');
+      await f.player.startAlbum(albumTwo, at: 1);
+      expect(f.player.mode, PlaybackMode.sequential);
+      f.engine.completedController.add(true);
+      await settlePlayer(f.player);
+      expect(f.player.current!.id, 'c');
+      expect(f.player.isPlaying, isFalse);
+      await f.player.previous();
+      expect(f.player.current!.id, 'a');
+    },
+  );
+
+  test(
+    'history mode change during chapter opening governs actual completion',
+    () async {
+      final resolver = HistoryResolver();
+      final f = await fixture(resolver: resolver);
+      await f.player.startAlbum(albumOne, mode: PlaybackMode.shuffle);
+      final history = HistoryController(f.repository, f.player);
+      addTearDown(history.dispose);
+      final entry = (await f.repository.loadAlbumHistory()).single;
+      resolver.pending = Completer<PlaybackSource>();
+      final chapter = f.player.startAlbum(albumOne, at: 2);
+      while (f.player.current?.id != 'c') {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final changing = history.setMode(entry, PlaybackMode.listLoop);
+      resolver.pending!.complete(const PlaybackSource('c.wav'));
+      await Future.wait([chapter, changing]);
+      expect(f.player.mode, PlaybackMode.listLoop);
+      expect(await f.repository.loadAlbumMode('one'), PlaybackMode.listLoop);
+      f.engine.completedController.add(true);
+      await settlePlayer(f.player);
+      expect(f.player.current!.id, 'a');
+      await f.player.previous();
+      expect(f.player.current!.id, 'c');
+    },
+  );
+
+  test(
+    'inactive modes and previews cannot overwrite active album playback',
+    () async {
+      final f = await fixture();
+      await f.player.startAlbum(albumOne, mode: PlaybackMode.shuffle);
+      await f.player.setAlbumMode('two', PlaybackMode.listLoop);
+      expect(f.player.mode, PlaybackMode.shuffle);
+      expect(await f.repository.loadAlbumMode('one'), PlaybackMode.shuffle);
+      await f.player.selectChapter(2);
+      await f.player.next();
+      expect(f.player.current!.id, isNot('c'));
+      await f.player.startPreview(historyA);
+      await f.player.setMode(PlaybackMode.sequential);
+      expect(await f.repository.loadAlbumMode('one'), PlaybackMode.shuffle);
+      expect(await f.repository.loadAlbumMode('two'), PlaybackMode.listLoop);
+      await f.player.startAlbum(albumTwo, at: 1);
+      expect(f.player.mode, PlaybackMode.listLoop);
+      await f.player.next();
+      expect(f.player.current!.id, 'a');
+      await f.player.previous();
+      expect(f.player.current!.id, 'c');
+      await f.player.startAlbum(albumOne, at: 2);
+      expect(f.player.mode, PlaybackMode.shuffle);
     },
   );
 

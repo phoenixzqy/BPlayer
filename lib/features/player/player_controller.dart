@@ -182,6 +182,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   bool buffering = false;
   bool _opening = false;
   Completer<void>? _transitionDone;
+  Future<void>? _albumActionDone;
   PlaybackLocation? playbackLocation;
   @override
   bool get isStreaming => playbackLocation == PlaybackLocation.streaming;
@@ -384,7 +385,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     }
     RangeError.checkValidIndex(at, album.tracks, 'at');
     final selected = album.tracks[at];
-    await _transition(() async {
+    await _queueAlbumAction(() async {
       await persist();
       final existing = await _existingAlbum(album);
       if (_closed) return;
@@ -443,7 +444,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     });
   }
 
-  Future<void> resumeAlbum(Album album) => _transition(() async {
+  Future<void> resumeAlbum(Album album) => _queueAlbumAction(() async {
     await persist();
     final existing = await _existingAlbum(album);
     final resume = await history?.albumHistory(existing.id);
@@ -480,16 +481,11 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
         await _open();
       });
 
-  Future<void> setMode(PlaybackMode value) => _transition(() async {
-    if (albumId != null) await history?.saveAlbumMode(albumId!, value);
-    if (_closed) return;
-    _mode = value;
-    if (_heardCursor + 1 < _heard.length) {
-      _heard.removeRange(_heardCursor + 1, _heard.length);
-    }
-    _resetShuffle();
-    historyRevision.value++;
-  });
+  Future<void> setMode(PlaybackMode value) =>
+      _setAlbumMode(albumId, value, refreshHistory: true);
+
+  Future<void> setAlbumMode(String albumId, PlaybackMode value) =>
+      _setAlbumMode(albumId, value);
 
   Future<void> toggle() {
     if (_opening || _closed) return Future.value();

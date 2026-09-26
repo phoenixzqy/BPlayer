@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:bplayer/app/bplayer_app.dart';
+import 'package:bplayer/core/history.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:flutter/material.dart';
@@ -45,12 +46,24 @@ Future<void> main() async {
   if (surface == 'offline') {
     await services.downloads.save(DemoCatalog.tracks.first);
   }
-  if (play) await services.player.startAlbum(album);
+  if (surface == 'history') {
+    const other = Album(
+      id: 'capture-other',
+      title: 'Other · DEMO',
+      tracks: DemoCatalog.tracks,
+    );
+    await services.repository.saveAlbum(other);
+    await services.player.startAlbum(album, mode: PlaybackMode.shuffle);
+    await services.player.startAlbum(other, mode: PlaybackMode.listLoop);
+  } else if (play) {
+    await services.player.startAlbum(album);
+  }
   final destination = switch (surface) {
     'discover' => AppDestination.discover,
     'offline' => AppDestination.offline,
     'settings' || 'account' => AppDestination.settings,
     'player' => AppDestination.player,
+    'history' => AppDestination.history,
     _ => AppDestination.library,
   };
   runApp(
