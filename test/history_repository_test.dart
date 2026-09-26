@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:bplayer/core/history.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import 'support/history_fixture.dart';
 
 void main() {
@@ -58,6 +60,28 @@ void main() {
         ),
         [40, 20],
       );
+    },
+  );
+
+  test(
+    'shared tracks keep independent persisted modes and missing modes default to sequential',
+    () async {
+      await record('one', historyA, 12);
+      await record('two', historyA, 40, day: 1);
+      expect(await repository.loadAlbumMode('one'), PlaybackMode.sequential);
+      await repository.saveAlbumMode('one', PlaybackMode.shuffle);
+      await repository.saveAlbumMode('two', PlaybackMode.listLoop);
+      expect(
+        {
+          for (final entry in await repository.loadAlbumHistory())
+            entry.albumId: entry.mode,
+        },
+        {'one': PlaybackMode.shuffle, 'two': PlaybackMode.listLoop},
+      );
+      expect(await repository.loadAlbumMode('one'), PlaybackMode.shuffle);
+      expect(await repository.loadAlbumMode('two'), PlaybackMode.listLoop);
+      await repository.saveAlbumMode('one', PlaybackMode.sequential);
+      expect(await repository.loadAlbumMode('two'), PlaybackMode.listLoop);
     },
   );
 

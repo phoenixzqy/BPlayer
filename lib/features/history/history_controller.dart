@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../../core/history.dart';
 import '../../core/models.dart';
 import '../player/player_controller.dart';
@@ -120,13 +122,7 @@ class HistoryController extends ChangeNotifier {
   Future<void> replay(PlaybackHistoryEntry entry) =>
       _act(() => player.replayTimeline(entry));
   Future<void> setMode(AlbumHistoryEntry entry, PlaybackMode mode) =>
-      _act(() async {
-        if (player.albumId == entry.albumId) {
-          await player.setMode(mode);
-        } else {
-          await repository.saveAlbumMode(entry.albumId, mode);
-        }
-      });
+      _act(() => player.setAlbumMode(entry.albumId, mode));
   Future<void> removeAlbum(String albumId) =>
       _act(() => repository.removeAlbumHistory(albumId));
   Future<void> removeTimeline(int id) =>

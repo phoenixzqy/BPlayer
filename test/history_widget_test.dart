@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/history.dart';
@@ -15,6 +16,7 @@ import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fakes.dart';
 import 'support/history_fixture.dart';
 
@@ -155,6 +157,10 @@ void main() {
       of: find.text('One'),
       matching: find.byType(Card),
     );
+    expect(
+      find.descendant(of: one, matching: find.text('Sequential')),
+      findsOneWidget,
+    );
     final mode = find.descendant(
       of: one,
       matching: find.byTooltip('Playback mode'),
@@ -174,6 +180,12 @@ void main() {
     expect(
       await tester.runAsync(() => fixture.repository.loadAlbumMode('one')),
       PlaybackMode.listLoop,
+    );
+    expect(fixture.player.albumId, 'two');
+    expect(fixture.player.mode, PlaybackMode.sequential);
+    expect(
+      find.descendant(of: one, matching: find.text('Repeat album')),
+      findsOneWidget,
     );
     final resume = find.descendant(
       of: one,
