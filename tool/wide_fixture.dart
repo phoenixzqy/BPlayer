@@ -16,7 +16,10 @@ Future<void> main() async {
     locale: Platform.environment['BPLAYER_FIXTURE_LOCALE'] ?? 'en',
   );
   final catalog = FollowingFixtureCatalog(
-    covers: base.services.library.albums.map((album) => album.cover!).toList(),
+    covers: base.services.library.albums
+        .where((album) => !album.isLike)
+        .map((album) => album.cover!)
+        .toList(),
   );
   final following = FollowingController(
     following: catalog,

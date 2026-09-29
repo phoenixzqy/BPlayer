@@ -8,6 +8,8 @@ import 'playback_mode_button.dart';
 import 'seek_control.dart';
 import '../../core/media.dart';
 import 'video_panel.dart';
+import '../library/library_controller.dart';
+import '../library/like_button.dart';
 
 class CoverPlaybackButton extends StatelessWidget {
   const CoverPlaybackButton({
@@ -52,8 +54,14 @@ class CoverPlaybackButton extends StatelessWidget {
 }
 
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key, required this.player, required this.onExpand});
+  const MiniPlayer({
+    super.key,
+    required this.player,
+    required this.onExpand,
+    this.library,
+  });
   final PlayerController player;
+  final LibraryController? library;
   final VoidCallback onExpand;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -103,18 +111,25 @@ class MiniPlayer extends StatelessWidget {
                     : TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               onTap: onExpand,
-              trailing: IconButton(
-                tooltip: player.isPlaying
-                    ? context.l10n.pause
-                    : context.l10n.play,
-                onPressed: player.loading
-                    ? null
-                    : () => perform(context, player.toggle),
-                icon: Icon(
-                  player.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (library != null)
+                    LikeButton(library: library!, track: track),
+                  IconButton(
+                    tooltip: player.isPlaying
+                        ? context.l10n.pause
+                        : context.l10n.play,
+                    onPressed: player.loading
+                        ? null
+                        : () => perform(context, player.toggle),
+                    icon: Icon(
+                      player.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -132,8 +147,10 @@ class PlayerView extends StatelessWidget {
     this.initialVideoFullscreen = false,
     this.onQueue,
     this.allowVideo = true,
+    this.library,
   });
   final PlayerController player;
+  final LibraryController? library;
   final bool showArtwork;
   final bool initialVideoFullscreen;
   final VoidCallback? onQueue;
@@ -279,6 +296,7 @@ class PlayerView extends StatelessWidget {
             alignment: WrapAlignment.center,
             spacing: 8,
             children: [
+              if (library != null) LikeButton(library: library!, track: track),
               PlaybackModeButton(
                 value: player.mode,
                 enabled: !player.loading,

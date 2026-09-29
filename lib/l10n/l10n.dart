@@ -50,6 +50,8 @@ extension LocalizedContext on BuildContext {
     MessageKey.operationFailed => l10n.operationFailed,
     MessageKey.providerUnavailable => l10n.providerUnavailable,
     MessageKey.albumLimit => l10n.albumLimit,
+    MessageKey.likeAlbumProtected => l10n.likeAlbumProtected,
+    MessageKey.likeBusy => l10n.likeBusy,
     MessageKey.chapterLimit => l10n.chapterLimit,
     MessageKey.sessionExpired => l10n.sessionExpired,
     MessageKey.sessionRestoreFailed => l10n.sessionRestoreFailed,
@@ -143,6 +145,11 @@ extension LocalizedContext on BuildContext {
 
   String trackTitle(Track track) =>
       track.title.isEmpty ? l10n.untitledVideo : track.title;
+  String albumTitle(Album album) => album.isLike
+      ? l10n.likeAlbum
+      : album.title.isEmpty
+      ? l10n.untitledAlbum
+      : album.title;
   String trackAuthor(Track track) => track.author.isNotEmpty
       ? track.author
       : track.kind == SourceKind.local

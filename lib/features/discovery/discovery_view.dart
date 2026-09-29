@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../core/artwork.dart';
 import '../../core/catalog.dart';
 import '../../core/following.dart';
@@ -8,6 +9,7 @@ import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../library/library_controller.dart';
+import '../library/like_button.dart';
 import '../player/player_controller.dart';
 import 'discovery_controller.dart';
 
@@ -59,27 +61,58 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     }
   }
 
-  Widget _previewButtons(Track track) {
+  Future<void> _likeSearchResult(Track track) async {
+    final audio = await widget.discovery.audioToLike(track);
+    if (!mounted) return;
+    if (audio != null) {
+      if (!widget.library.isLiked(audio)) {
+        await widget.library.toggleLike(audio);
+      }
+    } else if (widget.discovery.preview.isNotEmpty) {
+      widget.onPreviewOpened?.call();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.chooseAudioToLike)));
+    }
+  }
+
+  Widget _previewButtons(
+    Track track, {
+    bool searchResult = false,
+    bool includeLike = true,
+  }) {
     final player = widget.player;
-    if (player == null) return const SizedBox.shrink();
     return ListenableBuilder(
-      listenable: player,
+      listenable: player ?? widget.discovery,
       builder: (context, _) => Wrap(
         spacing: 4,
         children: [
-          IconButton(
-            key: ValueKey('preview-audio-${track.id}'),
-            tooltip: context.l10n.previewAudio,
-            onPressed: player.loading
-                ? null
-                : () => _play(track, MediaMode.audio),
-            icon: const Icon(Icons.headphones_outlined),
-          ),
-          if (player.supportsVideo)
+          if (includeLike)
+            LikeButton(
+              library: widget.library,
+              track: track,
+              enabled: !widget.discovery.busy,
+              onResolve:
+                  searchResult &&
+                      track.kind == SourceKind.bilibili &&
+                      track.cid == null
+                  ? () => _likeSearchResult(track)
+                  : null,
+            ),
+          if (player != null)
+            IconButton(
+              key: ValueKey('preview-audio-${track.id}'),
+              tooltip: context.l10n.previewAudio,
+              onPressed: player.loading
+                  ? null
+                  : () => _play(track, MediaMode.audio),
+              icon: const Icon(Icons.headphones_outlined),
+            ),
+          if (player?.supportsVideo ?? false)
             IconButton(
               key: ValueKey('preview-video-${track.id}'),
               tooltip: context.l10n.previewVideo,
-              onPressed: player.loading
+              onPressed: player!.loading
                   ? null
                   : () => _play(track, MediaMode.video),
               icon: const Icon(Icons.play_circle_outline),
@@ -161,7 +194,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     const SizedBox(height: 12),
                     Text(context.l10n.previewPlaybackNotice),
                     const SizedBox(height: 8),
-                    _previewButtons(previewTrack),
+                    _previewButtons(previewTrack, includeLike: false),
                     if (previewTrack.creatorId case final creatorId?) ...[
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
@@ -235,11 +268,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                                 .map(
                                   (a) => PopupMenuItem(
                                     value: a.id,
-                                    child: Text(
-                                      a.title.isEmpty
-                                          ? context.l10n.untitledAlbum
-                                          : a.title,
-                                    ),
+                                    child: Text(context.albumTitle(a)),
                                   ),
                                 )
                                 .toList(),
@@ -265,8 +294,13 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                         controller.toggle(track.id, value ?? false),
                   ),
                   title: Text(context.trackTitle(track)),
-                  subtitle: Text(context.trackAuthor(track)),
-                  trailing: _previewButtons(track),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(context.trackAuthor(track)),
+                      _previewButtons(track),
+                    ],
+                  ),
                 );
               },
             ),
@@ -539,10 +573,10 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                         runSpacing: 2,
                         children: popularity.map(Text.new).toList(),
                       ),
+                    _previewButtons(track, searchResult: true),
                   ],
                 ),
                 isThreeLine: popularity.isNotEmpty || track.creatorId != null,
-                trailing: _previewButtons(track),
                 onTap: controller.busy
                     ? null
                     : () => _openPreview(track.source),

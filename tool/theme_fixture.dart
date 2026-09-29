@@ -50,7 +50,9 @@ Future<void> main() async {
     brightness: dark ? AppBrightness.dark : AppBrightness.light,
   );
   if (Platform.environment['BPLAYER_FIXTURE_PLAY'] == 'true') {
-    await services.player.startAlbum(services.library.albums.first);
+    await services.player.startAlbum(
+      services.library.albums.firstWhere((album) => !album.isLike),
+    );
   }
   runApp(
     NativeCapture(

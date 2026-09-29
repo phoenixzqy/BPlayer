@@ -51,7 +51,7 @@ const backupColumns = <String, Map<String, String>>{
 };
 
 int backupRowLimit(String table) => switch (table) {
-  'albums' || 'album_modes' || 'album_history' => 200,
+  'albums' || 'album_modes' || 'album_history' => 201,
   'favorite_creators' => favoriteCreatorLimit,
   'settings' => 1,
   'playback_history' => 1000,
@@ -215,6 +215,11 @@ BackupTables validateTables(
             }
           }
           final clean = Map<String, Object?>.from(row);
+          if (table.key == 'albums' && row['id'] == Album.likeId) {
+            if (row['title'] != Album.like.title || row['provenance'] != null) {
+              invalidBackup();
+            }
+          }
           if (table.key == 'favorite_creators') {
             final id = row['id'] as String;
             final name = row['name'] as String;
@@ -267,6 +272,7 @@ BackupTables validateTables(
     ];
   }
   final ids = result['albums']!.map((r) => r['id']).toSet();
+  if (ids.where((id) => id != Album.likeId).length > 200) invalidBackup();
   if (ids.length != result['albums']!.length) invalidBackup();
   for (final table in result.entries) {
     final keys = <String>{};

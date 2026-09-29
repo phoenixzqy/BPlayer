@@ -14,6 +14,21 @@ and select which chapter starts playing. Closing and reopening BPlayer preserves
 albums, track order, bookmarks, and listening position; restoring a session
 never starts audio automatically.
 
+The permanent **like** album (**喜欢** in Chinese) is always first in Library,
+even when empty. Hearts on search results, individual preview/album chapters,
+and the mini/full player add or remove one audio from it. For an unresolved
+search result, BPlayer checks its chapters on demand: a single audio is liked
+directly, while a multipart video opens the preview so you can choose individual
+chapters. Use **Merge into existing album** in the preview for bulk additions.
+Duplicate source chapters are stored only once.
+
+The like album cannot be renamed, deleted, or source-synchronized. Its chapters
+can be reordered or removed, up to the normal 500-chapter limit. It is additional
+to the 200 regular albums. Likes persist in the verified account's local
+workspace and backups; logout keeps them but another account cannot see them.
+These hearts never send likes to Bilibili. Liking does not interrupt playback
+or change another album's resume position.
+
 For supported local audio, a chapter's **Save offline** action copies the file
 into BPlayer's app-private storage. **Offline** shows saved and pending items and
 lets you remove copies. Local video remains referenced in place: audio extraction

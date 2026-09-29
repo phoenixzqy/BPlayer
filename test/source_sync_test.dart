@@ -296,16 +296,21 @@ void main() {
           throwsA(failure(MessageKey.sourceSyncConflict)),
         );
         expect(retained, isEmpty);
-        final current = (await repo.loadAlbums()).single;
+        final current = (await repo.loadAlbums()).singleWhere(
+          (album) => !album.isLike,
+        );
         await controller.applySourceSync(
           SourceSyncPreview(current, baseline([a, c])),
           removeMissing: true,
         );
         expect(retained, ['book']);
-        expect((await repo.loadAlbums()).single.tracks.map((t) => t.cid), [
-          1,
-          3,
-        ]);
+        expect(
+          (await repo.loadAlbums())
+              .singleWhere((album) => !album.isLike)
+              .tracks
+              .map((t) => t.cid),
+          [1, 3],
+        );
       },
     );
 
@@ -328,7 +333,9 @@ void main() {
           throwsA(failure(MessageKey.sourceSyncConflict)),
         );
         expect(
-          albumSnapshot((await repo.loadAlbums()).single),
+          albumSnapshot(
+            (await repo.loadAlbums()).singleWhere((album) => !album.isLike),
+          ),
           albumSnapshot(original),
         );
       },
@@ -351,11 +358,15 @@ void main() {
           throwsA(isA<DatabaseException>()),
         );
         expect(
-          albumSnapshot((await repo.loadAlbums()).single),
+          albumSnapshot(
+            (await repo.loadAlbums()).singleWhere((album) => !album.isLike),
+          ),
           albumSnapshot(original),
         );
         await repo.applySourceSync(original, preview.apply());
-        final saved = (await repo.loadAlbums()).single;
+        final saved = (await repo.loadAlbums()).singleWhere(
+          (album) => !album.isLike,
+        );
         expect(saved.tracks.map((t) => t.cid), [1, 3]);
         expect(saved.provenance!.tracks.map((t) => t.cid), [1, 2, 3]);
         expect(saved.provenance!.source.canonicalUrl, source.canonicalUrl);
@@ -377,7 +388,7 @@ void main() {
           throwsA(failure(MessageKey.sourceSyncConflict)),
         );
         expect(
-          (await repo.loadAlbums()).single.title,
+          (await repo.loadAlbums()).singleWhere((album) => !album.isLike).title,
           'Edited while preview open',
         );
         await repo.deleteAlbum(original.id);
@@ -439,7 +450,9 @@ void main() {
           throwsA(failure(MessageKey.sourceSyncIncomplete)),
         );
         expect(
-          albumSnapshot((await repo.loadAlbums()).single),
+          albumSnapshot(
+            (await repo.loadAlbums()).singleWhere((album) => !album.isLike),
+          ),
           albumSnapshot(original),
         );
         catalog.pending = Completer<SourcePreview>();
@@ -452,7 +465,7 @@ void main() {
           fetching,
           throwsA(failure(MessageKey.sourceSyncConflict)),
         );
-        expect(await repo.loadAlbums(), isEmpty);
+        expect((await repo.loadAlbums()).single.id, Album.likeId);
         expect(controller.syncingSource, isFalse);
       },
     );
@@ -464,7 +477,9 @@ void main() {
       addTearDown(controller.dispose);
       await controller.load();
       await controller.update(original.copyWith(title: 'Local', tracks: [a]));
-      final saved = (await repo.loadAlbums()).single;
+      final saved = (await repo.loadAlbums()).singleWhere(
+        (album) => !album.isLike,
+      );
       expect(saved.provenance!.source.canonicalUrl, source.canonicalUrl);
       expect(saved.provenance!.excluded, contains(sourceTrackIdentity(b)));
     });
@@ -524,8 +539,16 @@ void main() {
         await repo.close();
         repo = await SqliteLibrary.open(databaseFactoryFfiNoIsolate, path);
         expect(await repo.database.getVersion(), 5);
-        expect((await repo.loadAlbums()).single.provenance, isNull);
-        expect((await repo.loadAlbums()).single.title, 'Existing');
+        expect(
+          (await repo.loadAlbums())
+              .singleWhere((album) => !album.isLike)
+              .provenance,
+          isNull,
+        );
+        expect(
+          (await repo.loadAlbums()).singleWhere((album) => !album.isLike).title,
+          'Existing',
+        );
         expect((await repo.loadPosition(a.id)).inSeconds, 12);
         expect(await repo.offlinePath(a.id), 'owned.wav');
         expect((await repo.bookmarks(a.id)).single.label, 'Keep');

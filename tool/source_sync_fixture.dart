@@ -33,6 +33,9 @@ Future<void> main() async {
     throw ArgumentError.value(surface, 'BPLAYER_FIXTURE_SURFACE');
   }
   final base = await createArtworkFixture(surface: 'library', locale: locale);
+  final artworkAlbums = base.services.library.albums
+      .where((album) => !album.isLike)
+      .toList();
   final source = AlbumSourceIdentity(
     kind: AlbumSourceKind.season,
     id: '12',
@@ -46,7 +49,7 @@ Future<void> main() async {
     cid: cid,
     author: 'Synthetic narrator · 示例朗读者',
     duration: const Duration(minutes: 12),
-    cover: base.services.library.albums[cid % 3].cover,
+    cover: artworkAlbums[cid % 3].cover,
   );
   final first = track(1, 'Opening chapter · 开篇');
   final missing = track(2, 'A chapter missing upstream · 来源中已缺失的章节');
@@ -80,7 +83,7 @@ Future<void> main() async {
   if (surface == 'import') await discovery.import(source.canonicalUrl);
   final account = FixtureAccount();
   final creatorCatalog = FollowingFixtureCatalog(
-    covers: base.services.library.albums.map((a) => a.cover!).toList(),
+    covers: artworkAlbums.map((a) => a.cover!).toList(),
   );
   final following = FollowingController(
     following: creatorCatalog,

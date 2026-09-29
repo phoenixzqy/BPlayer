@@ -5,8 +5,10 @@ import 'package:bplayer/core/mobile_audio.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/player/mobile_audio_coordinator.dart';
 import 'package:bplayer/features/player/player_controller.dart';
+import 'package:bplayer/features/settings/settings_controller.dart';
 import 'package:bplayer/infrastructure/playback/mobile_audio_service.dart';
 import 'package:bplayer/infrastructure/playback/mobile_audio_session.dart';
+import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
@@ -167,6 +169,7 @@ void main() {
         player: rig.player,
         session: null,
         notificationChannelName: 'Test playback',
+        likeAlbumTitle: 'Like',
       ),
       isNull,
     );
@@ -621,6 +624,42 @@ void main() {
       expect(rig.engine.active, isTrue);
     },
   );
+
+  test('system metadata localizes the permanent like album title', () async {
+    final rig = Rig();
+    addTearDown(rig.close);
+    final handler = BPlayerAudioHandler(rig.player, likeAlbumTitle: '喜欢');
+    addTearDown(handler.close);
+    await rig.player.startAlbum(Album.like.copyWith(tracks: [track]));
+    expect(handler.mediaItem.value?.album, '喜欢');
+  });
+
+  test('changing language republishes active like album metadata', () async {
+    final rig = Rig();
+    addTearDown(rig.close);
+    final settings = SettingsController();
+    addTearDown(settings.dispose);
+    final service = await MobileAudioService.initializeBinding(
+      player: rig.player,
+      session: rig.session,
+      likeAlbumTitle: lookupAppLocalizations(settings.locale).likeAlbum,
+      initializePlatform: (_) async {},
+    );
+    addTearDown(service.dispose);
+    service.bindLikeAlbumTitle(
+      settings,
+      () => lookupAppLocalizations(settings.locale).likeAlbum,
+    );
+    await rig.player.startAlbum(Album.like.copyWith(tracks: [track]));
+    final before = service.handler.mediaItem.value;
+    expect(before?.album, 'like');
+    await settings.setLanguage('zh');
+    expect(service.handler.mediaItem.value?.album, '喜欢');
+    expect(service.handler.mediaItem.value?.id, before?.id);
+    expect(rig.engine.active, isTrue);
+    await settings.setLanguage('en');
+    expect(service.handler.mediaItem.value?.album, 'like');
+  });
 
   test('stream playback owns Wi-Fi only while active', () async {
     final engine = FakeEngine();

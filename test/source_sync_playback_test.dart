@@ -70,7 +70,10 @@ void main() {
       expect(player.retainingAlbumSnapshot, isTrue);
       expect(player.current!.cid, 2);
       expect(player.queue.map((t) => t.cid), [1, 2, 3]);
-      expect(library.albums.single.tracks.map((t) => t.cid), [3, 1, 4]);
+      expect(
+        library.albums.singleWhere((a) => !a.isLike).tracks.map((t) => t.cid),
+        [3, 1, 4],
+      );
 
       await player.next();
       expect(player.current!.cid, 3);
@@ -80,7 +83,9 @@ void main() {
       expect(player.isPlaying, isTrue);
       expect(player.errorMessage, isNull);
       await player.persist();
-      final saved = (await repository.loadAlbums()).single;
+      final saved = (await repository.loadAlbums()).singleWhere(
+        (album) => !album.isLike,
+      );
       expect(saved.tracks.map((t) => t.cid), [3, 1, 4]);
 
       await player.startAlbum(saved);

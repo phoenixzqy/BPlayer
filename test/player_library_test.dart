@@ -241,8 +241,9 @@ void main() {
         ),
       );
       await library.load();
-      expect(library.albums.single.title, 'Edited');
-      expect(library.albums.single.tracks.first.id, 'demo:2');
+      final edited = library.albums.singleWhere((a) => !a.isLike);
+      expect(edited.title, 'Edited');
+      expect(edited.tracks.first.id, 'demo:2');
       expect(DemoCatalog.decoderTracks.first.id, 'demo:1');
       library.dispose();
     },
@@ -326,7 +327,7 @@ void main() {
       );
       await failedDelete.load();
       await expectLater(failedDelete.remove(album), throwsStateError);
-      expect((await repo.loadAlbums()).single, album);
+      expect((await repo.loadAlbums()).singleWhere((a) => !a.isLike), album);
       expect(artwork.albums[album.id], cover);
       expect(artwork.removals, 0);
       failedDelete.dispose();
@@ -386,13 +387,16 @@ void main() {
         cover: nextCover,
       );
       await library.applySourceSync(
-        SourceSyncPreview(library.albums.single, upstream),
+        SourceSyncPreview(
+          library.albums.singleWhere((a) => !a.isLike),
+          upstream,
+        ),
       );
       expect(repo.albums[created.id]!.artwork, nextCover);
       final synchronized = repo.albums[created.id]!;
       await library.remove(synchronized);
       expect(repo.albums, isEmpty);
-      expect(library.albums, isEmpty);
+      expect(library.albums, [Album.like]);
 
       await Future<void>.delayed(Duration.zero);
       expect(reported, hasLength(4));
@@ -430,7 +434,7 @@ void main() {
 
       await library.load();
 
-      expect(library.albums, [album]);
+      expect(library.albums, [Album.like, album]);
       expect(notifications, 1);
       await Future<void>.delayed(Duration.zero);
       expect(reported, hasLength(1));

@@ -305,7 +305,7 @@ void main() {
     (tester) async {
       final services = fixture();
       await services.library.create('Seek album', DemoCatalog.decoderTracks);
-      await services.player.startAlbum(services.library.albums.first);
+      await services.player.startAlbum(services.library.selected!);
       await tester.pumpWidget(
         BPlayerApp(
           services: services,
@@ -341,7 +341,7 @@ void main() {
       await services.library.create('Pending album', DemoCatalog.decoderTracks);
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
-      final opening = services.player.startAlbum(services.library.albums.first);
+      final opening = services.player.startAlbum(services.library.selected!);
       await tester.pump();
       expect(services.player.loading, isTrue);
       expect(

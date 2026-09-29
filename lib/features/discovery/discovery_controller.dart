@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../../core/contracts.dart';
 import '../../core/artwork.dart';
 import '../../core/catalog.dart';
@@ -193,6 +194,7 @@ class DiscoveryController extends ChangeNotifier {
         previewProvenance == null) {
       return;
     }
+
     preview = [];
     previewCover = null;
     previewTitle = null;
@@ -200,6 +202,39 @@ class DiscoveryController extends ChangeNotifier {
     selected.clear();
     errorMessage = null;
     notifyListeners();
+  }
+
+  Future<Track?> audioToLike(Track track) async {
+    if (busy || _disposed) {
+      throw const AppFailure.localized(MessageKey.likeBusy);
+    }
+    await import(track.source);
+    if (_disposed) {
+      throw const AppFailure.localized(MessageKey.sessionExpired);
+    }
+    if (preview.length != 1) return null;
+    final audio = preview.single;
+    results = results
+        .map(
+          (result) => result.id == track.id
+              ? Track(
+                  id: audio.id,
+                  title: result.title,
+                  kind: audio.kind,
+                  source: audio.source,
+                  cid: audio.cid,
+                  page: audio.page,
+                  duration: audio.duration,
+                  author: result.author,
+                  creatorId: result.creatorId,
+                  cover: result.cover ?? audio.cover,
+                  popularity: result.popularity,
+                )
+              : result,
+        )
+        .toList();
+    clearPreview();
+    return audio;
   }
 
   void toggle(String id, bool value) {

@@ -103,6 +103,7 @@ class BilibiliCatalog
       title: plain('${item['title'] ?? ''}'),
       kind: SourceKind.bilibili,
       source: bv,
+      page: null,
       cover: CoverUri.parse(item['pic'] ?? item['cover']),
       author:
           '${item['author'] ?? (item['owner'] as Map?)?['name'] ?? 'Bilibili'}',

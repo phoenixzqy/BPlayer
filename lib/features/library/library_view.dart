@@ -8,6 +8,7 @@ import '../../shared/widgets/common.dart';
 import '../downloads/download_controller.dart';
 import '../player/player_controller.dart';
 import 'library_controller.dart';
+import 'like_button.dart';
 import 'source_sync_dialog.dart';
 
 class LibraryView extends StatelessWidget {
@@ -136,14 +137,14 @@ class LibraryView extends StatelessWidget {
                   ],
                   const SizedBox(height: 28),
                   Text(
-                    context.l10n.yourAlbums(library.albums.length),
+                    context.l10n.yourAlbums(library.regularAlbumCount),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ],
               ),
             ),
           ),
-          if (library.albums.isEmpty)
+          if (!library.hasRegularAlbums)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -155,11 +156,19 @@ class LibraryView extends StatelessWidget {
             itemBuilder: (context, index) {
               final album = library.albums[index];
               return AlbumCard(
-                title: album.title.isEmpty
-                    ? context.l10n.untitledAlbum
-                    : album.title,
+                title: context.albumTitle(album),
                 subtitle: context.l10n.localChapterCount(album.tracks.length),
                 cover: album.artwork,
+                leading: album.isLike
+                    ? SizedBox(
+                        width: 56,
+                        height: 56,
+                        child: Icon(
+                          Icons.favorite,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      )
+                    : null,
                 onTap: () {
                   library.select(album);
                   onAlbumOpened?.call();
@@ -281,94 +290,95 @@ class _AlbumViewState extends State<AlbumView> {
                 ),
                 Expanded(
                   child: Text(
-                    album.title.isEmpty
-                        ? context.l10n.untitledAlbum
-                        : album.title,
+                    context.albumTitle(album),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: context.l10n.albumOptions,
-                  onSelected: (action) async {
-                    if (action == 'source-sync') {
-                      await perform(context, () async {
-                        final preview = await library.previewSourceSync(album);
-                        if (context.mounted) {
-                          await previewAlbumSource(context, library, preview);
+                if (!album.isLike)
+                  PopupMenuButton<String>(
+                    tooltip: context.l10n.albumOptions,
+                    onSelected: (action) async {
+                      if (action == 'source-sync') {
+                        await perform(context, () async {
+                          final preview = await library.previewSourceSync(
+                            album,
+                          );
+                          if (context.mounted) {
+                            await previewAlbumSource(context, library, preview);
+                          }
+                        });
+                      } else if (action == 'rename') {
+                        final name = await askName(
+                          context,
+                          context.l10n.renameAlbum,
+                          initial: album.title,
+                        );
+                        if (name != null && context.mounted) {
+                          await perform(
+                            context,
+                            () => library.update(
+                              album.copyWith(
+                                title: name.trim().isEmpty
+                                    ? context.l10n.untitledAlbum
+                                    : name,
+                              ),
+                            ),
+                          );
                         }
-                      });
-                    } else if (action == 'rename') {
-                      final name = await askName(
-                        context,
-                        context.l10n.renameAlbum,
-                        initial: album.title,
-                      );
-                      if (name != null && context.mounted) {
-                        await perform(
-                          context,
-                          () => library.update(
-                            album.copyWith(
-                              title: name.trim().isEmpty
-                                  ? context.l10n.untitledAlbum
-                                  : name,
-                            ),
+                      } else if (action == 'delete') {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: Text(context.l10n.deleteAlbumQuestion),
+                            content: Text(context.l10n.deleteAlbumDescription),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: Text(context.l10n.cancel),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: Text(context.l10n.delete),
+                              ),
+                            ],
                           ),
                         );
+                        if (confirmed == true && context.mounted) {
+                          await perform(
+                            context,
+                            () => player.removeAlbum(
+                              album.id,
+                              () => library.remove(album),
+                            ),
+                          );
+                        }
                       }
-                    } else if (action == 'delete') {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: Text(context.l10n.deleteAlbumQuestion),
-                          content: Text(context.l10n.deleteAlbumDescription),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: Text(context.l10n.cancel),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: Text(context.l10n.delete),
-                            ),
-                          ],
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'source-sync',
+                        enabled:
+                            album.provenance != null &&
+                            library.canSyncSource &&
+                            !library.syncingSource,
+                        child: Text(
+                          album.provenance == null
+                              ? context.l10n.sourceSyncUnavailable
+                              : context.l10n.sourceSyncPreview,
                         ),
-                      );
-                      if (confirmed == true && context.mounted) {
-                        await perform(
-                          context,
-                          () => player.removeAlbum(
-                            album.id,
-                            () => library.remove(album),
-                          ),
-                        );
-                      }
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'source-sync',
-                      enabled:
-                          album.provenance != null &&
-                          library.canSyncSource &&
-                          !library.syncingSource,
-                      child: Text(
-                        album.provenance == null
-                            ? context.l10n.sourceSyncUnavailable
-                            : context.l10n.sourceSyncPreview,
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'rename',
-                      child: Text(context.l10n.renameAlbum),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(context.l10n.deleteAlbum),
-                    ),
-                  ],
-                ),
+                      PopupMenuItem(
+                        value: 'rename',
+                        child: Text(context.l10n.renameAlbum),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text(context.l10n.deleteAlbum),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -433,8 +443,10 @@ class _AlbumViewState extends State<AlbumView> {
               child: EmptyState(
                 icon: Icons.library_music,
                 title: context.l10n.emptyAlbum,
-                message:
-                    player.albumId == album.id && player.retainingAlbumSnapshot
+                message: album.isLike
+                    ? context.l10n.emptyLikeHelp
+                    : player.albumId == album.id &&
+                          player.retainingAlbumSnapshot
                     ? '${context.l10n.sourceSyncPlayingSnapshot}\n\n${context.l10n.emptyAlbumHelp}'
                     : context.l10n.emptyAlbumHelp,
               ),
@@ -462,6 +474,7 @@ class _AlbumViewState extends State<AlbumView> {
                   return TrackTile(
                     key: ValueKey(track.id),
                     track: track,
+                    actionsBelow: MediaQuery.sizeOf(context).width < 600,
                     onPlay: _bulkMode || player.loading
                         ? null
                         : () => perform(
@@ -479,6 +492,7 @@ class _AlbumViewState extends State<AlbumView> {
                         : Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              LikeButton(library: library, track: track),
                               PopupMenuButton<String>(
                                 tooltip: context.l10n.chapterOptions,
                                 onSelected: (value) =>
