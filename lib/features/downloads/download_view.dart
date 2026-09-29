@@ -196,9 +196,7 @@ class _DownloadViewState extends State<DownloadView> {
   String _title(BuildContext context, _DownloadSection section) =>
       section.album == null
       ? context.l10n.offlineOtherDownloads
-      : section.album!.title.isEmpty
-      ? context.l10n.untitledAlbum
-      : section.album!.title;
+      : context.albumTitle(section.album!);
 
   Future<void> _play(_DownloadSection section, DownloadItem item) async {
     final ready = section.items

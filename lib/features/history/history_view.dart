@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/artwork.dart';
 import 'package:intl/intl.dart';
 import '../../core/history.dart';
+import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../player/playback_mode_button.dart';
@@ -207,7 +208,9 @@ class _HistoryViewState extends State<HistoryView> {
   Widget _albumCard(HistoryController history, AlbumHistoryEntry entry) =>
       _card(
         cover: entry.track.cover,
-        title: entry.albumTitle.isEmpty
+        title: entry.albumId == Album.likeId
+            ? context.l10n.likeAlbum
+            : entry.albumTitle.isEmpty
             ? context.l10n.untitledAlbum
             : entry.albumTitle,
         details: [

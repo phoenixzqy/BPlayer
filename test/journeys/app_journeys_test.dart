@@ -95,7 +95,7 @@ void main() {
           'discovery preview playback',
         );
         expect(j.services.player.previewing, isTrue);
-        expect(j.services.library.albums, isEmpty);
+        expect(j.regularAlbums, isEmpty);
         await j.navigate(j.l10n.history);
         await j.until(
           () => !j.services.history!.loading,
@@ -121,10 +121,10 @@ void main() {
         await j.tap(find.widgetWithText(FilledButton, j.l10n.newAlbum));
         await j.saveName('Selected journey');
         await j.until(
-          () => j.services.library.albums.length == 1,
+          () => j.regularAlbums.length == 1,
           'selected import persisted',
         );
-        final album = j.services.library.albums.single;
+        final album = j.regularAlbums.single;
         expect(album.title, 'Selected journey');
         expect(album.tracks.map((track) => track.id), [
           journeyChapters[0].id,
@@ -177,7 +177,7 @@ void main() {
           () => j.services.library.selected!.tracks.length == 3,
           'merge into existing album',
         );
-        expect(j.services.library.albums, hasLength(1));
+        expect(j.regularAlbums, hasLength(1));
         await _rename(j, 'Renamed journey');
 
         final first = find.byKey(ValueKey(journeyChapters.first.id));
@@ -232,19 +232,16 @@ void main() {
         await j.tap(find.byTooltip(j.l10n.albumOptions));
         await j.tap(find.text(j.l10n.deleteAlbum));
         await j.tap(find.text(j.l10n.cancel));
-        expect(j.services.library.albums, hasLength(1));
+        expect(j.regularAlbums, hasLength(1));
         expect(j.services.player.isPlaying, isTrue);
         await j.tap(find.byTooltip(j.l10n.albumOptions));
         await j.tap(find.text(j.l10n.deleteAlbum));
         await j.tap(find.widgetWithText(FilledButton, j.l10n.delete));
-        await j.until(
-          () => j.services.library.albums.isEmpty,
-          'album deletion',
-        );
+        await j.until(() => j.regularAlbums.isEmpty, 'album deletion');
         expect(j.services.player.current, isNull);
         expect(j.engine.active, isFalse);
         await j.restart();
-        expect(j.services.library.albums, isEmpty);
+        expect(j.regularAlbums, isEmpty);
       },
     );
 
@@ -404,7 +401,7 @@ void main() {
         );
         expect(j.services.history!.albums, hasLength(1));
         await j.navigate(j.l10n.library);
-        expect(j.services.library.albums.single.tracks, hasLength(3));
+        expect(j.regularAlbums.single.tracks, hasLength(3));
         expect(j.services.player.isPlaying, isTrue);
       },
     );
@@ -474,10 +471,10 @@ void main() {
           () => j.services.downloads.items.isEmpty,
           'all downloaded copies removed',
         );
-        expect(j.services.library.albums.single.tracks, hasLength(3));
+        expect(j.regularAlbums.single.tracks, hasLength(3));
         await j.restart();
         expect(j.services.downloads.items, isEmpty);
-        expect(j.services.library.albums.single.tracks, hasLength(3));
+        expect(j.regularAlbums.single.tracks, hasLength(3));
       },
     );
 
@@ -539,7 +536,7 @@ void main() {
         );
         expect(j.services.player.errorMessage, isNull);
         expect(j.services.player.playbackLocation, PlaybackLocation.offline);
-        expect(j.services.library.albums.single.tracks, hasLength(3));
+        expect(j.regularAlbums.single.tracks, hasLength(3));
       },
     );
 
@@ -577,7 +574,7 @@ void main() {
         expect(find.byType(NavigationRail), findsNothing);
         j.gateway.nextAccount = '2';
         await j.login();
-        expect(j.services.library.albums, isEmpty);
+        expect(j.regularAlbums, isEmpty);
         expect(j.services.player.current, isNull);
         expect(j.services.downloads.items, isEmpty);
         await j.navigate(j.l10n.settings);
@@ -591,7 +588,7 @@ void main() {
         j.gateway.nextAccount = '1';
         await j.login();
         expect(find.text('Account one album'), findsOneWidget);
-        expect(j.services.library.albums, hasLength(1));
+        expect(j.regularAlbums, hasLength(1));
         expect(j.services.player.isPlaying, isFalse);
       },
     );
@@ -632,7 +629,7 @@ void main() {
         );
         expect(find.text(j.l10n.settingsHeading), findsOneWidget);
         await j.navigate(j.l10n.library);
-        expect(j.services.library.albums.single.title, 'My local listening');
+        expect(j.regularAlbums.single.title, 'My local listening');
         await j.restart();
         expect(j.services.settings.locale.languageCode, 'zh');
         expect(j.services.settings.palette, AppPalette.bilibili);
@@ -692,11 +689,8 @@ void main() {
         expect(j.catalog.previews, ['BV1xx411c7mD']);
         await j.tap(find.widgetWithText(FilledButton, j.l10n.newAlbum));
         await j.saveName('Creator import');
-        await j.until(
-          () => j.services.library.albums.isNotEmpty,
-          'creator import',
-        );
-        expect(j.services.library.albums.single.tracks, hasLength(3));
+        await j.until(() => j.regularAlbums.isNotEmpty, 'creator import');
+        expect(j.regularAlbums.single.tracks, hasLength(3));
         await j.navigate(j.l10n.discover);
         await j.tap(find.text(j.l10n.backToSearchResults));
         expect(j.services.following!.selected?.id, '1');
@@ -752,7 +746,7 @@ void main() {
           () => j.backupFiles.saved != null && !j.services.backup!.busy,
           'real JSON backup exported',
         );
-        expect(j.backupFiles.saved!.preview.albums, 1);
+        expect(j.backupFiles.saved!.preview.albums, 2);
         expect(j.backupFiles.saved!.preview.chapters, 3);
         await j.tap(find.text(j.l10n.backupImport));
         await j.until(
@@ -773,7 +767,7 @@ void main() {
           () => j.services.backup!.pendingRestore,
           'restore staged',
         );
-        expect(j.services.library.albums.single.title, 'After backup');
+        expect(j.regularAlbums.single.title, 'After backup');
         await j.tap(find.text(j.l10n.backupCancelRestore));
         await j.until(
           () => !j.services.backup!.pendingRestore,
@@ -786,8 +780,8 @@ void main() {
           'restore restaged',
         );
         await j.restart();
-        expect(j.services.library.albums.single.title, 'Before backup');
-        expect(j.services.library.albums.single.tracks, hasLength(3));
+        expect(j.regularAlbums.single.title, 'Before backup');
+        expect(j.regularAlbums.single.tracks, hasLength(3));
         expect(find.text('After backup'), findsNothing);
       },
     );
@@ -825,7 +819,7 @@ void main() {
         );
         expect(j.services.history!.timeline, isEmpty);
         expect(j.services.history!.albums, isEmpty);
-        expect(j.services.library.albums, isEmpty);
+        expect(j.regularAlbums, isEmpty);
       },
     );
   }

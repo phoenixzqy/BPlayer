@@ -45,6 +45,9 @@ Future<void> main() async {
         ),
     dark: const bool.fromEnvironment('BPLAYER_FIXTURE_DARK'),
   );
+  if (const bool.fromEnvironment('BPLAYER_FIXTURE_LIKES')) {
+    await fixture.services.library.toggleLike(fixture.services.player.current!);
+  }
   runApp(NativeCapture(child: fixture.widget));
 }
 

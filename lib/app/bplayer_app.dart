@@ -525,6 +525,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         else if (playerVisible && !expanded)
                                           PlayerView(
                                             key: _playerViewKey,
+                                            library: services.library,
                                             allowVideo: !_carAudioPending,
                                             player: services.player,
                                             onQueue: openQueue,
@@ -534,6 +535,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                   ),
                                   if (!expanded && !playerVisible)
                                     MiniPlayer(
+                                      library: services.library,
                                       player: services.player,
                                       onExpand: () =>
                                           setState(() => playerVisible = true),
@@ -548,6 +550,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               width: playerRailWidth,
                               child: PlayerView(
                                 key: _playerViewKey,
+                                library: services.library,
                                 allowVideo: !_carAudioPending,
                                 player: services.player,
                                 onQueue: openQueue,

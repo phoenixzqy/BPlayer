@@ -130,7 +130,10 @@ void main() {
       expect(find.text('取消'), findsOneWidget);
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
-      expect(services.library.albums.single.title, '未命名专辑');
+      expect(
+        services.library.albums.singleWhere((a) => !a.isLike).title,
+        '未命名专辑',
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(services.close);

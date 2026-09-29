@@ -173,6 +173,8 @@ class Journey {
   late FakeVideoOutput videoOutput;
 
   AppServices get services => runtime.services!;
+  List<Album> get regularAlbums =>
+      services.library.albums.where((album) => !album.isLike).toList();
   AppLocalizations get l10n => lookupAppLocalizations(
     runtime.services?.settings.locale ?? const Locale('en'),
   );
@@ -376,10 +378,7 @@ class Journey {
 
   Future<void> importLocal() async {
     await tap(find.text(l10n.importAudio));
-    await until(
-      () => services.library.albums.isNotEmpty,
-      'local album imported',
-    );
+    await until(() => regularAlbums.isNotEmpty, 'local album imported');
     expect(services.library.selected!.tracks, hasLength(3));
     expect(find.text(l10n.playAlbum), findsOneWidget);
   }

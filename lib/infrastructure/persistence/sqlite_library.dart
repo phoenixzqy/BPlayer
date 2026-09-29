@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import '../../core/contracts.dart';
 import '../../core/artwork.dart';
 import '../../core/history.dart';
@@ -166,8 +168,8 @@ class SqliteLibrary
   @override
   Future<List<Album>> loadAlbums() async => (await database.query(
     'albums',
-    orderBy: 'rowid DESC',
-    limit: 200,
+    orderBy: "CASE WHEN id = '${Album.likeId}' THEN 0 ELSE 1 END, rowid DESC",
+    limit: 201,
   )).map(_album).toList();
   @override
   Future<void> saveAlbum(Album album) async {
@@ -192,6 +194,10 @@ class SqliteLibrary
   }
 
   Future<void> _saveAlbum(Transaction txn, Album album) async {
+    if (album.isLike &&
+        (album.title != Album.like.title || album.provenance != null)) {
+      throw const AppFailure.localized(MessageKey.likeAlbumProtected);
+    }
     if (album.tracks.length > 500) {
       throw const AppFailure.localized(MessageKey.chapterLimit);
     }
@@ -249,6 +255,9 @@ class SqliteLibrary
 
   @override
   Future<void> deleteAlbum(String id) async {
+    if (id == Album.likeId) {
+      throw const AppFailure.localized(MessageKey.likeAlbumProtected);
+    }
     await database.transaction((txn) async {
       final rows = await txn.query('albums', where: 'id = ?', whereArgs: [id]);
       final last = await txn.query(

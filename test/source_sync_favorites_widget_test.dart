@@ -307,9 +307,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(library.albums.single.title, 'My edited album');
-      expect(library.albums.single.tracks, hasLength(1));
-      expect(library.albums.single.provenance!.tracks, hasLength(2));
+      final imported = library.albums.singleWhere((a) => !a.isLike);
+      expect(imported.title, 'My edited album');
+      expect(imported.tracks, hasLength(1));
+      expect(imported.provenance!.tracks, hasLength(2));
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(seconds: 1));
     },

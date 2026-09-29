@@ -72,6 +72,8 @@ enum MessageKey {
     'Provider protocol changed or the source is unavailable.',
   ),
   albumLimit('The prototype supports up to 200 albums.'),
+  likeAlbumProtected('The like album cannot be renamed or deleted.'),
+  likeBusy('Wait for the current like album change to finish.'),
   chapterLimit('An album can contain up to 500 chapters.'),
   sessionExpired('Session expired. Scan a new QR code.'),
   sessionRestoreFailed('Could not restore secure session. Retry login.'),

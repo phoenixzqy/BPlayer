@@ -49,6 +49,7 @@ enum _Scene {
   emptyLibrary,
   library,
   album,
+  likeAlbum,
   player,
   queue,
   offline,
@@ -59,7 +60,7 @@ enum _Scene {
   playbackError;
 
   AppDestination get destination => switch (this) {
-    emptyLibrary || library || album => AppDestination.library,
+    emptyLibrary || library || album || likeAlbum => AppDestination.library,
     player || buffering || playbackError => AppDestination.player,
     queue => AppDestination.queue,
     offline || offlineDetails => AppDestination.offline,
@@ -179,6 +180,10 @@ void _golden(_Configuration configuration, _Scene scene) {
       await services.repository.saveAlbum(_album);
       await services.library.load();
       if (scene == _Scene.album) services.library.select(_album);
+      if (scene == _Scene.likeAlbum) {
+        await services.library.toggleLike(_tracks.first);
+        services.library.select(services.library.likeAlbum);
+      }
       await services.player.startAlbum(_album, at: 1);
       await services.player.seek(const Duration(minutes: 7, seconds: 12));
       await services.player.pause();

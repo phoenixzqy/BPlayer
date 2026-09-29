@@ -100,16 +100,35 @@ class LibraryController extends ChangeNotifier {
   }
 
   bool get canUseDemo => demo != null;
-  List<Album> albums = [];
+  List<Album> albums = [Album.like];
+  final Set<String> _liked = {};
+  final Set<String> _likedPages = {};
+  bool changingLike = false;
+  static String _likeIdentity(Track track) =>
+      track.kind == SourceKind.bilibili || track.source.isNotEmpty
+      ? sourceTrackIdentity(track)
+      : '${track.kind.name}:${track.id}';
+  bool isLiked(Track track) =>
+      _liked.contains(_likeIdentity(track)) ||
+      (track.kind == SourceKind.bilibili &&
+          track.cid == null &&
+          _likedPages.contains('${track.source}:${track.page}'));
+  Album get likeAlbum => albums.firstWhere((album) => album.isLike);
   Album? selected;
   Future<void> load() async {
     final loaded = await repository.loadAlbums();
-    albums = loaded;
+    final like = loaded.where((album) => album.isLike).firstOrNull;
+    if (like == null) await repository.saveAlbum(Album.like);
+    albums = [like ?? Album.like, ...loaded.where((album) => !album.isLike)];
+    _indexLikes();
+    if (selected != null) {
+      selected = albums.where((album) => album.id == selected!.id).firstOrNull;
+    }
     if (!_disposed) notifyListeners();
     _maintainArtwork(
       'reconciling loaded album artwork',
       () => artwork!.synchronizeAlbums({
-        for (final album in loaded) album.id: album.artwork,
+        for (final album in albums) album.id: album.artwork,
       }),
     );
   }
@@ -126,7 +145,7 @@ class LibraryController extends ChangeNotifier {
     AlbumProvenance? provenance,
   ]) async {
     if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
-    if (albums.length >= 200) {
+    if (albums.where((album) => !album.isLike).length >= 200) {
       throw const AppFailure.localized(MessageKey.albumLimit);
     }
     final album = Album(
@@ -139,7 +158,7 @@ class LibraryController extends ChangeNotifier {
       provenance: provenance,
     );
     await repository.saveAlbum(album);
-    albums = [album, ...albums];
+    albums = [likeAlbum, album, ...albums.where((album) => !album.isLike)];
     selected = album;
     if (!_disposed) notifyListeners();
     _maintainArtwork(
@@ -151,6 +170,119 @@ class LibraryController extends ChangeNotifier {
 
   Future<void> update(Album album) async {
     if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
+    if (album.isLike) {
+      if (album.title != Album.like.title || album.provenance != null) {
+        throw const AppFailure.localized(MessageKey.likeAlbumProtected);
+      }
+      final identities = <String>{};
+      final tracks = album.tracks
+          .where((track) => identities.add(_likeIdentity(track)))
+          .toList(growable: false);
+      if (tracks.any(
+        (track) => track.kind == SourceKind.bilibili && (track.cid ?? 0) <= 0,
+      )) {
+        throw const AppFailure.localized(MessageKey.noChapters);
+      }
+      await _changeLike(() => _update(album.copyWith(tracks: tracks)));
+      return;
+    }
+    await _update(album);
+  }
+
+  void _indexLikes() {
+    _liked
+      ..clear()
+      ..addAll(likeAlbum.tracks.map(_likeIdentity));
+    _likedPages
+      ..clear()
+      ..addAll(
+        likeAlbum.tracks
+            .where((track) => track.kind == SourceKind.bilibili)
+            .map((track) => '${track.source}:${track.page}'),
+      );
+  }
+
+  Future<void> _changeLike(Future<void> Function() change) async {
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
+    if (changingLike) throw const AppFailure.localized(MessageKey.likeBusy);
+    changingLike = true;
+    notifyListeners();
+    try {
+      await change();
+      _indexLikes();
+    } finally {
+      changingLike = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> toggleLike(Track track) => _changeLike(() async {
+    if (track.kind == SourceKind.bilibili && track.cid == null) {
+      final existing = likeAlbum.tracks
+          .where(
+            (item) =>
+                item.kind == track.kind &&
+                item.source == track.source &&
+                item.page == track.page,
+          )
+          .firstOrNull;
+      if (existing != null) {
+        track = existing;
+      } else {
+        final catalog = sourceCatalog;
+        if (catalog == null) {
+          throw const AppFailure.localized(MessageKey.noChapters);
+        }
+        final request = CatalogRequest();
+        _likeRequest = request;
+        try {
+          final source = AlbumSourceIdentity(
+            kind: AlbumSourceKind.video,
+            id: track.source,
+            page: track.page,
+          ).canonicalUrl;
+          final preview = catalog is CancellableSourcePreviewCatalog
+              ? await catalog.previewSource(source, request: request)
+              : await catalog.previewSource(source);
+          final matches = preview.tracks
+              .where(
+                (item) =>
+                    item.kind == track.kind &&
+                    item.source == track.source &&
+                    item.page == track.page &&
+                    (item.cid ?? 0) > 0,
+              )
+              .toList();
+          if (matches.length != 1) {
+            throw const AppFailure.localized(MessageKey.noChapters);
+          }
+          track = matches.single;
+        } finally {
+          request.cancel();
+          _likeRequest = null;
+        }
+      }
+    }
+    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
+    final identity = _likeIdentity(track);
+    final current = likeAlbum;
+    await _update(
+      current.copyWith(
+        tracks: isLiked(track)
+            ? current.tracks
+                  .where((item) => _likeIdentity(item) != identity)
+                  .toList()
+            : [...current.tracks, track],
+      ),
+    );
+  });
+
+  CatalogRequest? _likeRequest;
+
+  Future<void> _update(Album album) async {
+    if (album.tracks.length > 500) {
+      throw const AppFailure.localized(MessageKey.chapterLimit);
+    }
     final previous = albums.where((a) => a.id == album.id).firstOrNull;
     if (previous?.provenance != null && album.provenance != null) {
       final current = album.tracks.map(sourceTrackIdentity).toSet();
@@ -173,6 +305,11 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> merge(Album album, List<Track> incoming) async {
+    album = albums.firstWhere((current) => current.id == album.id);
+    if (album.isLike) {
+      await update(album.copyWith(tracks: [...album.tracks, ...incoming]));
+      return;
+    }
     final ids = album.tracks.map((t) => t.id).toSet();
     await update(
       album.copyWith(
@@ -182,6 +319,9 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> remove(Album album) async {
+    if (album.isLike) {
+      throw const AppFailure.localized(MessageKey.likeAlbumProtected);
+    }
     await repository.deleteAlbum(album.id);
     albums = albums.where((a) => a.id != album.id).toList();
     if (selected?.id == album.id) selected = null;
@@ -226,7 +366,7 @@ class LibraryController extends ChangeNotifier {
     final tracks = await catalog.importSource('demo');
     final ids = tracks.map((track) => track.id).toSet();
     final existing = albums
-        .where((a) => a.tracks.any((t) => ids.contains(t.id)))
+        .where((a) => !a.isLike && a.tracks.any((t) => ids.contains(t.id)))
         .firstOrNull;
     if (existing != null) {
       select(existing);
@@ -240,6 +380,7 @@ class LibraryController extends ChangeNotifier {
     _disposed = true;
     onSourceSyncApplied = null;
     _sourceRequest?.cancel();
+    _likeRequest?.cancel();
     super.dispose();
   }
 }

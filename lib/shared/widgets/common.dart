@@ -121,6 +121,7 @@ class TrackTile extends StatelessWidget {
     required this.track,
     required this.onPlay,
     this.trailing,
+    this.actionsBelow = false,
     this.selected = false,
     this.bulkSelected,
     this.onBulkSelected,
@@ -128,6 +129,7 @@ class TrackTile extends StatelessWidget {
   final Track track;
   final VoidCallback? onPlay;
   final Widget? trailing;
+  final bool actionsBelow;
   final bool selected;
   final bool? bulkSelected;
   final ValueChanged<bool>? onBulkSelected;
@@ -169,12 +171,19 @@ class TrackTile extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
     ),
-    subtitle: Text(
-      '${track.kind == SourceKind.demo ? '${context.l10n.sourceDemo} · ' : ''}${context.trackAuthor(track)}${track.duration > Duration.zero ? ' · ${clock(track.duration)}' : ''}',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+    subtitle: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${track.kind == SourceKind.demo ? '${context.l10n.sourceDemo} · ' : ''}${context.trackAuthor(track)}${track.duration > Duration.zero ? ' · ${clock(track.duration)}' : ''}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (actionsBelow && trailing != null) trailing!,
+      ],
     ),
-    trailing: trailing,
+    trailing: actionsBelow ? null : trailing,
     onTap: onBulkSelected != null
         ? () => onBulkSelected!(!(bulkSelected ?? false))
         : onPlay,

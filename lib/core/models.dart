@@ -208,6 +208,8 @@ class SourcePopularity {
 }
 
 class Album {
+  static const likeId = 'bplayer:like';
+  static const like = Album(id: likeId, title: 'like');
   const Album({
     required this.id,
     required this.title,
@@ -216,6 +218,7 @@ class Album {
     this.provenance,
   });
   final String id;
+  bool get isLike => id == likeId;
   final String title;
   final List<Track> tracks;
   final CoverUri? cover;

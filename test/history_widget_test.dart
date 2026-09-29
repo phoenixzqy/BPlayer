@@ -234,7 +234,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(services.history!.timeline, isEmpty);
       expect(services.history!.albums, hasLength(1));
-      expect(services.library.albums, hasLength(2));
+      expect(services.library.albums, hasLength(3));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(services.close);

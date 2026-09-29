@@ -113,7 +113,10 @@ Future<FollowingFixture> createFollowingFixture({
   );
   final account = FixtureAccount();
   final catalog = FollowingFixtureCatalog(
-    covers: base.services.library.albums.map((album) => album.cover!).toList(),
+    covers: base.services.library.albums
+        .where((album) => !album.isLike)
+        .map((album) => album.cover!)
+        .toList(),
     total: surface == 'empty' ? 0 : 53,
   )..relation = CreatorRelation.following;
   final controller = FollowingController(
