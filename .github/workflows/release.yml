@@ -349,7 +349,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.PAGES_REPOSITORY }}
-          ref: master
+          ref: main
           path: pages-site
           token: ${{ steps.pages-token.outputs.token }}
           persist-credentials: false
@@ -387,7 +387,7 @@ jobs:
             --latest=false
           GH_TOKEN="$PAGES_TOKEN" gh release create "$TAG" \
             --repo "$PAGES_REPOSITORY" \
-            --target master \
+            --target main \
             --title "BPlayer $VERSION" \
             --notes "$notes" \
             --draft \
@@ -534,7 +534,7 @@ jobs:
             --latest=false
 
           GH_TOKEN="$PAGES_TOKEN" gh auth setup-git
-          GH_TOKEN="$PAGES_TOKEN" git -C pages-site push origin HEAD:master
+          GH_TOKEN="$PAGES_TOKEN" git -C pages-site push origin HEAD:main
           trap - ERR
 
       - name: Retain newest 20 automated releases
