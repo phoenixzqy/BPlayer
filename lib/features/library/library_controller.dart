@@ -103,21 +103,21 @@ class LibraryController extends ChangeNotifier {
   List<Album> albums = [Album.like];
   final Set<String> _liked = {};
   final Set<String> _likedPages = {};
+  ({String key, Track track})? _resolvedSummaryLike;
   bool changingLike = false;
   static String _likeIdentity(Track track) =>
       track.kind == SourceKind.bilibili || track.source.isNotEmpty
       ? sourceTrackIdentity(track)
       : '${track.kind.name}:${track.id}';
+  static String _summaryLikeKey(Track track) =>
+      '${track.kind.name}:${track.source}';
   bool isLiked(Track track) =>
       _liked.contains(_likeIdentity(track)) ||
       (track.kind == SourceKind.bilibili &&
           track.cid == null &&
           (track.page == null
-              ? likeAlbum.tracks.any(
-                  (item) =>
-                      item.kind == SourceKind.bilibili &&
-                      item.source == track.source,
-                )
+              ? _resolvedSummaryLike?.key == _summaryLikeKey(track) &&
+                    _liked.contains(_likeIdentity(_resolvedSummaryLike!.track))
               : _likedPages.contains('${track.source}:${track.page}')));
   Album get likeAlbum => albums.firstWhere((album) => album.isLike);
   int get regularAlbumCount => albums.where((album) => !album.isLike).length;
@@ -128,6 +128,7 @@ class LibraryController extends ChangeNotifier {
     final like = loaded.where((album) => album.isLike).firstOrNull;
     if (like == null) await repository.saveAlbum(Album.like);
     albums = [like ?? Album.like, ...loaded.where((album) => !album.isLike)];
+    _resolvedSummaryLike = null;
     _indexLikes();
     if (selected != null) {
       selected = albums.where((album) => album.id == selected!.id).firstOrNull;
@@ -225,19 +226,27 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> toggleLike(Track track) => _changeLike(() async {
+    final summaryKey = track.page == null ? _summaryLikeKey(track) : null;
+    final cachedSummary =
+        summaryKey != null && _resolvedSummaryLike?.key == summaryKey
+        ? _resolvedSummaryLike!.track
+        : null;
+    Track? newlyResolvedSummary;
     if (track.kind == SourceKind.bilibili && track.cid == null) {
-      final existing = likeAlbum.tracks
-          .where(
-            (item) =>
-                item.kind == track.kind &&
-                item.source == track.source &&
-                (track.page == null || item.page == track.page),
-          )
-          .toList(growable: false);
-      if (existing.length == 1) {
+      final existing = track.page == null
+          ? const <Track>[]
+          : likeAlbum.tracks
+                .where(
+                  (item) =>
+                      item.kind == track.kind &&
+                      item.source == track.source &&
+                      item.page == track.page,
+                )
+                .toList(growable: false);
+      if (cachedSummary != null) {
+        track = cachedSummary;
+      } else if (existing.length == 1) {
         track = existing.single;
-      } else if (existing.length > 1) {
-        throw const AppFailure.localized(MessageKey.noChapters);
       } else {
         final catalog = sourceCatalog;
         if (catalog == null) {
@@ -267,6 +276,7 @@ class LibraryController extends ChangeNotifier {
             throw const AppFailure.localized(MessageKey.noChapters);
           }
           track = matches.single;
+          if (summaryKey != null) newlyResolvedSummary = track;
         } finally {
           request.cancel();
           _likeRequest = null;
@@ -274,6 +284,10 @@ class LibraryController extends ChangeNotifier {
       }
     }
     if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
+    if (newlyResolvedSummary != null) {
+      _resolvedSummaryLike = (key: summaryKey!, track: newlyResolvedSummary);
+      if (isLiked(track)) return;
+    }
     final identity = _likeIdentity(track);
     final current = likeAlbum;
     await _update(

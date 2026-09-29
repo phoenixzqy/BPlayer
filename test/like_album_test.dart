@@ -214,6 +214,7 @@ void main() {
       await library.toggleLike(summary);
       expect(catalog.calls, 1, reason: 'Unlike uses the saved stable identity');
       catalog.tracks = [audio, second];
+      await library.load();
       await expectLater(
         library.toggleLike(summary),
         throwsA(isA<AppFailure>()),
@@ -235,6 +236,52 @@ void main() {
       catalog.waiting!.complete();
       await expectLater(pending, throwsA(isA<AppFailure>()));
       expect(repo.albums[Album.likeId]!.tracks, isEmpty);
+    },
+  );
+
+  test(
+    'unnumbered summary never aliases one liked multipart chapter',
+    () async {
+      final catalog = AudioCatalog()..tracks = [audio, second];
+      final library = LibraryController(
+        MemoryLibrary(),
+        FakePicker(),
+        null,
+        catalog,
+      );
+      addTearDown(library.dispose);
+      await library.load();
+      await library.toggleLike(audio);
+      expect(library.isLiked(summary), isFalse);
+      await expectLater(
+        library.toggleLike(summary),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(library.likeAlbum.tracks, [audio]);
+      expect(library.isLiked(summary), isFalse);
+    },
+  );
+
+  test(
+    'unnumbered summary reveals then reverses an existing unique like',
+    () async {
+      final catalog = AudioCatalog();
+      final library = LibraryController(
+        MemoryLibrary(),
+        FakePicker(),
+        null,
+        catalog,
+      );
+      addTearDown(library.dispose);
+      await library.load();
+      await library.toggleLike(audio);
+      expect(library.isLiked(summary), isFalse);
+      await library.toggleLike(summary);
+      expect(library.likeAlbum.tracks, [audio]);
+      expect(library.isLiked(summary), isTrue);
+      await library.toggleLike(summary);
+      expect(library.likeAlbum.tracks, isEmpty);
+      expect(library.isLiked(summary), isFalse);
     },
   );
 
