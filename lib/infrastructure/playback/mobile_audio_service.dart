@@ -86,8 +86,26 @@ class MobileAudioService {
 
   final BPlayerAudioHandler handler;
   final MobileAudioCoordinator _coordinator;
+  Listenable? _titleSettings;
+  VoidCallback? _titleListener;
+
+  void bindLikeAlbumTitle(Listenable settings, String Function() title) {
+    if (_titleListener != null) {
+      throw StateError('Like album title is already bound');
+    }
+    void update() => handler.updateLikeAlbumTitle(title());
+    settings.addListener(update);
+    _titleSettings = settings;
+    _titleListener = update;
+    update();
+  }
 
   Future<void> dispose() async {
+    if (_titleListener != null) {
+      _titleSettings!.removeListener(_titleListener!);
+      _titleListener = null;
+      _titleSettings = null;
+    }
     await _coordinator.dispose();
     await handler.close();
     final platform = _platformHandler;
@@ -142,7 +160,7 @@ class BPlayerAudioHandler extends BaseAudioHandler {
   final MobileMediaPlayer _player;
   final PlaybackNetworkLock? _networkLock;
   final DateTime Function() _clock;
-  final String? _likeAlbumTitle;
+  String? _likeAlbumTitle;
   bool _closed = false;
   bool _stopped = false;
   Object? _lastMetadata;
@@ -196,6 +214,12 @@ class BPlayerAudioHandler extends BaseAudioHandler {
 
   @visibleForTesting
   Future<void> settleNetworkLock() => _networkLockUpdate;
+
+  void updateLikeAlbumTitle(String title) {
+    if (_closed || _likeAlbumTitle == title) return;
+    _likeAlbumTitle = title;
+    if (_player.album?.isLike == true) _publish();
+  }
 
   void _positionChanged() {
     if (_closed) return;

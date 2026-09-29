@@ -241,6 +241,11 @@ class AppServices {
         () => dio.close(force: true),
       ]);
     }
+    final activeSettings = settings;
+    mobileAudio?.bindLikeAlbumTitle(
+      activeSettings,
+      () => lookupAppLocalizations(activeSettings.locale).likeAlbum,
+    );
     return AppServices(
       library: library,
       player: player,
