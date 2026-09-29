@@ -34,6 +34,7 @@ const summary = Track(
   title: 'Video',
   kind: SourceKind.bilibili,
   source: 'BV1234567890',
+  page: null,
 );
 
 class ControlledLibrary extends MemoryLibrary {
@@ -200,9 +201,10 @@ void main() {
   );
 
   test(
-    'player summary resolves its exact page and disposal prevents saving',
+    'player summary likes a sole chapter but requires multipart selection',
     () async {
-      final catalog = AudioCatalog()..tracks = [audio, second];
+      expect(summary.page, isNull);
+      final catalog = AudioCatalog();
       final repo = MemoryLibrary();
       final library = LibraryController(repo, FakePicker(), null, catalog);
       await library.load();
@@ -211,6 +213,22 @@ void main() {
       expect(library.isLiked(summary), isTrue);
       await library.toggleLike(summary);
       expect(catalog.calls, 1, reason: 'Unlike uses the saved stable identity');
+      catalog.tracks = [audio, second];
+      await expectLater(
+        library.toggleLike(summary),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(library.likeAlbum.tracks, isEmpty);
+      const numberedSummary = Track(
+        id: 'numbered-summary',
+        title: 'Video page two',
+        kind: SourceKind.bilibili,
+        source: 'BV1234567890',
+        page: 2,
+      );
+      await library.toggleLike(numberedSummary);
+      expect(library.likeAlbum.tracks, [second]);
+      await library.toggleLike(numberedSummary);
       catalog.waiting = Completer<void>();
       final pending = library.toggleLike(summary);
       library.dispose();

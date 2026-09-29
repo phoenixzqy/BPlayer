@@ -68,6 +68,7 @@ Future<void> main() async {
         player: player,
         session: session,
         notificationChannelName: 'SYNTHETIC playback probe',
+        likeAlbumTitle: 'Like',
       );
       errors = engine.errors.listen((_) => nativeErrors++);
       runApp(

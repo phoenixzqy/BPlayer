@@ -112,8 +112,16 @@ class LibraryController extends ChangeNotifier {
       _liked.contains(_likeIdentity(track)) ||
       (track.kind == SourceKind.bilibili &&
           track.cid == null &&
-          _likedPages.contains('${track.source}:${track.page}'));
+          (track.page == null
+              ? likeAlbum.tracks.any(
+                  (item) =>
+                      item.kind == SourceKind.bilibili &&
+                      item.source == track.source,
+                )
+              : _likedPages.contains('${track.source}:${track.page}')));
   Album get likeAlbum => albums.firstWhere((album) => album.isLike);
+  int get regularAlbumCount => albums.where((album) => !album.isLike).length;
+  bool get hasRegularAlbums => regularAlbumCount > 0;
   Album? selected;
   Future<void> load() async {
     final loaded = await repository.loadAlbums();
@@ -223,11 +231,13 @@ class LibraryController extends ChangeNotifier {
             (item) =>
                 item.kind == track.kind &&
                 item.source == track.source &&
-                item.page == track.page,
+                (track.page == null || item.page == track.page),
           )
-          .firstOrNull;
-      if (existing != null) {
-        track = existing;
+          .toList(growable: false);
+      if (existing.length == 1) {
+        track = existing.single;
+      } else if (existing.length > 1) {
+        throw const AppFailure.localized(MessageKey.noChapters);
       } else {
         final catalog = sourceCatalog;
         if (catalog == null) {
@@ -249,10 +259,10 @@ class LibraryController extends ChangeNotifier {
                 (item) =>
                     item.kind == track.kind &&
                     item.source == track.source &&
-                    item.page == track.page &&
+                    (track.page == null || item.page == track.page) &&
                     (item.cid ?? 0) > 0,
               )
-              .toList();
+              .toList(growable: false);
           if (matches.length != 1) {
             throw const AppFailure.localized(MessageKey.noChapters);
           }

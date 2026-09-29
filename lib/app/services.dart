@@ -219,6 +219,7 @@ class AppServices {
               notificationChannelName: lookupAppLocalizations(
                 settings.locale,
               ).mobileAudioChannel,
+              likeAlbumTitle: lookupAppLocalizations(settings.locale).likeAlbum,
             );
       await downloads.restore(library.albums);
       ensureAccount();

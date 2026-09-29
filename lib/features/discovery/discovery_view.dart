@@ -65,7 +65,9 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     final audio = await widget.discovery.audioToLike(track);
     if (!mounted) return;
     if (audio != null) {
-      await widget.library.toggleLike(audio);
+      if (!widget.library.isLiked(audio)) {
+        await widget.library.toggleLike(audio);
+      }
     } else if (widget.discovery.preview.isNotEmpty) {
       widget.onPreviewOpened?.call();
       ScaffoldMessenger.of(

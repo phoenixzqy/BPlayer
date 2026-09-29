@@ -167,6 +167,7 @@ void main() {
         player: rig.player,
         session: null,
         notificationChannelName: 'Test playback',
+        likeAlbumTitle: 'Like',
       ),
       isNull,
     );
@@ -621,6 +622,15 @@ void main() {
       expect(rig.engine.active, isTrue);
     },
   );
+
+  test('system metadata localizes the permanent like album title', () async {
+    final rig = Rig();
+    addTearDown(rig.close);
+    final handler = BPlayerAudioHandler(rig.player, likeAlbumTitle: '喜欢');
+    addTearDown(handler.close);
+    await rig.player.startAlbum(Album.like.copyWith(tracks: [track]));
+    expect(handler.mediaItem.value?.album, '喜欢');
+  });
 
   test('stream playback owns Wi-Fi only while active', () async {
     final engine = FakeEngine();

@@ -46,6 +46,33 @@ void main() {
     },
   );
 
+  testWidgets(
+    'empty onboarding excludes but still shows the pinned like album',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final services = fixture(demoLibrary: false);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await services.close();
+      });
+      await services.library.load();
+      await tester.pumpWidget(BPlayerApp(services: services));
+      await tester.pumpAndSettle();
+      expect(find.text('YOUR ALBUMS · 0'), findsOneWidget);
+      expect(
+        find.text(
+          'Your library is ready for its first chapter. '
+          'Import your own audio or choose the demo above.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('like'), findsOneWidget);
+    },
+  );
+
   for (final size in [
     const Size(390, 844),
     const Size(360, 800),
@@ -176,4 +203,44 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('repeat search cannot silently unlike a resolved result', (
+    tester,
+  ) async {
+    final services = fixture(demoLibrary: false);
+    final discovery = DiscoveryController(live: AudioCatalog());
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      discovery.dispose();
+      await services.close();
+    });
+    await services.library.load();
+    await discovery.search('video');
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: DiscoveryView(
+            discovery: discovery,
+            library: services.library,
+            player: services.player,
+            onImported: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('like-${summary.id}')));
+    await tester.pumpAndSettle();
+    expect(services.library.isLiked(audio), isTrue);
+    await discovery.search('video');
+    await tester.pumpAndSettle();
+    final repeated = find.byKey(ValueKey('like-${summary.id}'));
+    expect(tester.widget<IconButton>(repeated).isSelected, isFalse);
+    await tester.tap(repeated);
+    await tester.pumpAndSettle();
+    expect(services.library.isLiked(audio), isTrue);
+    expect(services.library.likeAlbum.tracks, [audio]);
+  });
 }

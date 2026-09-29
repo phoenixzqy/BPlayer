@@ -19,6 +19,7 @@ class MobileAudioService {
     required MobileMediaPlayer player,
     required MobileAudioSession? session,
     required String notificationChannelName,
+    required String likeAlbumTitle,
   }) async {
     if (!Platform.isAndroid && !Platform.isIOS) return null;
     if (session == null) {
@@ -29,6 +30,7 @@ class MobileAudioService {
       player: player,
       session: session,
       networkLock: networkLock,
+      likeAlbumTitle: likeAlbumTitle,
       initializePlatform: (handler) async {
         final existing = _platformHandler;
         if (existing != null) {
@@ -57,9 +59,14 @@ class MobileAudioService {
     required MobileMediaPlayer player,
     required MobileAudioSession session,
     PlaybackNetworkLock? networkLock,
+    String? likeAlbumTitle,
     required Future<void> Function(BPlayerAudioHandler) initializePlatform,
   }) async {
-    final handler = BPlayerAudioHandler(player, networkLock: networkLock);
+    final handler = BPlayerAudioHandler(
+      player,
+      networkLock: networkLock,
+      likeAlbumTitle: likeAlbumTitle,
+    );
     try {
       await initializePlatform(handler);
     } catch (_) {
@@ -122,8 +129,10 @@ class BPlayerAudioHandler extends BaseAudioHandler {
     this._player, {
     PlaybackNetworkLock? networkLock,
     DateTime Function()? clock,
+    String? likeAlbumTitle,
   }) : _networkLock = networkLock,
-       _clock = clock ?? DateTime.now {
+       _clock = clock ?? DateTime.now,
+       _likeAlbumTitle = likeAlbumTitle {
     _player.addListener(_publish);
     _player.position.addListener(_positionChanged);
     _player.duration.addListener(_publish);
@@ -133,6 +142,7 @@ class BPlayerAudioHandler extends BaseAudioHandler {
   final MobileMediaPlayer _player;
   final PlaybackNetworkLock? _networkLock;
   final DateTime Function() _clock;
+  final String? _likeAlbumTitle;
   bool _closed = false;
   bool _stopped = false;
   Object? _lastMetadata;
@@ -208,12 +218,16 @@ class BPlayerAudioHandler extends BaseAudioHandler {
     if (_closed) return;
     _syncNetworkLock();
     final track = _player.current;
+    final album = _player.album;
+    final albumTitle = album?.isLike == true
+        ? _likeAlbumTitle ?? album!.title
+        : album?.title;
     final metadata = (
       track?.id,
       track?.title,
       track?.author,
-      _player.album?.id,
-      _player.album?.title,
+      album?.id,
+      albumTitle,
       _player.duration.value,
     );
     if (metadata != _lastMetadata) {
@@ -223,9 +237,9 @@ class BPlayerAudioHandler extends BaseAudioHandler {
             ? null
             : MediaItem(
                 // Stable local identity only, never playback URLs or headers.
-                id: '${_player.album?.id ?? ''}/${track.id}',
+                id: '${album?.id ?? ''}/${track.id}',
                 title: track.title,
-                album: _player.album?.title,
+                album: albumTitle,
                 artist: track.author,
                 duration: _player.duration.value,
               ),

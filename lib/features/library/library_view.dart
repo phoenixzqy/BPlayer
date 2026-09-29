@@ -137,14 +137,14 @@ class LibraryView extends StatelessWidget {
                   ],
                   const SizedBox(height: 28),
                   Text(
-                    context.l10n.yourAlbums(library.albums.length),
+                    context.l10n.yourAlbums(library.regularAlbumCount),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ],
               ),
             ),
           ),
-          if (library.albums.isEmpty)
+          if (!library.hasRegularAlbums)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(24),

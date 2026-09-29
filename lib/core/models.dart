@@ -142,7 +142,7 @@ class Track {
   /// Stable BV identity, asset name, or user-selected local file. Never a CDN URL.
   final String source;
   final int? cid;
-  final int page;
+  final int? page;
   final Duration duration;
   final String author;
   final String? creatorId;
@@ -172,7 +172,7 @@ class Track {
     'kind': kind.name,
     'source': source,
     'cid': cid,
-    'page': page,
+    'page': page ?? 1,
     'duration': duration.inMilliseconds,
     'author': author,
     'creatorId': creatorId,
