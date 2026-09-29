@@ -212,6 +212,8 @@ void main() {
                 .onPressed,
             isNotNull,
           );
+          await tester.ensureVisible(find.byTooltip(l10n.chapterOptions).first);
+          await tester.pumpAndSettle();
           await tester.tap(find.byTooltip(l10n.chapterOptions).first);
           await tester.pumpAndSettle();
           final unavailable = locale == 'en'
@@ -228,6 +230,8 @@ void main() {
           expect(find.text(l10n.offlineRights), findsNothing);
           expect(tester.takeException(), isNull);
           Navigator.of(tester.element(find.text(unavailable))).pop();
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.byTooltip(l10n.chapterOptions).last);
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip(l10n.chapterOptions).last);
           await tester.pumpAndSettle();
