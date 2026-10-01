@@ -22,6 +22,10 @@ directly, while a multipart video opens the preview so you can choose individual
 chapters. Use **Merge into existing album** in the preview for bulk additions.
 Duplicate source chapters are stored only once.
 
+Chapter action icons in import previews and compact album lists align to the
+right beneath the chapter details, leaving titles and authors left-aligned.
+The layout mirrors for right-to-left text direction.
+
 The like album cannot be renamed, deleted, or source-synchronized. Its chapters
 can be reordered or removed, up to the normal 500-chapter limit. It is additional
 to the 200 regular albums. Likes persist in the verified account's local
