@@ -8,6 +8,7 @@ import '../../core/media.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/page_navigation_button.dart';
 import '../library/library_controller.dart';
 import '../library/like_button.dart';
 import '../player/player_controller.dart';
@@ -602,7 +603,8 @@ class _DiscoveryViewState extends State<DiscoveryView> {
             ),
           if (controller.hasMore)
             SliverToBoxAdapter(
-              child: TextButton(
+              child: PageNavigationButton(
+                outlined: false,
                 onPressed: controller.busy ? null : () => search(more: true),
                 child: Text(context.l10n.loadNextPage),
               ),
