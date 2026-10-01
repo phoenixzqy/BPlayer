@@ -4,6 +4,7 @@ import '../../core/following.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/page_navigation_button.dart';
 import 'following_controller.dart';
 
 class FollowingView extends StatelessWidget {
@@ -373,13 +374,13 @@ class FollowingView extends StatelessWidget {
                   spacing: 12,
                   runSpacing: 8,
                   children: [
-                    OutlinedButton(
+                    PageNavigationButton(
                       onPressed: busy || page <= 1
                           ? null
                           : () => load(page - 1),
                       child: Text(context.l10n.previousPage),
                     ),
-                    OutlinedButton(
+                    PageNavigationButton(
                       onPressed: busy || !hasMore ? null : () => load(page + 1),
                       child: Text(context.l10n.loadNextPage),
                     ),
