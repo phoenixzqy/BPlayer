@@ -180,7 +180,8 @@ class TrackTile extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        if (actionsBelow && trailing != null) trailing!,
+        if (actionsBelow && trailing != null)
+          Align(alignment: AlignmentDirectional.centerEnd, child: trailing!),
       ],
     ),
     trailing: actionsBelow ? null : trailing,

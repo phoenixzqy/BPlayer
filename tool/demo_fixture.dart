@@ -42,6 +42,9 @@ Future<void> main() async {
   );
   await services.library.load();
   services.library.select(surface == 'library' ? null : album);
+  if (surface == 'preview') {
+    await services.discovery.import('demo');
+  }
   await services.player.restore([album]);
   if (surface == 'offline') {
     await services.downloads.save(DemoCatalog.tracks.first);
@@ -59,7 +62,7 @@ Future<void> main() async {
     await services.player.startAlbum(album);
   }
   final destination = switch (surface) {
-    'discover' => AppDestination.discover,
+    'discover' || 'preview' => AppDestination.discover,
     'offline' => AppDestination.offline,
     'settings' || 'account' => AppDestination.settings,
     'player' => AppDestination.player,

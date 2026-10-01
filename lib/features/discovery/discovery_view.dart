@@ -298,7 +298,10 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(context.trackAuthor(track)),
-                      _previewButtons(track),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: _previewButtons(track),
+                      ),
                     ],
                   ),
                 );
