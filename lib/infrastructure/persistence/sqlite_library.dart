@@ -267,8 +267,9 @@ class SqliteLibrary
       );
       if (rows.isNotEmpty &&
           last.isNotEmpty &&
-          _album(rows.single).tracks
-              .any((track) => track.id == last.single['value'])) {
+          _album(
+            rows.single,
+          ).tracks.any((track) => track.id == last.single['value'])) {
         await txn.delete(
           'settings',
           where: 'key = ?',
@@ -562,8 +563,9 @@ class SqliteLibrary
         limit: 1,
       );
       if (albums.isNotEmpty &&
-          _album(albums.single).tracks
-              .any((candidate) => sameTrackIdentity(candidate, track))) {
+          _album(
+            albums.single,
+          ).tracks.any((candidate) => sameTrackIdentity(candidate, track))) {
         await txn.insert('album_positions', {
           'album_id': albumId,
           'track_id': track.id,
