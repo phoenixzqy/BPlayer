@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import 'player_controller.dart';
 import 'seek_control.dart';
+import 'video_controls_visibility.dart';
 
 class MediaModeControl extends StatelessWidget {
   const MediaModeControl({super.key, required this.player});
@@ -215,27 +216,26 @@ class _FullscreenVideo extends StatefulWidget {
 }
 
 class _FullscreenVideoState extends State<_FullscreenVideo> {
-  static const _controlsTimeout = Duration(seconds: 5);
-
+  final _visibility = VideoControlsVisibility();
+  final FocusNode _fullscreenFocusNode = FocusNode();
   final FocusNode _exitFullscreenFocusNode = FocusNode();
   final GlobalKey _speedFocusAnchorKey = GlobalKey();
   bool _locked = false;
   bool _fill = false;
   bool _leaving = false;
-  bool _controlsVisible = true;
-  bool _controlsFocused = false;
   double? _volumePreview;
-  Timer? _controlsTimer;
   late ThemeData _fullscreenTheme;
 
   @override
   void initState() {
     super.initState();
     widget.player.addListener(_changed);
+    _visibility.addListener(_visibilityChanged);
+    HardwareKeyboard.instance.addHandler(_observeKeyboard);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onPresented();
-      _scheduleControlsHide();
+      _visibility.restartTimeout();
     });
   }
 
@@ -246,12 +246,9 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
       Theme.of(context),
       highContrast: MediaQuery.highContrastOf(context),
     );
-    if (MediaQuery.accessibleNavigationOf(context)) {
-      _controlsTimer?.cancel();
-      _controlsVisible = true;
-    } else if (_controlsTimer == null) {
-      _scheduleControlsHide();
-    }
+    _visibility.accessibleNavigationChanged(
+      MediaQuery.accessibleNavigationOf(context),
+    );
   }
 
   void _changed() {
@@ -264,61 +261,36 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
 
   @override
   void dispose() {
-    _controlsTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_observeKeyboard);
+    _visibility.removeListener(_visibilityChanged);
+    _visibility.dispose();
+    _fullscreenFocusNode.dispose();
     _exitFullscreenFocusNode.dispose();
     widget.player.removeListener(_changed);
     super.dispose();
   }
 
-  bool get _keepControlsVisible =>
-      _controlsFocused || MediaQuery.accessibleNavigationOf(context);
+  void _visibilityChanged() => setState(() {});
 
-  void _scheduleControlsHide() {
-    _controlsTimer?.cancel();
-    _controlsTimer = null;
-    if (!mounted || !_controlsVisible || _keepControlsVisible) return;
-    _controlsTimer = Timer(_controlsTimeout, () {
-      _controlsTimer = null;
-      if (!mounted || _keepControlsVisible) return;
-      setState(() => _controlsVisible = false);
-    });
-  }
-
-  void _showControls() {
-    if (!_controlsVisible) {
-      setState(() => _controlsVisible = true);
+  bool _observeKeyboard(KeyEvent event) {
+    if (mounted &&
+        event is KeyDownEvent &&
+        _fullscreenFocusNode.hasFocus &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _visibility.keyboardActivity();
     }
-    _scheduleControlsHide();
-  }
-
-  void _toggleControls() {
-    if (_controlsVisible && !_keepControlsVisible) {
-      _controlsTimer?.cancel();
-      _controlsTimer = null;
-      setState(() => _controlsVisible = false);
-      return;
-    }
-    _showControls();
-  }
-
-  void _controlsFocusChanged(bool focused) {
-    _controlsFocused = focused;
-    if (focused) {
-      _showControls();
-    } else {
-      _scheduleControlsHide();
-    }
+    return false;
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent || _controlsVisible) {
+    if (event is! KeyDownEvent || _visibility.visible) {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.shiftLeft ||
         event.logicalKey == LogicalKeyboardKey.shiftRight) {
       return KeyEventResult.ignored;
     }
-    _showControls();
+    _visibility.show();
     if (event.logicalKey == LogicalKeyboardKey.tab) {
       final reverse = HardwareKeyboard.instance.isShiftPressed;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -414,7 +386,12 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
             key: const ValueKey('video-speed'),
             tooltip: context.l10n.playbackSpeed,
             enabled: !player.loading,
-            onSelected: (v) => perform(context, () => player.setRate(v)),
+            onOpened: () => _visibility.menuChanged(true),
+            onCanceled: () => _visibility.menuChanged(false),
+            onSelected: (v) {
+              _visibility.menuChanged(false);
+              perform(context, () => player.setRate(v));
+            },
             itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]
                 .map(
                   (v) => PopupMenuItem(
@@ -494,7 +471,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
           );
 
     return Focus(
-      onFocusChange: _controlsFocusChanged,
+      onFocusChange: _visibility.focusChanged,
       child: FocusTraversalGroup(
         policy: OrderedTraversalPolicy(),
         child: Stack(
@@ -738,17 +715,19 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
             perform(context, () => widget.player.skip(15)),
       },
       child: Focus(
+        focusNode: _fullscreenFocusNode,
         autofocus: true,
         onKeyEvent: _handleKeyEvent,
         child: Scaffold(
           backgroundColor: Colors.black,
           body: MouseRegion(
-            onHover: (_) => _showControls(),
+            onHover: (_) => _visibility.show(),
             child: Listener(
-              onPointerDown: (_) {
-                if (_controlsVisible) _scheduleControlsHide();
-              },
-              onPointerMove: (_) => _showControls(),
+              onPointerDown: (event) => _visibility.pointerDown(event.pointer),
+              onPointerUp: (event) => _visibility.pointerEnded(event.pointer),
+              onPointerCancel: (event) =>
+                  _visibility.pointerEnded(event.pointer),
+              onPointerMove: (_) => _visibility.show(),
               child: LayoutBuilder(
                 builder: (context, constraints) => ListenableBuilder(
                   listenable: widget.player,
@@ -758,12 +737,12 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                       _VideoPicture(
                         player: widget.player,
                         fit: _fill ? BoxFit.cover : BoxFit.contain,
-                        onTap: _toggleControls,
-                        tapSemanticLabel: _controlsVisible
+                        onTap: _visibility.toggle,
+                        tapSemanticLabel: _visibility.visible
                             ? context.l10n.videoSurface
                             : context.l10n.videoShowControls,
                       ),
-                      if (_controlsVisible) _controls(context, constraints),
+                      if (_visibility.visible) _controls(context, constraints),
                     ],
                   ),
                 ),
