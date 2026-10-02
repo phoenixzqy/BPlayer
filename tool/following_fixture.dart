@@ -7,6 +7,7 @@ import 'package:bplayer/features/following/following_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
 import 'package:flutter/material.dart';
+
 import '../test/support/following_fixture.dart';
 import 'artwork_fixture.dart';
 import 'native_capture.dart';
@@ -123,6 +124,7 @@ Future<FollowingFixture> createFollowingFixture({
     following: catalog,
     creators: catalog,
     relations: catalog,
+    favorites: FollowingFavoriteFixture(),
     account: account,
   );
   await controller.loadFollowing();

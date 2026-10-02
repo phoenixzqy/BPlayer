@@ -141,7 +141,7 @@
   "followingAccountChanged": "登录账号已更改，请重新同步关注列表。",
   "followingHeading": "我的关注",
   "followingSignIn": "请先在“账号”中登录哔哩哔哩，再浏览已关注的 UP 主。",
-  "followingReadOnly": "关注列表仅保存在内存中，并会在登录状态变化时清除。只有当你在 UP 主页面明确选择“关注”或“取消关注”时，BPlayer 才会更改关系。",
+  "followingReadOnly": "关注列表仅保存在内存中，并会在登录状态变化时清除。可直接在此列表取消关注，或在 UP 主页面管理关注关系。取消关注前始终需要确认。",
   "filterFollowingPage": "按 UP 主名称筛选本页",
   "followingFilterHelp": "仅筛选当前已加载的这一页。请使用上一页或下一页浏览其他关注。",
   "syncFollowing": "同步关注",

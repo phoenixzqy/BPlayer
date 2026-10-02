@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:bplayer/core/following.dart';
 import 'package:bplayer/features/discovery/discovery_hub.dart';
 import 'package:bplayer/app/bplayer_app.dart';
@@ -7,6 +8,7 @@ import 'package:bplayer/features/following/following_controller.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import '../tool/following_fixture.dart';
 
 void main() {
@@ -132,12 +134,21 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.ensureVisible(find.text('Load next page'));
+      await tester.scrollUntilVisible(
+        find.text('Load next page'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Load next page'));
       await tester.pumpAndSettle();
       expect(fixture.controller.followingPage, 2);
       expect(fixture.controller.followed, hasLength(3));
+      await tester.scrollUntilVisible(
+        find.text('Reader 51 · 原创有声读物'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Reader 51 · 原创有声读物'), findsOneWidget);
       fixture.account.change(false);
       await tester.pumpAndSettle();

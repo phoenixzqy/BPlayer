@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/catalog.dart';
 import '../../core/following.dart';
 import '../../core/models.dart';
@@ -6,6 +7,7 @@ import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/page_navigation_button.dart';
 import 'following_controller.dart';
+import 'confirm_unfollow.dart';
 
 class FollowingView extends StatelessWidget {
   const FollowingView({
@@ -220,7 +222,9 @@ class FollowingView extends StatelessWidget {
                   ],
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    onPressed: busy ? null : () => load(1),
+                    onPressed: busy || controller.changingRelation
+                        ? null
+                        : () => load(1),
                     icon: const Icon(Icons.refresh),
                     label: Text(
                       browsing || local
@@ -252,6 +256,16 @@ class FollowingView extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (!browsing && controller.relationError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        context.message(controller.relationError!),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                   if (!loaded && !busy && error == null) ...[
                     const SizedBox(height: 20),
                     Text(context.l10n.followingSyncHelp),
@@ -298,9 +312,34 @@ class FollowingView extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(context.l10n.creatorBrowseAction),
-                  trailing: controller.favorites == null
-                      ? const Icon(Icons.chevron_right)
-                      : IconButton(
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!local && controller.canManageRelation)
+                        IconButton(
+                          key: ValueKey('unfollow-creator:${item.id}'),
+                          tooltip: context.l10n.unfollowCreator,
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          onPressed: controller.canUnfollowFromList
+                              ? () => confirmUnfollow(
+                                  context,
+                                  controller: controller,
+                                  creator: item,
+                                  fromFollowingList: true,
+                                )
+                              : null,
+                          icon: Icon(
+                            Icons.person_remove_outlined,
+                            semanticLabel: context.l10n.unfollowCreator,
+                          ),
+                        ),
+                      if (controller.favorites == null)
+                        const Icon(Icons.chevron_right)
+                      else
+                        IconButton(
                           tooltip: controller.isFavorite(item.id)
                               ? context.l10n.favoriteRemove
                               : context.l10n.favoriteAdd,
@@ -315,6 +354,8 @@ class FollowingView extends StatelessWidget {
                                 : Icons.star_border,
                           ),
                         ),
+                    ],
+                  ),
                   onTap: () {
                     if (onCreator != null) {
                       onCreator!(item);
@@ -375,13 +416,16 @@ class FollowingView extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     PageNavigationButton(
-                      onPressed: busy || page <= 1
+                      onPressed:
+                          busy || controller.changingRelation || page <= 1
                           ? null
                           : () => load(page - 1),
                       child: Text(context.l10n.previousPage),
                     ),
                     PageNavigationButton(
-                      onPressed: busy || !hasMore ? null : () => load(page + 1),
+                      onPressed: busy || controller.changingRelation || !hasMore
+                          ? null
+                          : () => load(page + 1),
                       child: Text(context.l10n.loadNextPage),
                     ),
                   ],
@@ -400,27 +444,6 @@ class _RelationAction extends StatelessWidget {
 
   final FollowingController controller;
   final VoidCallback onAccount;
-
-  Future<void> _unfollow(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.unfollowCreatorTitle),
-        content: Text(context.l10n.unfollowCreatorMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.unfollowCreator),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await controller.setCreatorFollowed(false);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -444,7 +467,12 @@ class _RelationAction extends StatelessWidget {
     return switch (controller.relation) {
       CreatorRelation.following => OutlinedButton.icon(
         key: const ValueKey('unfollow-creator'),
-        onPressed: () => _unfollow(context),
+        onPressed: () => confirmUnfollow(
+          context,
+          controller: controller,
+          creator: controller.selected!,
+          fromFollowingList: false,
+        ),
         icon: const Icon(Icons.person_remove_outlined),
         label: Text(context.l10n.unfollowCreator),
       ),
