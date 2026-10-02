@@ -346,6 +346,7 @@
   "off": "关闭",
   "minutes": "{count, plural, other{{count} 分钟}}",
   "addBookmark": "添加书签",
+  "deleteBookmark": "删除书签",
   "bookmarkSaved": "书签已保存",
   "savedBookmarks": "已存书签",
   "bookmarks": "书签",

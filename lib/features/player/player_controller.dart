@@ -688,6 +688,12 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     }
   }
 
+  Future<List<Bookmark>> bookmarks(String trackId) =>
+      repository.bookmarks(trackId);
+
+  Future<void> deleteBookmark(Bookmark bookmark) =>
+      repository.deleteBookmark(bookmark);
+
   Future<void> shutdown() => _shutdownOperation ??= _shutdown();
 
   Future<void>? _shutdownOperation;

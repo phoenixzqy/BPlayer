@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
+import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/features/player/bookmarks_sheet.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -51,6 +53,8 @@ enum _Scene {
   album,
   likeAlbum,
   player,
+  bookmarks,
+  bookmarksEmpty,
   queue,
   offline,
   offlineDetails,
@@ -61,7 +65,11 @@ enum _Scene {
 
   AppDestination get destination => switch (this) {
     emptyLibrary || library || album || likeAlbum => AppDestination.library,
-    player || buffering || playbackError => AppDestination.player,
+    player ||
+    bookmarks ||
+    bookmarksEmpty ||
+    buffering ||
+    playbackError => AppDestination.player,
     queue => AppDestination.queue,
     offline || offlineDetails => AppDestination.offline,
     discover => AppDestination.discover,
@@ -219,6 +227,11 @@ void _golden(_Configuration configuration, _Scene scene) {
         MessageKey.playbackFailed,
       );
     }
+    if (scene == _Scene.bookmarks) {
+      await services.player.bookmark(label: 'A quiet beginning · 山间故事');
+      await services.player.seek(const Duration(minutes: 9, seconds: 30));
+      await services.player.bookmark(label: '');
+    }
     await tester.pumpWidget(
       RepaintBoundary(
         key: _surface,
@@ -230,6 +243,24 @@ void _golden(_Configuration configuration, _Scene scene) {
       ),
     );
     await tester.pumpAndSettle();
+    if (scene == _Scene.bookmarks || scene == _Scene.bookmarksEmpty) {
+      final label = configuration.language == 'en' ? 'Saved bookmarks' : '已存书签';
+      final button = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == label,
+      );
+      await tester.scrollUntilVisible(
+        button,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(PlayerView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byType(BookmarksSheet), findsOneWidget);
+    }
     if (scene == _Scene.offlineDetails) {
       await tester.tap(find.text(_album.title));
       await tester.pumpAndSettle();
@@ -256,6 +287,13 @@ void _golden(_Configuration configuration, _Scene scene) {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(tester.takeException(), isNull);
+    if (scene == _Scene.bookmarks || scene == _Scene.bookmarksEmpty) {
+      expect(find.byType(BookmarksSheet), findsOneWidget);
+      expect(
+        find.text(configuration.language == 'en' ? 'Bookmarks' : '书签'),
+        findsOneWidget,
+      );
+    }
     expect(find.byType(AppShell), findsOneWidget);
     expect(tester.getSize(find.byKey(_surface)), configuration.size);
     await expectLater(

@@ -360,6 +360,7 @@
   "minutes": "{count, plural, one{1 minute} other{{count} minutes}}",
   "@minutes": {"placeholders": {"count": {"type": "int"}}},
   "addBookmark": "Add bookmark",
+  "deleteBookmark": "Delete bookmark",
   "bookmarkSaved": "Bookmark saved",
   "savedBookmarks": "Saved bookmarks",
   "bookmarks": "Bookmarks",

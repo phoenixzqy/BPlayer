@@ -1,0 +1,254 @@
+import 'dart:async';
+
+import 'package:bplayer/core/models.dart';
+import 'package:bplayer/features/player/bookmarks_sheet.dart';
+import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
+import 'package:bplayer/l10n/l10n.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_fixture.dart';
+import 'support/fakes.dart';
+
+const _note = Bookmark('track', Duration(seconds: 4), 'A note', id: 1);
+
+Future<void> _sheet(
+  WidgetTester tester, {
+  List<Bookmark> bookmarks = const [_note],
+  required Future<void> Function(Bookmark) onDelete,
+  ValueChanged<Duration>? onSeek,
+  String language = 'en',
+}) => tester.pumpWidget(
+  MaterialApp(
+    locale: Locale(language),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(
+      body: BookmarksSheet(
+        bookmarks: bookmarks,
+        onDelete: onDelete,
+        onSeek: onSeek ?? (_) {},
+      ),
+    ),
+  ),
+);
+
+void main() {
+  testWidgets('saved bookmarks can be deleted without seeking or pausing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = fixture();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+    await services.player.start(DemoCatalog.decoderTracks, 0);
+    await services.player.seek(const Duration(seconds: 4));
+    await services.player.bookmark(label: 'A note');
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: PlayerView(player: services.player)),
+      ),
+    );
+    await tester.ensureVisible(find.byTooltip('Saved bookmarks'));
+    await tester.tap(find.byTooltip('Saved bookmarks'));
+    await tester.pumpAndSettle();
+    expect(find.text('A note'), findsOneWidget);
+    expect(find.byTooltip('Delete bookmark'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete bookmark'));
+    await tester.pumpAndSettle();
+    expect(find.text('A note'), findsNothing);
+    expect(find.text('No bookmarks yet'), findsOneWidget);
+    expect(
+      await services.repository.bookmarks(services.player.current!.id),
+      isEmpty,
+    );
+    expect(services.player.position.value, const Duration(seconds: 4));
+    expect(services.player.isPlaying, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('duplicates are independent and tapping still seeks', (
+    tester,
+  ) async {
+    final repository = MemoryLibrary();
+    await repository.addBookmark(_note);
+    await repository.addBookmark(_note);
+    await repository.addBookmark(
+      const Bookmark('other', Duration(seconds: 4), 'A note'),
+    );
+    final bookmarks = await repository.bookmarks('track');
+    Duration? sought;
+    await _sheet(
+      tester,
+      bookmarks: bookmarks,
+      onDelete: repository.deleteBookmark,
+      onSeek: (position) => sought = position,
+    );
+    await tester.tap(find.byTooltip('Delete bookmark').first);
+    await tester.pumpAndSettle();
+    expect(find.text('A note'), findsOneWidget);
+    expect((await repository.bookmarks('track')).single.id, bookmarks.last.id);
+    expect(await repository.bookmarks('other'), hasLength(1));
+    expect(sought, isNull);
+    await tester.tap(find.text('A note'));
+    expect(sought, _note.position);
+  });
+
+  testWidgets('pending deletion disables actions and commits only on success', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    var calls = 0;
+    await _sheet(
+      tester,
+      onDelete: (_) {
+        calls++;
+        return pending.future;
+      },
+    );
+    await tester.tap(find.byTooltip('Delete bookmark'));
+    await tester.tap(find.byTooltip('Delete bookmark'));
+    await tester.pump();
+    expect(find.text('A note'), findsOneWidget);
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+      isNull,
+    );
+    expect(calls, 1);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('No bookmarks yet'), findsOneWidget);
+  });
+
+  testWidgets(
+    'failed deletion keeps bookmark, reports error, and allows retry',
+    (tester) async {
+      var fail = true;
+      await _sheet(
+        tester,
+        onDelete: (_) async {
+          if (fail) {
+            throw const AppFailure.localized(MessageKey.operationFailed);
+          }
+        },
+      );
+      await tester.tap(find.byTooltip('Delete bookmark'));
+      await tester.pumpAndSettle();
+      expect(find.text('A note'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+        isNotNull,
+      );
+      fail = false;
+      await tester.tap(find.byTooltip('Delete bookmark'));
+      await tester.pumpAndSettle();
+      expect(find.text('A note'), findsNothing);
+      expect(find.text('No bookmarks yet'), findsOneWidget);
+    },
+  );
+
+  for (final fails in [false, true]) {
+    testWidgets('dismissal while deleting is safe, fails=$fails', (
+      tester,
+    ) async {
+      final pending = Completer<void>();
+      await _sheet(tester, onDelete: (_) => pending.future);
+      await tester.tap(find.byTooltip('Delete bookmark'));
+      await tester.pumpWidget(const SizedBox.shrink());
+      if (fails) {
+        pending.completeError(
+          const AppFailure.localized(MessageKey.operationFailed),
+        );
+      } else {
+        pending.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('delete action is reachable using keyboard navigation', (
+    tester,
+  ) async {
+    await _sheet(tester, onDelete: (_) async {});
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('No bookmarks yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [
+    const Size(390, 844),
+    const Size(360, 800),
+    const Size(700, 900),
+    const Size(1280, 800),
+  ]) {
+    for (final language in ['en', 'zh']) {
+      testWidgets('bookmark controls fit $size, $language, 200% text', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+        });
+        final semantics = tester.ensureSemantics();
+        await _sheet(
+          tester,
+          language: language,
+          bookmarks: const [
+            Bookmark(
+              'track',
+              Duration(hours: 10),
+              '很长的书签标题 Long bookmark title '
+                  'with more text that must not clip the delete action',
+              id: 1,
+            ),
+          ],
+          onDelete: (_) async {},
+        );
+        await tester.pumpAndSettle();
+        final label = language == 'en' ? 'Delete bookmark' : '删除书签';
+        expect(
+          tester.getSemantics(find.byType(IconButton)),
+          matchesSemantics(
+            label: label,
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasTapAction: true,
+            hasFocusAction: true,
+            isFocusable: true,
+          ),
+        );
+        final buttonSize = tester.getSize(find.byType(IconButton));
+        expect(buttonSize.width, greaterThanOrEqualTo(48));
+        expect(buttonSize.height, greaterThanOrEqualTo(48));
+        await tester.tap(find.byTooltip(label));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(language == 'en' ? 'No bookmarks yet' : '暂无书签'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      });
+    }
+  }
+}
