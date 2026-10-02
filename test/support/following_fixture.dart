@@ -58,6 +58,7 @@ class FollowingFixtureCatalog
   Future<FollowingPage> Function(int page)? delayedFollowing;
   Future<CreatorVideoPage> Function(String id, int page)? delayedVideos;
   Future<CollectionPage> Function(String id, int page)? delayedCollections;
+  Future<CreatorRelation> Function(String id)? delayedRelation;
   CoverUri? cover(int index) =>
       covers.isEmpty ? null : covers[index % covers.length];
   @override
@@ -150,6 +151,7 @@ class FollowingFixtureCatalog
     relationReads.add(creatorId);
     requests.add(request);
     if (relationFailure != null) throw relationFailure!;
+    if (delayedRelation != null) return delayedRelation!(creatorId);
     return relation;
   }
 

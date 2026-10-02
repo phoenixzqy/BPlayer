@@ -333,7 +333,7 @@ class FollowingController extends ChangeNotifier {
   Future<void> loadRelation() async {
     final creator = selected;
     if (_disposed ||
-        loadingRelation ||
+        _relationRequest != null ||
         creator == null ||
         !signedIn ||
         relations == null) {
@@ -404,6 +404,8 @@ class FollowingController extends ChangeNotifier {
       );
       if (_disposed || request.isCancelled) return;
       if (selected?.id == creator.id) {
+        _relationRequest?.cancel();
+        _relationRequest = null;
         relation = followedState
             ? CreatorRelation.following
             : CreatorRelation.notFollowing;

@@ -102,6 +102,85 @@ void main() {
     },
   );
 
+  for (final fails in [false, true]) {
+    test(
+      'new creator loads relation during pending write, fails=$fails',
+      () async {
+        final first = controller.followed[0];
+        final second = controller.followed[1];
+        catalog.delayedRelationWrite = Completer<void>();
+        final pending = unfollow(first);
+        await controller.openCreator(second);
+        expect(controller.selected, second);
+        expect(controller.relation, CreatorRelation.following);
+        expect(catalog.relationReads, [second.id]);
+        await controller.setCreatorFollowed(false);
+        expect(catalog.relationWrites, [(first.id, false)]);
+        if (fails) {
+          catalog.delayedRelationWrite!.completeError(
+            const AppFailure.localized(MessageKey.networkFailed),
+          );
+        } else {
+          catalog.delayedRelationWrite!.complete();
+        }
+        await pending;
+        expect(controller.selected, second);
+        expect(controller.relation, CreatorRelation.following);
+        expect(controller.loadingRelation, isFalse);
+        expect(
+          controller.relationError?.key,
+          fails ? MessageKey.networkFailed : null,
+        );
+        expect(catalog.relationReads, [second.id]);
+      },
+    );
+  }
+
+  test(
+    'successful write invalidates an older read for the same creator',
+    () async {
+      final creator = controller.followed.first;
+      catalog.delayedRelationWrite = Completer<void>();
+      final pending = unfollow(creator);
+      final stale = Completer<CreatorRelation>();
+      catalog.delayedRelation = (_) => stale.future;
+      final opening = controller.openCreator(creator);
+      final readRequest = catalog.requests.last!;
+      expect(catalog.relationReads, [creator.id]);
+      catalog.delayedRelationWrite!.complete();
+      await pending;
+      expect(readRequest.isCancelled, isTrue);
+      expect(controller.relation, CreatorRelation.notFollowing);
+      expect(controller.loadingRelation, isFalse);
+      stale.complete(CreatorRelation.following);
+      await opening;
+      expect(controller.relation, CreatorRelation.notFollowing);
+    },
+  );
+
+  test(
+    'account change cancels concurrent relationship read and write',
+    () async {
+      catalog.delayedRelationWrite = Completer<void>();
+      final pending = unfollow(controller.followed.first);
+      final writeRequest = catalog.requests.last!;
+      final stale = Completer<CreatorRelation>();
+      catalog.delayedRelation = (_) => stale.future;
+      final opening = controller.openCreator(controller.followed[1]);
+      final readRequest = catalog.requests.last!;
+      expect(catalog.relationReads, ['2']);
+      account.change(true);
+      expect(writeRequest.isCancelled, isTrue);
+      expect(readRequest.isCancelled, isTrue);
+      catalog.delayedRelationWrite!.complete();
+      stale.complete(CreatorRelation.following);
+      await Future.wait([pending, opening]);
+      expect(controller.selected, isNull);
+      expect(controller.relation, isNull);
+      expect(controller.loadingRelation, isFalse);
+    },
+  );
+
   test('account change cancels and ignores stale mutation result', () async {
     final creator = controller.followed.first;
     final oldScope = controller.scopeRevision;

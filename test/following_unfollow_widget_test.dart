@@ -44,6 +44,48 @@ void main() {
     const Size(1280, 800),
   ]) {
     for (final locale in ['en', 'zh']) {
+      testWidgets('creator status survives a pending write $size $locale', (
+        tester,
+      ) async {
+        final fixture = await mount(
+          tester,
+          size: size,
+          locale: locale,
+          textScale: 2,
+        );
+        final first = fixture.controller.followed[0];
+        final second = fixture.controller.followed[1];
+        fixture.catalog.relation = CreatorRelation.following;
+        fixture.catalog.delayedRelationWrite = Completer<void>();
+        final pending = fixture.controller.unfollowCreator(
+          first,
+          expectedScopeRevision: fixture.controller.scopeRevision,
+        );
+        await fixture.controller.openCreator(second);
+        await tester.pump();
+        expect(fixture.catalog.relationReads, [second.id]);
+        expect(fixture.controller.changingRelation, isTrue);
+        expect(find.byKey(const ValueKey('unfollow-creator')), findsNothing);
+        fixture.catalog.delayedRelationWrite!.complete();
+        await pending;
+        await tester.pumpAndSettle();
+        final action = find.byKey(const ValueKey('unfollow-creator'));
+        await tester.scrollUntilVisible(
+          action,
+          -200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(action, findsOneWidget);
+        expect(fixture.controller.selected, second);
+        expect(fixture.controller.relation, CreatorRelation.following);
+        expect(tester.widget<OutlinedButton>(action).onPressed, isNotNull);
+        expect(
+          find.text(locale == 'en' ? 'Retry follow status' : '重试关注状态'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('quick unfollow confirms without navigation $size $locale', (
         tester,
       ) async {

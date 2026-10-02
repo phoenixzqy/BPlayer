@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bplayer/core/following.dart';
@@ -128,7 +129,16 @@ Future<FollowingFixture> createFollowingFixture({
     account: account,
   );
   await controller.loadFollowing();
-  if (surface == 'videos' || surface == 'playlists') {
+  if (surface == 'after-pending-unfollow') {
+    catalog.delayedRelationWrite = Completer<void>();
+    final pending = controller.unfollowCreator(
+      controller.followed.first,
+      expectedScopeRevision: controller.scopeRevision,
+    );
+    await controller.openCreator(controller.followed[1]);
+    catalog.delayedRelationWrite!.complete();
+    await pending;
+  } else if (surface == 'videos' || surface == 'playlists') {
     await controller.openCreator(controller.followed.first);
     if (surface == 'playlists') {
       await controller.setContent(CreatorContent.collections);

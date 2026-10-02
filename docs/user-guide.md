@@ -91,6 +91,10 @@ successful request removes that row and updates the count; a failed request
 keeps the row and shows an error. Unfollowing does not remove local favorites
 or imported albums.
 
+You can browse another creator while a follow/unfollow request is pending.
+Their follow status loads without a manual retry, but further relationship
+changes stay disabled until the pending request finishes.
+
 Star a creator to save a **Local favorite** on this device. Local favorites are
 separate from Bilibili following relationships, survive logout and account
 changes, and are limited to 200 creators. Unstar a creator to remove it.
