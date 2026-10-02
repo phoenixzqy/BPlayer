@@ -16,6 +16,8 @@ never starts audio automatically. In the player, open **Saved bookmarks**
 (**已存书签**) to jump to a saved position or use a row's **Delete bookmark**
 (**删除书签**) button to remove just that bookmark. Deleting a bookmark does not
 seek, pause playback, or clear listening progress.
+If deletion fails, the sheet shows a localized error and keeps the bookmark.
+Use its delete button again to retry without closing the sheet.
 
 The permanent **like** album (**喜欢** in Chinese) is always first in Library,
 even when empty. Hearts on search results, individual preview/album chapters,

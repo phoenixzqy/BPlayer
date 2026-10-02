@@ -23,15 +23,25 @@ class BookmarksSheet extends StatefulWidget {
 class _BookmarksSheetState extends State<BookmarksSheet> {
   late final _bookmarks = List<Bookmark>.of(widget.bookmarks);
   bool _deleting = false;
+  AppMessage? _error;
 
   Future<void> _delete(Bookmark bookmark) async {
     if (_deleting) return;
-    setState(() => _deleting = true);
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
     try {
-      await perform(context, () async {
-        await widget.onDelete(bookmark);
-        if (mounted) setState(() => _bookmarks.remove(bookmark));
-      });
+      await widget.onDelete(bookmark);
+      if (mounted) setState(() => _bookmarks.remove(bookmark));
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error is AppFailure
+              ? error.presentation
+              : const AppMessage(MessageKey.operationFailed);
+        });
+      }
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
@@ -44,7 +54,26 @@ class _BookmarksSheetState extends State<BookmarksSheet> {
       itemCount: _bookmarks.isEmpty ? 2 : _bookmarks.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
-          return ListTile(title: Text(context.l10n.bookmarks));
+          final title = ListTile(title: Text(context.l10n.bookmarks));
+          if (_error == null) return title;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              title,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    context.message(_error!),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
         }
         if (_bookmarks.isEmpty) {
           return ListTile(title: Text(context.l10n.noBookmarks));

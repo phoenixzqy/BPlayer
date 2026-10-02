@@ -54,6 +54,7 @@ enum _Scene {
   likeAlbum,
   player,
   bookmarks,
+  bookmarksError,
   bookmarksEmpty,
   queue,
   offline,
@@ -67,6 +68,7 @@ enum _Scene {
     emptyLibrary || library || album || likeAlbum => AppDestination.library,
     player ||
     bookmarks ||
+    bookmarksError ||
     bookmarksEmpty ||
     buffering ||
     playbackError => AppDestination.player,
@@ -227,7 +229,7 @@ void _golden(_Configuration configuration, _Scene scene) {
         MessageKey.playbackFailed,
       );
     }
-    if (scene == _Scene.bookmarks) {
+    if (scene == _Scene.bookmarks || scene == _Scene.bookmarksError) {
       await services.player.bookmark(label: 'A quiet beginning · 山间故事');
       await services.player.seek(const Duration(minutes: 9, seconds: 30));
       await services.player.bookmark(label: '');
@@ -243,7 +245,9 @@ void _golden(_Configuration configuration, _Scene scene) {
       ),
     );
     await tester.pumpAndSettle();
-    if (scene == _Scene.bookmarks || scene == _Scene.bookmarksEmpty) {
+    if (scene == _Scene.bookmarks ||
+        scene == _Scene.bookmarksEmpty ||
+        scene == _Scene.bookmarksError) {
       final label = configuration.language == 'en' ? 'Saved bookmarks' : '已存书签';
       final button = find.byWidgetPredicate(
         (widget) => widget is IconButton && widget.tooltip == label,
@@ -257,7 +261,32 @@ void _golden(_Configuration configuration, _Scene scene) {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(button);
+      if (scene == _Scene.bookmarksError) {
+        final bookmarks = await services.player.bookmarks(
+          services.player.current!.id,
+        );
+        final context = tester.element(button);
+        showModalBottomSheet<void>(
+          context: context,
+          builder: (_) => BookmarksSheet(
+            bookmarks: bookmarks,
+            onDelete: (_) async {
+              throw const AppFailure.localized(MessageKey.operationFailed);
+            },
+            onSeek: (_) {},
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find
+              .byTooltip(
+                configuration.language == 'en' ? 'Delete bookmark' : '删除书签',
+              )
+              .first,
+        );
+      } else {
+        await tester.tap(button);
+      }
       await tester.pumpAndSettle();
       expect(find.byType(BookmarksSheet), findsOneWidget);
     }
@@ -287,7 +316,9 @@ void _golden(_Configuration configuration, _Scene scene) {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(tester.takeException(), isNull);
-    if (scene == _Scene.bookmarks || scene == _Scene.bookmarksEmpty) {
+    if (scene == _Scene.bookmarks ||
+        scene == _Scene.bookmarksEmpty ||
+        scene == _Scene.bookmarksError) {
       expect(find.byType(BookmarksSheet), findsOneWidget);
       expect(
         find.text(configuration.language == 'en' ? 'Bookmarks' : '书签'),

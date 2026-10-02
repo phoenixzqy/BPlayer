@@ -27,6 +27,10 @@ Future<void> main() async {
     services.player.current!.id,
   );
   var scheduled = false;
+  const deletionFailure = bool.fromEnvironment(
+    'BPLAYER_BOOKMARK_DELETE_FAILURE',
+  );
+  var failureTriggered = false;
   runApp(
     NativeCapture(
       child: Builder(
@@ -47,12 +51,40 @@ Future<void> main() async {
               }
               showModalBottomSheet<void>(
                 context: target,
-                builder: (sheetContext) => BookmarksSheet(
-                  bookmarks: bookmarks,
-                  onDelete: services.player.deleteBookmark,
-                  onSeek: (position) {
-                    Navigator.pop(sheetContext);
-                    services.player.seek(position);
+                builder: (sheetContext) => Builder(
+                  builder: (context) {
+                    if (deletionFailure && !failureTriggered) {
+                      failureTriggered = true;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        void visit(Element element) {
+                          final widget = element.widget;
+                          if (widget is IconButton &&
+                              widget.icon is Icon &&
+                              (widget.icon as Icon).icon ==
+                                  Icons.delete_outline_rounded) {
+                            widget.onPressed?.call();
+                            return;
+                          }
+                          element.visitChildren(visit);
+                        }
+
+                        context.visitChildElements(visit);
+                      });
+                    }
+                    return BookmarksSheet(
+                      bookmarks: bookmarks,
+                      onDelete: deletionFailure
+                          ? (_) async {
+                              throw const AppFailure.localized(
+                                MessageKey.operationFailed,
+                              );
+                            }
+                          : services.player.deleteBookmark,
+                      onSeek: (position) {
+                        Navigator.pop(sheetContext);
+                        services.player.seek(position);
+                      },
+                    );
                   },
                 ),
               );

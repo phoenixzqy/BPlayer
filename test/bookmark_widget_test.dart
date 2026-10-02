@@ -20,20 +20,38 @@ Future<void> _sheet(
   required Future<void> Function(Bookmark) onDelete,
   ValueChanged<Duration>? onSeek,
   String language = 'en',
-}) => tester.pumpWidget(
-  MaterialApp(
-    locale: Locale(language),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(
-      body: BookmarksSheet(
-        bookmarks: bookmarks,
-        onDelete: onDelete,
-        onSeek: onSeek ?? (_) {},
+  bool modal = false,
+}) async {
+  Widget sheet() => BookmarksSheet(
+    bookmarks: bookmarks,
+    onDelete: onDelete,
+    onSeek: onSeek ?? (_) {},
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: Locale(language),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: modal
+            ? Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    builder: (_) => sheet(),
+                  ),
+                  child: const Text('Open bookmarks'),
+                ),
+              )
+            : sheet(),
       ),
     ),
-  ),
-);
+  );
+  if (modal) {
+    await tester.tap(find.text('Open bookmarks'));
+    await tester.pumpAndSettle();
+  }
+}
 
 void main() {
   testWidgets('saved bookmarks can be deleted without seeking or pausing', (
@@ -89,6 +107,7 @@ void main() {
     Duration? sought;
     await _sheet(
       tester,
+      modal: true,
       bookmarks: bookmarks,
       onDelete: repository.deleteBookmark,
       onSeek: (position) => sought = position,
@@ -133,27 +152,43 @@ void main() {
     'failed deletion keeps bookmark, reports error, and allows retry',
     (tester) async {
       var fail = true;
+      final retry = Completer<void>();
+      Duration? sought;
       await _sheet(
         tester,
+        modal: true,
+        onSeek: (position) => sought = position,
         onDelete: (_) async {
           if (fail) {
             throw const AppFailure.localized(MessageKey.operationFailed);
           }
+          await retry.future;
         },
       );
       await tester.tap(find.byTooltip('Delete bookmark'));
       await tester.pumpAndSettle();
       expect(find.text('A note'), findsOneWidget);
-      expect(find.byType(SnackBar), findsOneWidget);
+      final error = find.descendant(
+        of: find.byType(BookmarksSheet),
+        matching: find.text('The operation failed. Please try again.'),
+      );
+      expect(error.hitTestable(), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
       expect(
         tester.widget<IconButton>(find.byType(IconButton)).onPressed,
         isNotNull,
       );
       fail = false;
       await tester.tap(find.byTooltip('Delete bookmark'));
+      await tester.pump();
+      expect(error, findsNothing);
+      expect(find.text('A note'), findsOneWidget);
+      expect(sought, isNull);
+      retry.complete();
       await tester.pumpAndSettle();
       expect(find.text('A note'), findsNothing);
       expect(find.text('No bookmarks yet'), findsOneWidget);
+      expect(error, findsNothing);
     },
   );
 
@@ -162,9 +197,11 @@ void main() {
       tester,
     ) async {
       final pending = Completer<void>();
-      await _sheet(tester, onDelete: (_) => pending.future);
+      await _sheet(tester, modal: true, onDelete: (_) => pending.future);
       await tester.tap(find.byTooltip('Delete bookmark'));
-      await tester.pumpWidget(const SizedBox.shrink());
+      Navigator.of(tester.element(find.byType(BookmarksSheet))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(BookmarksSheet), findsNothing);
       if (fails) {
         pending.completeError(
           const AppFailure.localized(MessageKey.operationFailed),
@@ -174,6 +211,8 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('Open bookmarks'), findsOneWidget);
     });
   }
 
@@ -209,8 +248,10 @@ void main() {
           tester.platformDispatcher.clearTextScaleFactorTestValue();
         });
         final semantics = tester.ensureSemantics();
+        var fail = true;
         await _sheet(
           tester,
+          modal: true,
           language: language,
           bookmarks: const [
             Bookmark(
@@ -221,7 +262,11 @@ void main() {
               id: 1,
             ),
           ],
-          onDelete: (_) async {},
+          onDelete: (_) async {
+            if (fail) {
+              throw const AppFailure.localized(MessageKey.operationFailed);
+            }
+          },
         );
         await tester.pumpAndSettle();
         final label = language == 'en' ? 'Delete bookmark' : '删除书签';
@@ -242,6 +287,18 @@ void main() {
         expect(buttonSize.height, greaterThanOrEqualTo(48));
         await tester.tap(find.byTooltip(label));
         await tester.pumpAndSettle();
+        final context = tester.element(find.byType(BookmarksSheet));
+        final error = find.descendant(
+          of: find.byType(BookmarksSheet),
+          matching: find.text(context.l10n.operationFailed),
+        );
+        expect(error.hitTestable(), findsOneWidget);
+        expect(find.byTooltip(label).hitTestable(), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        fail = false;
+        await tester.tap(find.byTooltip(label));
+        await tester.pumpAndSettle();
+        expect(error, findsNothing);
         expect(
           find.text(language == 'en' ? 'No bookmarks yet' : '暂无书签'),
           findsOneWidget,
