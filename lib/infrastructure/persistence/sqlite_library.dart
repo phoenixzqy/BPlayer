@@ -353,9 +353,20 @@ class SqliteLibrary
               trackId,
               Duration(milliseconds: r['milliseconds'] as int),
               r['label'] as String,
+              id: r['id'] as int,
             ),
           )
           .toList();
+  @override
+  Future<void> deleteBookmark(Bookmark bookmark) async {
+    final id = ArgumentError.checkNotNull(bookmark.id, 'bookmark.id');
+    await database.delete(
+      'bookmarks',
+      where: 'id = ? AND track_id = ?',
+      whereArgs: [id, bookmark.trackId],
+    );
+  }
+
   @override
   Future<String?> offlinePath(String trackId) async {
     final rows = await database.query(

@@ -12,7 +12,13 @@ Albums are editable local snapshots. You can rename albums, reorder or remove
 chapters, merge chapters without duplicating source identities, add bookmarks,
 and select which chapter starts playing. Closing and reopening BPlayer preserves
 albums, track order, bookmarks, and listening position; restoring a session
-never starts audio automatically.
+never starts audio automatically. In the player, open **Saved bookmarks**
+(**已存书签**) to jump to a saved position or use a row's **Delete bookmark**
+(**删除书签**) button to remove just that bookmark. Deleting a bookmark does not
+seek, pause playback, or clear listening progress.
+If deletion fails, the sheet keeps the bookmark and shows a localized error
+above the scrolling list, so feedback stays visible even in long lists.
+Use its delete button again to retry without closing the sheet.
 
 The permanent **like** album (**喜欢** in Chinese) is always first in Library,
 even when empty. Hearts on search results, individual preview/album chapters,

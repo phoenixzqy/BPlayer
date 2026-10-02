@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/player_surfaces.dart';
@@ -6,6 +7,7 @@ import '../../shared/widgets/brand_mark.dart';
 import 'player_controller.dart';
 import 'playback_mode_button.dart';
 import 'seek_control.dart';
+import 'bookmarks_sheet.dart';
 import '../../core/media.dart';
 import 'video_panel.dart';
 import '../library/library_controller.dart';
@@ -362,33 +364,17 @@ class PlayerView extends StatelessWidget {
               IconButton(
                 tooltip: context.l10n.savedBookmarks,
                 onPressed: () => perform(context, () async {
-                  final bookmarks = await player.repository.bookmarks(track.id);
+                  final bookmarks = await player.bookmarks(track.id);
                   if (!context.mounted) return;
                   await showModalBottomSheet<void>(
                     context: context,
-                    builder: (context) => SafeArea(
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          ListTile(title: Text(context.l10n.bookmarks)),
-                          if (bookmarks.isEmpty)
-                            ListTile(title: Text(context.l10n.noBookmarks)),
-                          ...bookmarks.map(
-                            (b) => ListTile(
-                              title: Text(
-                                b.label.isEmpty
-                                    ? context.l10n.bookmarkAt(clock(b.position))
-                                    : b.label,
-                              ),
-                              trailing: Text(clock(b.position)),
-                              onTap: () {
-                                Navigator.pop(context);
-                                perform(context, () => player.seek(b.position));
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
+                    builder: (sheetContext) => BookmarksSheet(
+                      bookmarks: bookmarks,
+                      onDelete: player.deleteBookmark,
+                      onSeek: (position) {
+                        Navigator.pop(sheetContext);
+                        perform(context, () => player.seek(position));
+                      },
                     ),
                   );
                 }),

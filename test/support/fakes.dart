@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:bplayer/core/contracts.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
@@ -8,6 +9,7 @@ class MemoryLibrary implements LibraryRepository {
   final Map<String, Duration> progress = {};
   final Map<String, String> offline = {};
   final List<Bookmark> marks = [];
+  int _nextBookmarkId = 1;
   String? last;
   @override
   Future<List<Album>> loadAlbums() async => albums.values.toList();
@@ -39,12 +41,25 @@ class MemoryLibrary implements LibraryRepository {
   Future<String?> loadLastTrack() async => last;
   @override
   Future<void> addBookmark(Bookmark bookmark) async {
-    marks.add(bookmark);
+    marks.add(
+      Bookmark(
+        bookmark.trackId,
+        bookmark.position,
+        bookmark.label,
+        id: _nextBookmarkId++,
+      ),
+    );
   }
 
   @override
   Future<List<Bookmark>> bookmarks(String trackId) async =>
       marks.where((b) => b.trackId == trackId).toList();
+  @override
+  Future<void> deleteBookmark(Bookmark bookmark) async {
+    final id = ArgumentError.checkNotNull(bookmark.id, 'bookmark.id');
+    marks.removeWhere((b) => b.id == id && b.trackId == bookmark.trackId);
+  }
+
   @override
   Future<String?> offlinePath(String trackId) async => offline[trackId];
   @override

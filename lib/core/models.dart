@@ -314,7 +314,8 @@ class AppFailure implements Exception {
 }
 
 class Bookmark {
-  const Bookmark(this.trackId, this.position, this.label);
+  const Bookmark(this.trackId, this.position, this.label, {this.id});
+  final int? id;
   final String trackId;
   final Duration position;
   final String label;

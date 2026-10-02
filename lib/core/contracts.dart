@@ -19,6 +19,7 @@ abstract interface class LibraryRepository {
   Future<String?> loadLastTrack();
   Future<void> addBookmark(Bookmark bookmark);
   Future<List<Bookmark>> bookmarks(String trackId);
+  Future<void> deleteBookmark(Bookmark bookmark);
   Future<String?> offlinePath(String trackId);
   Future<void> setOfflinePath(String trackId, String? path);
   Future<Map<String, String>> offlineFiles();
