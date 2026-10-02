@@ -3,6 +3,7 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/player/bookmarks_sheet.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../test/support/app_fixture.dart';
 import 'native_capture.dart';
@@ -79,32 +80,7 @@ Future<void> main() async {
                           await WidgetsBinding.instance.endOfFrame;
                           if (!context.mounted) return;
                         }
-                        var pressed = false;
-                        void visit(Element element) {
-                          if (pressed) return;
-                          final widget = element.widget;
-                          if (widget is IconButton &&
-                              widget.icon is Icon &&
-                              (widget.icon as Icon).icon ==
-                                  Icons.delete_outline_rounded) {
-                            final box =
-                                element.findRenderObject()! as RenderBox;
-                            final sheet =
-                                context.findRenderObject()! as RenderBox;
-                            final center = box.localToGlobal(
-                              box.size.center(Offset.zero),
-                            );
-                            final bounds =
-                                sheet.localToGlobal(Offset.zero) & sheet.size;
-                            if (!bounds.contains(center)) return;
-                            pressed = true;
-                            widget.onPressed?.call();
-                            return;
-                          }
-                          element.visitChildren(visit);
-                        }
-
-                        context.visitChildElements(visit);
+                        pressVisibleBookmarkDelete(context);
                       });
                     }
                     return BookmarksSheet(
@@ -134,4 +110,36 @@ Future<void> main() async {
       ),
     ),
   );
+}
+
+void pressVisibleBookmarkDelete(BuildContext context) {
+  var pressed = false;
+  void visit(Element element) {
+    if (pressed) return;
+    final widget = element.widget;
+    if (widget is IconButton &&
+        widget.onPressed != null &&
+        widget.icon is Icon &&
+        (widget.icon as Icon).icon == Icons.delete_outline_rounded) {
+      final box = element.findRenderObject()! as RenderBox;
+      final viewport = RenderAbstractViewport.of(box);
+      final center = box.localToGlobal(box.size.center(Offset.zero));
+      final bounds = switch (viewport) {
+        RenderBox box => box.localToGlobal(Offset.zero) & box.size,
+        _ => throw StateError(
+          'Bookmark fixture requires a box scrolling viewport.',
+        ),
+      };
+      if (!bounds.contains(center)) return;
+      pressed = true;
+      widget.onPressed!();
+      return;
+    }
+    element.visitChildren(visit);
+  }
+
+  context.visitChildElements(visit);
+  if (!pressed) {
+    throw StateError('Bookmark fixture has no visible enabled delete action.');
+  }
 }

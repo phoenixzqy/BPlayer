@@ -70,8 +70,10 @@ For focused native bookmark-error evidence, build `tool/bookmarks_fixture.dart`
 with the explicit `demo` flavor and
 `--dart-define=BPLAYER_BOOKMARK_DELETE_FAILURE=true`. Add
 `--dart-define=BPLAYER_BOOKMARK_SCROLLED=true` to populate a long list, scroll
-past the opening rows, and fail deletion of a visible lower row. Use the
-[`flutter-screenshot`](../.github/skills/flutter-screenshot/SKILL.md) capture
+past the opening rows, and fail deletion of a visible lower row. The fixture
+checks scrolling-viewport bounds to exclude cached rows clipped under the
+pinned header; no visible enabled delete action is an explicit fixture error.
+Use the [`flutter-screenshot`](../.github/skills/flutter-screenshot/SKILL.md) capture
 procedure; this fixture and its capture mode are not production entry points.
 
 For explicit validation while developing (including uncommitted changes):
