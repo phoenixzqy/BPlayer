@@ -44,6 +44,50 @@ void main() {
     const Size(1280, 800),
   ]) {
     for (final locale in ['en', 'zh']) {
+      testWidgets('successful write clears obsolete error $size $locale', (
+        tester,
+      ) async {
+        final fixture = await mount(
+          tester,
+          size: size,
+          locale: locale,
+          textScale: 2,
+        );
+        final creator = fixture.controller.followed.first;
+        fixture.catalog.delayedRelationWrite = Completer<void>();
+        final pending = fixture.controller.unfollowCreator(
+          creator,
+          expectedScopeRevision: fixture.controller.scopeRevision,
+        );
+        fixture.catalog.relationFailure = const AppFailure.localized(
+          MessageKey.networkFailed,
+        );
+        await fixture.controller.openCreator(creator);
+        await tester.pump();
+        final error = find.text(
+          locale == 'en'
+              ? 'Bilibili network request failed. Check your connection and try again.'
+              : '哔哩哔哩网络请求失败，请检查网络后重试。',
+        );
+        expect(error, findsOneWidget);
+        fixture.catalog.delayedRelationWrite!.complete();
+        await pending;
+        await tester.pumpAndSettle();
+        final action = find.byKey(const ValueKey('follow-creator'));
+        await tester.scrollUntilVisible(
+          action,
+          -200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
+        expect(error, findsNothing);
+        expect(fixture.controller.selected, creator);
+        expect(fixture.controller.relation, CreatorRelation.notFollowing);
+        expect(fixture.catalog.relationReads, [creator.id]);
+        expect(fixture.catalog.relationWrites, [(creator.id, false)]);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('creator status survives a pending write $size $locale', (
         tester,
       ) async {

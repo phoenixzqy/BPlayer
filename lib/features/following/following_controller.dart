@@ -406,6 +406,7 @@ class FollowingController extends ChangeNotifier {
       if (selected?.id == creator.id) {
         _relationRequest?.cancel();
         _relationRequest = null;
+        relationError = null;
         relation = followedState
             ? CreatorRelation.following
             : CreatorRelation.notFollowing;

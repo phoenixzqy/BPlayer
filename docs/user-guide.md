@@ -94,6 +94,8 @@ or imported albums.
 You can browse another creator while a follow/unfollow request is pending.
 Their follow status loads without a manual retry, but further relationship
 changes stay disabled until the pending request finishes.
+A successful change also clears an earlier follow-status read error for that
+same creator; errors for another creator remain visible.
 
 Star a creator to save a **Local favorite** on this device. Local favorites are
 separate from Bilibili following relationships, survive logout and account

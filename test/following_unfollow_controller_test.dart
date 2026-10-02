@@ -137,6 +137,66 @@ void main() {
   }
 
   test(
+    'successful write clears a superseded same-creator read error',
+    () async {
+      final creator = controller.followed.first;
+      catalog.delayedRelationWrite = Completer<void>();
+      final pending = unfollow(creator);
+      catalog.relationFailure = const AppFailure.localized(
+        MessageKey.networkFailed,
+      );
+      await controller.openCreator(creator);
+      expect(controller.relationError?.key, MessageKey.networkFailed);
+      catalog.delayedRelationWrite!.complete();
+      await pending;
+      expect(controller.selected, creator);
+      expect(controller.relation, CreatorRelation.notFollowing);
+      expect(controller.relationError, isNull);
+      expect(controller.loadingRelation, isFalse);
+      expect(catalog.relationReads, [creator.id]);
+      expect(catalog.relationWrites, [(creator.id, false)]);
+    },
+  );
+
+  test('successful write preserves another creator read error', () async {
+    final first = controller.followed[0];
+    final second = controller.followed[1];
+    catalog.delayedRelationWrite = Completer<void>();
+    final pending = unfollow(first);
+    catalog.relationFailure = const AppFailure.localized(
+      MessageKey.networkFailed,
+    );
+    await controller.openCreator(second);
+    catalog.delayedRelationWrite!.complete();
+    await pending;
+    expect(controller.selected, second);
+    expect(controller.relation, isNull);
+    expect(controller.relationError?.key, MessageKey.networkFailed);
+    expect(controller.loadingRelation, isFalse);
+  });
+
+  test(
+    'failed write exposes its error after a same-creator read failure',
+    () async {
+      final creator = controller.followed.first;
+      catalog.delayedRelationWrite = Completer<void>();
+      final pending = unfollow(creator);
+      catalog.relationFailure = const AppFailure.localized(
+        MessageKey.networkFailed,
+      );
+      await controller.openCreator(creator);
+      catalog.delayedRelationWrite!.completeError(
+        const AppFailure.localized(MessageKey.riskRejected),
+      );
+      await pending;
+      expect(controller.relation, isNull);
+      expect(controller.relationError?.key, MessageKey.riskRejected);
+      expect(controller.followed, contains(creator));
+      expect(controller.loadingRelation, isFalse);
+    },
+  );
+
+  test(
     'successful write invalidates an older read for the same creator',
     () async {
       final creator = controller.followed.first;

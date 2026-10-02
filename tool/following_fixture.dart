@@ -129,13 +129,22 @@ Future<FollowingFixture> createFollowingFixture({
     account: account,
   );
   await controller.loadFollowing();
-  if (surface == 'after-pending-unfollow') {
+  if (surface == 'after-pending-unfollow' || surface == 'after-read-error') {
     catalog.delayedRelationWrite = Completer<void>();
+    final creator = controller.followed.first;
     final pending = controller.unfollowCreator(
-      controller.followed.first,
+      creator,
       expectedScopeRevision: controller.scopeRevision,
     );
-    await controller.openCreator(controller.followed[1]);
+    if (surface == 'after-read-error') {
+      catalog.relationFailure = const AppFailure.localized(
+        MessageKey.networkFailed,
+      );
+      await controller.openCreator(creator);
+      catalog.relationFailure = null;
+    } else {
+      await controller.openCreator(controller.followed[1]);
+    }
     catalog.delayedRelationWrite!.complete();
     await pending;
   } else if (surface == 'videos' || surface == 'playlists') {
