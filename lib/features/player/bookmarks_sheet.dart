@@ -49,58 +49,60 @@ class _BookmarksSheetState extends State<BookmarksSheet> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: ListView.builder(
-      shrinkWrap: true,
-      itemCount: _bookmarks.isEmpty ? 2 : _bookmarks.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          final title = ListTile(title: Text(context.l10n.bookmarks));
-          if (_error == null) return title;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              title,
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    context.message(_error!),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(title: Text(context.l10n.bookmarks)),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                context.message(_error!),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            ],
-          );
-        }
-        if (_bookmarks.isEmpty) {
-          return ListTile(title: Text(context.l10n.noBookmarks));
-        }
-        final bookmark = _bookmarks[index - 1];
-        return ListTile(
-          key: ValueKey(bookmark.id),
-          title: Text(
-            bookmark.label.isEmpty
-                ? context.l10n.bookmarkAt(clock(bookmark.position))
-                : bookmark.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(clock(bookmark.position)),
-          trailing: IconButton(
-            tooltip: context.l10n.deleteBookmark,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: _deleting ? null : () => _delete(bookmark),
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              semanticLabel: context.l10n.deleteBookmark,
             ),
           ),
-          onTap: () => widget.onSeek(bookmark.position),
-        );
-      },
+        Flexible(
+          child: ListView.builder(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            itemCount: _bookmarks.isEmpty ? 1 : _bookmarks.length,
+            itemBuilder: (context, index) {
+              if (_bookmarks.isEmpty) {
+                return ListTile(title: Text(context.l10n.noBookmarks));
+              }
+              final bookmark = _bookmarks[index];
+              return ListTile(
+                key: ValueKey(bookmark.id),
+                title: Text(
+                  bookmark.label.isEmpty
+                      ? context.l10n.bookmarkAt(clock(bookmark.position))
+                      : bookmark.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(clock(bookmark.position)),
+                trailing: IconButton(
+                  tooltip: context.l10n.deleteBookmark,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: _deleting ? null : () => _delete(bookmark),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    semanticLabel: context.l10n.deleteBookmark,
+                  ),
+                ),
+                onTap: () => widget.onSeek(bookmark.position),
+              );
+            },
+          ),
+        ),
+      ],
     ),
   );
 }

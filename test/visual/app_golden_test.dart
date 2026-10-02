@@ -9,6 +9,7 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/player/bookmarks_sheet.dart';
+import 'package:bplayer/l10n/l10n.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -55,6 +56,7 @@ enum _Scene {
   player,
   bookmarks,
   bookmarksError,
+  bookmarksScrolledError,
   bookmarksEmpty,
   queue,
   offline,
@@ -69,6 +71,7 @@ enum _Scene {
     player ||
     bookmarks ||
     bookmarksError ||
+    bookmarksScrolledError ||
     bookmarksEmpty ||
     buffering ||
     playbackError => AppDestination.player,
@@ -229,10 +232,19 @@ void _golden(_Configuration configuration, _Scene scene) {
         MessageKey.playbackFailed,
       );
     }
-    if (scene == _Scene.bookmarks || scene == _Scene.bookmarksError) {
+    if (scene == _Scene.bookmarks ||
+        scene == _Scene.bookmarksError ||
+        scene == _Scene.bookmarksScrolledError) {
       await services.player.bookmark(label: 'A quiet beginning · 山间故事');
       await services.player.seek(const Duration(minutes: 9, seconds: 30));
       await services.player.bookmark(label: '');
+      if (scene == _Scene.bookmarksScrolledError) {
+        for (var index = 0; index < 40; index++) {
+          await services.player.bookmark(
+            label: 'Bookmark $index · 山间的声音 Long bookmark title',
+          );
+        }
+      }
     }
     await tester.pumpWidget(
       RepaintBoundary(
@@ -247,7 +259,8 @@ void _golden(_Configuration configuration, _Scene scene) {
     await tester.pumpAndSettle();
     if (scene == _Scene.bookmarks ||
         scene == _Scene.bookmarksEmpty ||
-        scene == _Scene.bookmarksError) {
+        scene == _Scene.bookmarksError ||
+        scene == _Scene.bookmarksScrolledError) {
       final label = configuration.language == 'en' ? 'Saved bookmarks' : '已存书签';
       final button = find.byWidgetPredicate(
         (widget) => widget is IconButton && widget.tooltip == label,
@@ -261,7 +274,8 @@ void _golden(_Configuration configuration, _Scene scene) {
         ),
       );
       await tester.pumpAndSettle();
-      if (scene == _Scene.bookmarksError) {
+      if (scene == _Scene.bookmarksError ||
+          scene == _Scene.bookmarksScrolledError) {
         final bookmarks = await services.player.bookmarks(
           services.player.current!.id,
         );
@@ -277,11 +291,23 @@ void _golden(_Configuration configuration, _Scene scene) {
           ),
         );
         await tester.pumpAndSettle();
+        if (scene == _Scene.bookmarksScrolledError) {
+          await tester.scrollUntilVisible(
+            find.text('Bookmark 20 · 山间的声音 Long bookmark title'),
+            200,
+            scrollable: find.descendant(
+              of: find.byType(BookmarksSheet),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         await tester.tap(
           find
               .byTooltip(
                 configuration.language == 'en' ? 'Delete bookmark' : '删除书签',
               )
+              .hitTestable()
               .first,
         );
       } else {
@@ -318,12 +344,21 @@ void _golden(_Configuration configuration, _Scene scene) {
     expect(tester.takeException(), isNull);
     if (scene == _Scene.bookmarks ||
         scene == _Scene.bookmarksEmpty ||
-        scene == _Scene.bookmarksError) {
+        scene == _Scene.bookmarksError ||
+        scene == _Scene.bookmarksScrolledError) {
       expect(find.byType(BookmarksSheet), findsOneWidget);
       expect(
         find.text(configuration.language == 'en' ? 'Bookmarks' : '书签'),
         findsOneWidget,
       );
+      if (scene == _Scene.bookmarksError ||
+          scene == _Scene.bookmarksScrolledError) {
+        final context = tester.element(find.byType(BookmarksSheet));
+        expect(
+          find.text(context.l10n.operationFailed).hitTestable(),
+          findsOneWidget,
+        );
+      }
     }
     expect(find.byType(AppShell), findsOneWidget);
     expect(tester.getSize(find.byKey(_surface)), configuration.size);

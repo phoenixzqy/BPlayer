@@ -66,6 +66,14 @@ Visual difference files stay in the isolated Windows workspace under
 `test/visual/**/failures/`; locate it with `.github/scripts/flutter-win.sh path`.
 No artifacts are uploaded by the local hook.
 
+For focused native bookmark-error evidence, build `tool/bookmarks_fixture.dart`
+with the explicit `demo` flavor and
+`--dart-define=BPLAYER_BOOKMARK_DELETE_FAILURE=true`. Add
+`--dart-define=BPLAYER_BOOKMARK_SCROLLED=true` to populate a long list, scroll
+past the opening rows, and fail deletion of a visible lower row. Use the
+[`flutter-screenshot`](../.github/skills/flutter-screenshot/SKILL.md) capture
+procedure; this fixture and its capture mode are not production entry points.
+
 For explicit validation while developing (including uncommitted changes):
 
 ```sh

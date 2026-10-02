@@ -236,6 +236,82 @@ void main() {
     const Size(1280, 800),
   ]) {
     for (final language in ['en', 'zh']) {
+      testWidgets('scrolled failure remains visible $size, $language, 200%', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+        });
+        final bookmarks = List.generate(
+          100,
+          (index) => Bookmark(
+            'track',
+            Duration(seconds: index),
+            'Bookmark $index · 很长的书签标题 Long bookmark title '
+                'with more text that must not clip the delete action',
+            id: index + 1,
+          ),
+        );
+        final retry = Completer<void>();
+        var calls = 0;
+        Duration? sought;
+        await _sheet(
+          tester,
+          modal: true,
+          language: language,
+          bookmarks: bookmarks,
+          onSeek: (position) => sought = position,
+          onDelete: (bookmark) {
+            expect(bookmark.id, 21);
+            calls++;
+            return calls == 1
+                ? Future.error(
+                    const AppFailure.localized(MessageKey.operationFailed),
+                  )
+                : retry.future;
+          },
+        );
+        final list = find.descendant(
+          of: find.byType(BookmarksSheet),
+          matching: find.byType(Scrollable),
+        );
+        final row = find.byKey(const ValueKey<int?>(21));
+        await tester.scrollUntilVisible(row, 200, scrollable: list);
+        await tester.pumpAndSettle();
+        final position = tester.state<ScrollableState>(list).position;
+        expect(position.pixels, greaterThan(0));
+        expect(find.byType(ListTile).evaluate().length, lessThan(100));
+        final delete = find.descendant(
+          of: row,
+          matching: find.byType(IconButton),
+        );
+        await tester.tap(delete);
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(BookmarksSheet));
+        final error = find.text(context.l10n.operationFailed);
+        expect(error.hitTestable(), findsOneWidget);
+        final bounds = tester.getRect(error);
+        expect(bounds.top, greaterThanOrEqualTo(0));
+        expect(bounds.bottom, lessThanOrEqualTo(size.height));
+        expect(row, findsOneWidget);
+        await tester.ensureVisible(delete);
+        await tester.tap(delete);
+        await tester.pump();
+        expect(error, findsNothing);
+        expect(row, findsOneWidget);
+        expect(calls, 2);
+        expect(sought, isNull);
+        retry.complete();
+        await tester.pumpAndSettle();
+        expect(row, findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('bookmark controls fit $size, $language, 200% text', (
         tester,
       ) async {
