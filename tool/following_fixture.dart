@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bplayer/core/following.dart';
@@ -7,6 +8,7 @@ import 'package:bplayer/features/following/following_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
 import 'package:flutter/material.dart';
+
 import '../test/support/following_fixture.dart';
 import 'artwork_fixture.dart';
 import 'native_capture.dart';
@@ -123,10 +125,29 @@ Future<FollowingFixture> createFollowingFixture({
     following: catalog,
     creators: catalog,
     relations: catalog,
+    favorites: FollowingFavoriteFixture(),
     account: account,
   );
   await controller.loadFollowing();
-  if (surface == 'videos' || surface == 'playlists') {
+  if (surface == 'after-pending-unfollow' || surface == 'after-read-error') {
+    catalog.delayedRelationWrite = Completer<void>();
+    final creator = controller.followed.first;
+    final pending = controller.unfollowCreator(
+      creator,
+      expectedScopeRevision: controller.scopeRevision,
+    );
+    if (surface == 'after-read-error') {
+      catalog.relationFailure = const AppFailure.localized(
+        MessageKey.networkFailed,
+      );
+      await controller.openCreator(creator);
+      catalog.relationFailure = null;
+    } else {
+      await controller.openCreator(controller.followed[1]);
+    }
+    catalog.delayedRelationWrite!.complete();
+    await pending;
+  } else if (surface == 'videos' || surface == 'playlists') {
     await controller.openCreator(controller.followed.first);
     if (surface == 'playlists') {
       await controller.setContent(CreatorContent.collections);

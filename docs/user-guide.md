@@ -93,6 +93,18 @@ following relationships unless you choose **Follow** or confirm **Unfollow**.
 Logout, account changes, and session revalidation clear account-scoped browsing
 data.
 
+Use the **Unfollow** button beside a creator in the following list to unfollow
+without opening their page. Confirm the creator's name in the dialog. A
+successful request removes that row and updates the count; a failed request
+keeps the row and shows an error. Unfollowing does not remove local favorites
+or imported albums.
+
+You can browse another creator while a follow/unfollow request is pending.
+Their follow status loads without a manual retry, but further relationship
+changes stay disabled until the pending request finishes.
+A successful change also clears an earlier follow-status read error for that
+same creator; errors for another creator remain visible.
+
 Star a creator to save a **Local favorite** on this device. Local favorites are
 separate from Bilibili following relationships, survive logout and account
 changes, and are limited to 200 creators. Unstar a creator to remove it.

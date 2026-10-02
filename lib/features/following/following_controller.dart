@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../../core/catalog.dart';
 import '../../core/following.dart';
 import '../../core/models.dart';
@@ -101,6 +102,7 @@ class FollowingController extends ChangeNotifier {
   CatalogRequest? _followingRequest;
   CatalogRequest? _creatorRequest;
   CatalogRequest? _relationRequest;
+  CatalogRequest? _relationMutationRequest;
   bool _publicCreator = false;
   List<FollowedCreator> followed = [];
   List<Track> videos = [];
@@ -122,7 +124,11 @@ class FollowingController extends ChangeNotifier {
   bool get signedIn => _signedIn && !_authorizationLost;
   bool get loadingFollowing => _followingRequest != null;
   bool get loadingCreator => _creatorRequest != null;
-  bool get loadingRelation => _relationRequest != null;
+  bool get loadingRelation =>
+      _relationRequest != null || _relationMutationRequest != null;
+  bool get changingRelation => _relationMutationRequest != null;
+  bool get canUnfollowFromList =>
+      signedIn && canManageRelation && !loadingFollowing && !loadingRelation;
   bool get canManageRelation => relations != null;
   List<FollowedCreator> get filteredCreators {
     final needle = filter.trim().toLowerCase();
@@ -149,6 +155,8 @@ class FollowingController extends ChangeNotifier {
 
   void _clear() {
     scopeRevision++;
+    _relationMutationRequest?.cancel();
+    _relationMutationRequest = null;
     _followingRequest?.cancel();
     _followingRequest = null;
     _accountId = null;
@@ -196,7 +204,7 @@ class FollowingController extends ChangeNotifier {
   }
 
   Future<void> loadFollowing({int page = 1}) async {
-    if (_disposed || loadingFollowing || page < 1) return;
+    if (_disposed || loadingFollowing || changingRelation || page < 1) return;
     if (!signedIn) {
       followingError = const AppMessage(MessageKey.loginRequired);
       notifyListeners();
@@ -325,7 +333,7 @@ class FollowingController extends ChangeNotifier {
   Future<void> loadRelation() async {
     final creator = selected;
     if (_disposed ||
-        loadingRelation ||
+        _relationRequest != null ||
         creator == null ||
         !signedIn ||
         relations == null) {
@@ -357,14 +365,35 @@ class FollowingController extends ChangeNotifier {
     final creator = selected;
     if (_disposed ||
         loadingRelation ||
+        loadingFollowing ||
         creator == null ||
         !signedIn ||
         relations == null ||
         relation == CreatorRelation.blocked) {
       return;
     }
+    await _setCreatorFollowed(creator, followedState);
+  }
+
+  Future<void> unfollowCreator(
+    FollowedCreator creator, {
+    required int expectedScopeRevision,
+  }) async {
+    if (_disposed ||
+        expectedScopeRevision != scopeRevision ||
+        !canUnfollowFromList ||
+        !followed.any((item) => item.id == creator.id)) {
+      return;
+    }
+    await _setCreatorFollowed(creator, false);
+  }
+
+  Future<void> _setCreatorFollowed(
+    FollowedCreator creator,
+    bool followedState,
+  ) async {
     final request = CatalogRequest();
-    _relationRequest = request;
+    _relationMutationRequest = request;
     relationError = null;
     notifyListeners();
     try {
@@ -374,9 +403,14 @@ class FollowingController extends ChangeNotifier {
         request: request,
       );
       if (_disposed || request.isCancelled) return;
-      relation = followedState
-          ? CreatorRelation.following
-          : CreatorRelation.notFollowing;
+      if (selected?.id == creator.id) {
+        _relationRequest?.cancel();
+        _relationRequest = null;
+        relationError = null;
+        relation = followedState
+            ? CreatorRelation.following
+            : CreatorRelation.notFollowing;
+      }
       if (followingLoaded) {
         final contained = followed.any((item) => item.id == creator.id);
         if (followedState && !contained && followingPage == 1) {
@@ -393,7 +427,9 @@ class FollowingController extends ChangeNotifier {
       final message = _message(error);
       if (!_accountFailure(message)) relationError = message;
     } finally {
-      if (identical(request, _relationRequest)) _relationRequest = null;
+      if (identical(request, _relationMutationRequest)) {
+        _relationMutationRequest = null;
+      }
       if (!_disposed) notifyListeners();
     }
   }

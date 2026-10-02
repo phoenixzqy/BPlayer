@@ -142,7 +142,7 @@
   "followingAccountChanged": "The signed-in account changed. Sync following again.",
   "followingHeading": "Following",
   "followingSignIn": "Sign in to Bilibili under Account to browse the creators you follow.",
-  "followingReadOnly": "Your following list stays in memory and is cleared when your session changes. BPlayer changes a relationship only when you explicitly choose Follow or Unfollow on a creator page.",
+  "followingReadOnly": "Your following list stays in memory and is cleared when your session changes. Unfollow directly from this list or manage relationships on a creator page. Unfollowing always asks for confirmation.",
   "filterFollowingPage": "Filter this page by creator name",
   "followingFilterHelp": "Only the currently loaded page is filtered. Use next/previous page to browse the rest.",
   "syncFollowing": "Sync following",

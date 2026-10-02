@@ -19,6 +19,24 @@ class FixtureAccount extends ChangeNotifier implements AccountScope {
   }
 }
 
+class FollowingFavoriteFixture implements FavoriteCreatorRepository {
+  final entries = <String, FollowedCreator>{};
+
+  @override
+  Future<List<FollowedCreator>> loadFavoriteCreators() async =>
+      entries.values.toList();
+
+  @override
+  Future<void> saveFavoriteCreator(FollowedCreator creator) async {
+    entries[creator.id] = creator;
+  }
+
+  @override
+  Future<void> removeFavoriteCreator(String id) async {
+    entries.remove(id);
+  }
+}
+
 class FollowingFixtureCatalog
     implements FollowingCatalog, CreatorCatalog, CreatorRelationCatalog {
   FollowingFixtureCatalog({this.covers = const [], this.total = 53});
@@ -40,6 +58,7 @@ class FollowingFixtureCatalog
   Future<FollowingPage> Function(int page)? delayedFollowing;
   Future<CreatorVideoPage> Function(String id, int page)? delayedVideos;
   Future<CollectionPage> Function(String id, int page)? delayedCollections;
+  Future<CreatorRelation> Function(String id)? delayedRelation;
   CoverUri? cover(int index) =>
       covers.isEmpty ? null : covers[index % covers.length];
   @override
@@ -132,6 +151,7 @@ class FollowingFixtureCatalog
     relationReads.add(creatorId);
     requests.add(request);
     if (relationFailure != null) throw relationFailure!;
+    if (delayedRelation != null) return delayedRelation!(creatorId);
     return relation;
   }
 
