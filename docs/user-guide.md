@@ -74,6 +74,8 @@ In fullscreen video, controls hide after five seconds without interaction.
 Tap the picture or move the mouse to reveal them. Using a button or slider
 restarts the timeout; controls stay visible while a gesture or speed menu is
 active. Keyboard-focused controls and accessible navigation remain visible.
+Selecting or dismissing the speed menu with the keyboard returns focus to its
+button and keeps controls visible, even when the menu was opened with the mouse.
 Double-tap the left or right side to seek backward or forward 15 seconds.
 
 ## Followed creators and local favorites

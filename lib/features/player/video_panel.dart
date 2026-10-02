@@ -220,6 +220,8 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   final FocusNode _fullscreenFocusNode = FocusNode();
   final FocusNode _exitFullscreenFocusNode = FocusNode();
   final GlobalKey _speedFocusAnchorKey = GlobalKey();
+  final _speedMenuRouteSettings = RouteSettings();
+  bool _speedMenuKeyboard = false;
   bool _locked = false;
   bool _fill = false;
   bool _leaving = false;
@@ -273,13 +275,30 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   void _visibilityChanged() => setState(() {});
 
   bool _observeKeyboard(KeyEvent event) {
-    if (mounted &&
-        event is KeyDownEvent &&
-        _fullscreenFocusNode.hasFocus &&
-        ModalRoute.of(context)?.isCurrent == true) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    final focusedRoute = focusContext == null
+        ? null
+        : ModalRoute.of(focusContext);
+    final ownsSpeedMenuFocus =
+        focusedRoute?.isCurrent == true &&
+        identical(focusedRoute?.settings, _speedMenuRouteSettings);
+    if (ownsSpeedMenuFocus) _speedMenuKeyboard = true;
+    if (ownsSpeedMenuFocus ||
+        (_fullscreenFocusNode.hasFocus &&
+            ModalRoute.of(context)?.isCurrent == true)) {
       _visibility.keyboardActivity();
     }
     return false;
+  }
+
+  void _closeSpeedMenu() {
+    if (_speedMenuKeyboard) {
+      final anchorContext = _speedFocusAnchorKey.currentContext;
+      if (anchorContext != null) Focus.of(anchorContext).requestFocus();
+    }
+    _speedMenuKeyboard = false;
+    _visibility.menuChanged(false);
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -384,12 +403,16 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
           13,
           PopupMenuButton<double>(
             key: const ValueKey('video-speed'),
+            routeSettings: _speedMenuRouteSettings,
             tooltip: context.l10n.playbackSpeed,
             enabled: !player.loading,
-            onOpened: () => _visibility.menuChanged(true),
-            onCanceled: () => _visibility.menuChanged(false),
+            onOpened: () {
+              _speedMenuKeyboard = false;
+              _visibility.menuChanged(true);
+            },
+            onCanceled: _closeSpeedMenu,
             onSelected: (v) {
-              _visibility.menuChanged(false);
+              _closeSpeedMenu();
               perform(context, () => player.setRate(v));
             },
             itemBuilder: (_) => [0.75, 1.0, 1.25, 1.5, 2.0]

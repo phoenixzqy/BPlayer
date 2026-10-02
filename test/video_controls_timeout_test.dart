@@ -107,6 +107,38 @@ void main() {
         },
       );
     }
+    testWidgets('mouse-opened speed menu records keyboard selection: $size', (
+      tester,
+    ) async {
+      final player = await _open(tester, size);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('video-speed'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuItem<double>), findsNothing);
+      expect(player.rate, .75);
+      expect(
+        Focus.of(
+          tester.element(
+            find.byKey(const ValueKey('video-speed-focus-anchor')),
+          ),
+        ).hasPrimaryFocus,
+        isTrue,
+      );
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.byKey(_controls), findsOneWidget);
+      expect(player.isPlaying, isTrue);
+      expect(player.videoFullscreen.value, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(_volume));
+      await tester.pumpAndSettle();
+      await _expectTimeout(tester);
+    });
   }
 
   testWidgets(
@@ -219,7 +251,40 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 6));
     expect(find.byKey(_controls), findsOneWidget);
+    await tester.tapAt(const Offset(10, 300));
+    await tester.pumpAndSettle();
+    await _expectTimeout(tester);
+  });
+
+  testWidgets('keyboard dismissal of speed menu retains controls', (
+    tester,
+  ) async {
+    await _open(tester, const Size(390, 844));
+    await tester.tap(find.byKey(const ValueKey('video-speed')));
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.byKey(_controls), findsOneWidget);
+  });
+
+  testWidgets('unrelated route above speed menu does not record keyboard', (
+    tester,
+  ) async {
+    await _open(tester, const Size(390, 844));
+    await tester.tap(find.byKey(const ValueKey('video-speed')));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: TextField(autofocus: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PopupMenuItem<double>).first);
     await tester.pumpAndSettle();
     await _expectTimeout(tester);
   });
