@@ -19,5 +19,5 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 repo_windows="$(wslpath -w "$repo")"
 script_windows="$(wslpath -w "$repo/.github/scripts/flutter-win.ps1")"
 
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$script_windows" \
+powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$script_windows" \
   -Action "$action" -SourceRoot "$repo_windows"

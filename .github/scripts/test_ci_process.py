@@ -56,7 +56,7 @@ class WindowsCiProcessTest(unittest.TestCase):
         self.entry.write_text(
             'param([string]$SourceRoot, [string]$Action)\n'
             '$ErrorActionPreference = "Stop"\n'
-            '$child = Start-Process powershell.exe -PassThru -ArgumentList '
+            '$child = Start-Process powershell.exe -NoNewWindow -PassThru -ArgumentList '
             "'-NoProfile -NonInteractive -Command \"Start-Sleep -Seconds 300\"'\n"
             '$owned = @($PID, $child.Id) | ForEach-Object {\n'
             '  $process = Get-Process -Id $_\n'
@@ -85,7 +85,7 @@ class WindowsCiProcessTest(unittest.TestCase):
             "$alive | ConvertTo-Json; exit 1"
         )
         result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", probe],
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", probe],
             capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

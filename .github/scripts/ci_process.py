@@ -18,7 +18,7 @@ def windows_path(path: Path) -> str:
 
 def windows_command(root: Path, entry: Path | None = None) -> list[str]:
     command = [
-        "powershell.exe", "-NoProfile", "-NonInteractive",
+        "powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
         "-ExecutionPolicy", "Bypass", "-File",
         windows_path(root / ".github/scripts/run-ci-windows.ps1"),
         "-SourceRoot", windows_path(root), "-Action", "ci",
@@ -70,7 +70,7 @@ def run(
         raise KeyboardInterrupt
 
     options = (
-        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
         if os.name == "nt" else {"start_new_session": True}
     )
     process = subprocess.Popen(

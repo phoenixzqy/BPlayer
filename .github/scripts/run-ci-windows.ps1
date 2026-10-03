@@ -91,6 +91,7 @@ $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = (Get-Process -Id $PID).Path
 $start.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$EntryScript`" -SourceRoot `"$($SourceRoot.TrimEnd('\'))`" -Action $Action"
 $start.UseShellExecute = $false
+$start.CreateNoWindow = $true
 $start.RedirectStandardInput = $true
 $worker = [Diagnostics.Process]::Start($start)
 try {

@@ -88,8 +88,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-publish", metavar="VERSION")
     args = parser.parse_args(argv)
     try:
-        if os.environ.get("GITHUB_REF") != "refs/heads/main":
-            raise ValueError("Releases must be dispatched from the main branch.")
+        default_branch = os.environ["RELEASE_DEFAULT_BRANCH"]
+        if os.environ.get("GITHUB_REF") != f"refs/heads/{default_branch}":
+            raise ValueError("Releases must be dispatched from the remote default branch.")
         tags = read_history(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"])
         tags += read_history(os.environ["PAGES_REPOSITORY"], os.environ["PAGES_TOKEN"])
         if args.check_publish is not None:

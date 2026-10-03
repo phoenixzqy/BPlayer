@@ -34,7 +34,8 @@ an approved trusted signing service or store distribution.
 
 ## Manual cross-platform release
 
-Run the **Release** workflow from `main`. No version input or manual version edit
+Run the **Release** workflow from the remote default branch. An optional `automation_request_id` identifies scripted dispatches in the run
+title. No version input or manual version edit
 is required. The workflow reads release tags and releases in both publication
 repositories, increments the latest semantic patch and highest build number,
 and embeds the result in every native artifact. The `pubspec.yaml` version is
@@ -80,3 +81,13 @@ than publicly trusted store distributions.
 Transfer artifacts expire after one day. Release assets are durable. After a
 successful publish, automation retains the newest 20 `bplayer-v*` releases and
 tags in each publication repository without pruning unrelated releases or tags.
+
+## Debug artifacts
+
+Every final ZIP, APK, AAB and IPA is checked before uploading. Debug maps,
+PDBs, dSYM bundles and separate symbol files are excluded from distribution.
+Desktop companions are removed before signing. Android's embedded R8 map and
+old JAR signatures are removed from a separate AAB, then that final bundle is
+signed again with the configured Android key and verified. Checksums describe
+these final signed bytes; private maps and original build outputs are not
+release assets. `.github/scripts/release_artifacts.py` owns these checks.
