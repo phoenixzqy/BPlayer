@@ -276,25 +276,31 @@ void main() {
       final gateway = AccountGateway()..validation = Completer<LoginState>();
       final session = SessionController(gateway);
       var opens = 0;
+      final workspace = Completer<AppServices>();
       final runtime = AccountRuntime(
         session: session,
         open: (_) async {
           opens++;
-          return fixture(session: session, ownsSession: false);
+          return workspace.future;
         },
       );
       await tester.pumpWidget(AccountApp(runtime: runtime));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(opens, 0);
-      expect(find.text('Sign in to BPlayer'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Sign in to BPlayer'), findsNothing);
       expect(find.text('Library'), findsNothing);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(NavigationBar), findsNothing);
       gateway.accountId = '1';
       gateway.validation!.complete(LoginState.signedIn);
       gateway.validation = null;
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(opens, 1);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Sign in to BPlayer'), findsNothing);
+      workspace.complete(fixture(session: session, ownsSession: false));
+      await tester.pumpAndSettle();
       expect(find.text('A little space to listen.'), findsOneWidget);
       final context = tester.element(find.byType(Scaffold).first);
       unawaited(
@@ -314,6 +320,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Private account route'), findsNothing);
       expect(find.byType(NavigationBar), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(runtime.close);
+      runtime.dispose();
+    });
+  }
+
+  for (final outcome in ['signed out', 'expired', 'transport failure']) {
+    testWidgets('startup $outcome settles to the login gate', (tester) async {
+      final gateway = AccountGateway()..validation = Completer<LoginState>();
+      final runtime = AccountRuntime(
+        session: SessionController(gateway),
+        open: (_) => throw StateError('No unverified workspace'),
+      );
+      await tester.pumpWidget(AccountApp(runtime: runtime));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Sign in to BPlayer'), findsNothing);
+      if (outcome == 'transport failure') {
+        gateway.validation!.completeError(
+          const AppFailure.localized(MessageKey.sessionRestoreFailed),
+        );
+      } else {
+        gateway.validation!.complete(
+          outcome == 'expired' ? LoginState.expired : LoginState.signedOut,
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(runtime.loading, isFalse);
+      expect(runtime.services, isNull);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Sign in to BPlayer'), findsOneWidget);
+      if (outcome == 'transport failure') {
+        expect(runtime.session.state, LoginState.error);
+        expect(
+          runtime.session.statusMessage?.key,
+          MessageKey.sessionRestoreFailed,
+        );
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(runtime.close);
