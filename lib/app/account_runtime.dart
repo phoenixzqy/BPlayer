@@ -22,6 +22,7 @@ class AccountRuntime extends ChangeNotifier {
   AppServices? _services;
   AppServices? _retiring;
   String? _owner;
+  bool _starting = true;
   bool _running = false;
   bool _closed = false;
   bool failed = false;
@@ -30,11 +31,17 @@ class AccountRuntime extends ChangeNotifier {
 
   AppServices? get services =>
       !_closed && session.accountId == _owner ? _services : null;
-  bool get loading => session.accountId != null && services == null && !failed;
+  bool get loading =>
+      !_closed &&
+      (_starting || (session.accountId != null && services == null && !failed));
 
   Future<void> start() async {
-    await session.maintain();
-    _changed();
+    try {
+      await session.maintain();
+    } finally {
+      _starting = false;
+      _changed();
+    }
     await _draining;
   }
 
