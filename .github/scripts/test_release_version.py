@@ -120,6 +120,7 @@ class ReleaseVersionTest(unittest.TestCase):
 
     @patch.dict(os.environ, {
         "GITHUB_REF": "refs/heads/main",
+        "RELEASE_DEFAULT_BRANCH": "main",
         "GITHUB_REPOSITORY": "owner/private",
         "PAGES_REPOSITORY": "owner/public",
         "GH_TOKEN": "private-token",
@@ -148,6 +149,7 @@ class ReleaseVersionTest(unittest.TestCase):
 
     @patch.dict(os.environ, {
         "GITHUB_REF": "refs/heads/main",
+        "RELEASE_DEFAULT_BRANCH": "main",
         "GITHUB_REPOSITORY": "owner/private",
         "PAGES_REPOSITORY": "owner/public",
         "GH_TOKEN": "private-token",
@@ -168,6 +170,7 @@ class ReleaseVersionTest(unittest.TestCase):
 
     @patch.dict(os.environ, {
         "GITHUB_REF": "refs/heads/main",
+        "RELEASE_DEFAULT_BRANCH": "main",
         "GITHUB_REPOSITORY": "owner/private",
         "PAGES_REPOSITORY": "owner/public",
         "GH_TOKEN": "private-token",
@@ -184,7 +187,14 @@ class ReleaseVersionTest(unittest.TestCase):
                 1,
             )
 
-    @patch.dict(os.environ, {"GITHUB_REF": "refs/heads/feature"})
+    @patch.dict(os.environ, {"GITHUB_REF": "refs/heads/release-default", "RELEASE_DEFAULT_BRANCH": "release-default", "GITHUB_REPOSITORY": "owner/private", "PAGES_REPOSITORY": "owner/public", "GH_TOKEN": "fixture", "PAGES_TOKEN": "fixture"})
+    @patch("release_version.read_history", return_value=[])
+    def test_remote_default_branch_can_differ_from_main(self, read):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(release_version.main([]), 0)
+        self.assertEqual(read.call_count, 2)
+
+    @patch.dict(os.environ, {"GITHUB_REF": "refs/heads/feature", "RELEASE_DEFAULT_BRANCH": "main"})
     @patch("release_version.read_history")
     def test_non_main_ref_fails_before_network(self, read):
         with contextlib.redirect_stderr(io.StringIO()):

@@ -56,7 +56,8 @@ The local runner limits tooling tests to 5 minutes, source-size checks to
 status 130 and a cancellation message, not a Python traceback.
 The hook clears Git's repository-local environment before invoking the runner,
 so nested test repositories cannot inherit the checkout's Git metadata.
-The runner owns its subprocesses: POSIX stages run in separate process groups,
+PowerShell supervisors and workers run without terminal windows, including
+the process-cancellation fixtures. The runner owns its subprocesses: POSIX stages run in separate process groups,
 and Windows CI runs in a kill-on-close Windows Job Object. A private control
 pipe stops the Windows job when the parent cancels or disappears, including
 across WSL interop. Native tools receive closed stdin rather than the control
