@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:flutter/widgets.dart';
+
 import '../../core/contracts.dart';
 import '../../core/media.dart';
 import '../../core/models.dart';
 import '../../core/diagnostics.dart';
+import 'native_prefetch_failure.dart';
 
 class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   MediaKitEngine({this.diagnostics})
@@ -95,31 +97,29 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
     if (_disposed || message == 'Failed to allocate AVHWDeviceContext.') return;
     // Hardware negotiation can fail then decode in software. Actual codec and
     // format failures still propagate; HTTP reconnect logs have separate meaning.
-    final premature = RegExp(
-      r'Stream ends prematurely at [0-9]+, should be [0-9]+',
-      caseSensitive: false,
-    ).hasMatch(message);
-    final status = RegExp(
-      r'\bHTTP(?:\s+error)?\s+(408|500|502|503|504)\b',
-      caseSensitive: false,
-    ).firstMatch(message);
-    if (_networkSource && (premature || status != null)) {
-      if (player.state.playing &&
-          player.state.buffer - player.state.position >
-              const Duration(seconds: 5)) {
+    final failure = NativePrefetchFailure.fromMessage(message);
+    if (_networkSource && failure != null) {
+      // Transport errors arrive before FFmpeg's reconnect warning. Preserve
+      // its demuxer while playback has usable RAM cache and retries are enabled.
+      if (failure.canRecover(
+        networkSource: _networkSource,
+        reconnectConfigured: _configured,
+        playing: player.state.playing,
+        bufferedAhead: player.state.buffer - player.state.position,
+      )) {
         diagnostics?.record(
           DiagnosticEvent(
             DiagnosticOperation.streaming,
             DiagnosticPhase.prefetchRetry,
             reason: MessageKey.networkFailed,
-            httpStatus: status == null ? null : int.tryParse(status[1]!),
+            httpStatus: failure.httpStatus,
             position: player.state.position,
             mediaMode: _mediaMode,
           ),
         );
         return;
       }
-      if (premature) {
+      if (failure.prematureEnd) {
         _errors.add('Connection interrupted during prefetch');
         return;
       }
