@@ -377,6 +377,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 session: services.session,
                 settings: services.settings,
                 backup: services.backup,
+                diagnostics: services.diagnostics,
               ),
             ];
             return PopScope(

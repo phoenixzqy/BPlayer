@@ -11,6 +11,8 @@ extension LocalizedContext on BuildContext {
       error is AppFailure ? message(error.presentation) : l10n.operationFailed;
 
   String message(AppMessage value) => switch (value.key) {
+    MessageKey.diagnosticsFailed => l10n.diagnosticsFailed,
+    MessageKey.downloadQueueHeld => l10n.downloadQueueHeld,
     MessageKey.bilibiliDownloadNotPermitted =>
       l10n.bilibiliDownloadNotPermitted,
     MessageKey.bilibiliVideoUnavailable => l10n.bilibiliVideoUnavailable,

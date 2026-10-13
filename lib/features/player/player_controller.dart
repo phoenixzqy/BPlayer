@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../../core/contracts.dart';
+import '../../core/diagnostics.dart';
+import '../../core/network_failure.dart';
 import '../../core/history.dart';
 import '../../core/models.dart';
 import '../../core/mobile_audio.dart';
@@ -27,6 +29,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     DateTime Function()? clock,
     this.audioFocus,
     this.videoOutput,
+    this.diagnostics,
   }) : history =
            history ??
            (repository is HistoryRepository
@@ -64,6 +67,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     ]);
   }
   final AudioEngine engine;
+  final DiagnosticSink? diagnostics;
   final PlaybackAudioFocus? audioFocus;
   final VideoOutput? videoOutput;
   final _videoFullscreen = ValueNotifier(false);
@@ -205,6 +209,17 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
         ? value.presentation
         : AppMessage(fallback);
     error = value is AppFailure ? value.message : errorMessage!.message;
+    diagnostics?.record(
+      DiagnosticEvent(
+        DiagnosticOperation.streaming,
+        DiagnosticPhase.failure,
+        reason: errorMessage!.key,
+        httpStatus: value is NetworkFailure ? value.httpStatus : null,
+        providerCode: value is NetworkFailure ? value.providerCode : null,
+        position: position.value,
+        mediaMode: _mediaMode,
+      ),
+    );
   }
 
   Timer? _sleep;

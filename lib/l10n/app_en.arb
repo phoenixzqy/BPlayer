@@ -524,5 +524,45 @@
   "historyLoadFailed": "Listening history could not be loaded.",
   "historySaveFailed": "Listening history could not be saved.",
   "historyClearFailed": "Listening history could not be cleared.",
-  "settingsSaveFailed": "Language preference could not be saved. Please try again."
+  "settingsSaveFailed": "Language preference could not be saved. Please try again.",
+  "diagnosticsHeading": "Failure logs",
+  "diagnosticsHelp": "Reproduce the problem, then copy these local logs into a GitHub issue. Nothing is sent automatically.",
+  "diagnosticsCopy": "Copy logs",
+  "diagnosticsCopyPath": "Copy log path",
+  "diagnosticsRefresh": "Refresh logs",
+  "diagnosticsCopied": "Logs copied. Paste them into your issue report.",
+  "diagnosticsPathCopied": "Log path copied.",
+  "diagnosticsPath": "Log file on this device",
+  "diagnosticsPrivacy": "Logs omit cookies, signed media URLs, titles, and account IDs. The device path may contain personal information; review it before sharing. Two rotating files retain up to 512 KiB.",
+  "diagnosticsEmpty": "No failures recorded yet.",
+  "diagnosticsPreview": "Recent logs · Copy logs includes up to 64 KiB",
+  "diagnosticsFailed": "Could not read or copy diagnostics. Check storage access and retry.",
+  "downloadQueueHeld": "Queue paused to avoid further rejected requests. Resolve the current error and resume later; open the official Bilibili app if verification is required.",
+  "downloadPacing": "Queue pacing: a pause of about {seconds} seconds before downloading.",
+  "@downloadPacing": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadCooldown": "Server cooldown of about {seconds} seconds, then automatic retry. Saved data is retained.",
+  "@downloadCooldown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadRetryScheduled": "Automatic retry {attempt} after a pause of about {seconds} seconds. Saved data is retained.",
+  "@downloadRetryScheduled": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  }
 }

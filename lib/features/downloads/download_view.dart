@@ -268,7 +268,18 @@ class _DownloadViewState extends State<DownloadView> {
             : context.trackTitle(item.track),
       ),
       subtitle: Text(
-        item.errorMessage != null
+        item.state == DownloadState.waiting
+            ? switch (item.waitReason) {
+                DownloadWaitReason.cooldown => context.l10n.downloadCooldown(
+                  item.waitSeconds,
+                ),
+                DownloadWaitReason.retry => context.l10n.downloadRetryScheduled(
+                  item.attempt,
+                  item.waitSeconds,
+                ),
+                _ => context.l10n.downloadPacing(item.waitSeconds),
+              }
+            : item.errorMessage != null
             ? context.message(item.errorMessage!)
             : context.l10n.downloadStatus(switch (item.state) {
                 DownloadState.queued => context.l10n.queued,
@@ -277,12 +288,14 @@ class _DownloadViewState extends State<DownloadView> {
                 DownloadState.cancelled => context.l10n.cancelled,
                 DownloadState.failed => context.l10n.failed,
                 DownloadState.paused => context.l10n.paused,
+                DownloadState.waiting => context.l10n.queued,
               }, item.bytes / 1024 / 1024),
       ),
       trailing:
           !_bulkMode &&
               item.state != DownloadState.copying &&
-              item.state != DownloadState.queued
+              item.state != DownloadState.queued &&
+              item.state != DownloadState.waiting
           ? IconButton(
               tooltip: context.l10n.removeDownload,
               onPressed: widget.downloads.busy
@@ -439,7 +452,8 @@ class _DownloadViewState extends State<DownloadView> {
                   (item) =>
                       _selected.contains(item.track.id) &&
                       (item.state == DownloadState.queued ||
-                          item.state == DownloadState.copying),
+                          item.state == DownloadState.copying ||
+                          item.state == DownloadState.waiting),
                 ),
                 canRemove:
                     !widget.downloads.busy &&
@@ -447,7 +461,8 @@ class _DownloadViewState extends State<DownloadView> {
                       (item) =>
                           _selected.contains(item.track.id) &&
                           item.state != DownloadState.queued &&
-                          item.state != DownloadState.copying,
+                          item.state != DownloadState.copying &&
+                          item.state != DownloadState.waiting,
                     ),
                 primaryActionLabel: context.l10n.resumeSelectedDownloads,
                 onPrimaryAction: () {
@@ -472,7 +487,8 @@ class _DownloadViewState extends State<DownloadView> {
                         (item) =>
                             _selected.contains(item.track.id) &&
                             (item.state == DownloadState.queued ||
-                                item.state == DownloadState.copying),
+                                item.state == DownloadState.copying ||
+                                item.state == DownloadState.waiting),
                       )
                       .map((item) => item.track.id)
                       .toList(growable: false);

@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'network_failure.dart';
 
 abstract interface class AuthorizedAudioDownloadResolver {
   bool supportsAudioDownload(Track track);
@@ -37,18 +38,24 @@ class RecoveredDownload {
   final String? completedPath;
 }
 
-class DownloadTransferFailure extends AppFailure {
+class DownloadTransferFailure extends NetworkFailure {
   const DownloadTransferFailure(
     super.message, {
     this.resumable = false,
     this.bytes = 0,
     this.total = 0,
+    super.httpStatus,
+    super.providerCode,
+    super.retryAfter,
   });
   const DownloadTransferFailure.localized(
     super.presentation, {
     this.resumable = false,
     this.bytes = 0,
     this.total = 0,
+    super.httpStatus,
+    super.providerCode,
+    super.retryAfter,
   }) : super.fromMessage();
   final bool resumable;
   final int bytes;

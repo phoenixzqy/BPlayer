@@ -4,11 +4,14 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 import '../../core/models.dart';
+import '../../core/network_failure.dart';
+import '../../core/diagnostics.dart';
 export '../../core/session.dart' show SessionVault;
 export '../auth/secure_session_vault.dart';
 
 class BilibiliApi {
-  BilibiliApi(this.dio);
+  BilibiliApi(this.dio, {this.diagnostics});
+  final DiagnosticSink? diagnostics;
   final Dio dio;
   Future<void> Function()? beforeAuthenticatedRequest;
   List<Cookie> _cookies = [];
@@ -106,7 +109,7 @@ class BilibiliApi {
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       if (status != null) {
-        throw switch (status) {
+        final failure = switch (status) {
           401 => const AppFailure.localized(MessageKey.loginRequired),
           403 => const AppFailure.localized(MessageKey.restrictedContent),
           404 || 410 => const AppFailure.localized(MessageKey.itemUnavailable),
@@ -121,6 +124,30 @@ class BilibiliApi {
             arguments: {'code': '$status'},
           ),
         };
+        final delay = parseRetryAfter(e.response?.headers.value('retry-after'));
+        diagnostics?.record(
+          DiagnosticEvent(
+            DiagnosticOperation.providerRequest,
+            DiagnosticPhase.failure,
+            reason: failure.presentation.key,
+            httpStatus: status,
+            delay: delay,
+          ),
+        );
+        throw NetworkFailure.fromMessage(
+          failure.presentation,
+          httpStatus: status,
+          retryAfter: delay,
+        );
+      }
+      if (!CancelToken.isCancel(e)) {
+        diagnostics?.record(
+          const DiagnosticEvent(
+            DiagnosticOperation.providerRequest,
+            DiagnosticPhase.failure,
+            reason: MessageKey.networkFailed,
+          ),
+        );
       }
       throw switch (e.type) {
         DioExceptionType.connectionTimeout ||
@@ -147,7 +174,7 @@ class BilibiliApi {
     }
     final code = body['code'];
     if (code != 0 && !(allowAnonymous && code == -101)) {
-      throw AppFailure.localized(
+      final failure = NetworkFailure.localized(
         switch (code) {
           -101 || -111 => MessageKey.loginRequired,
           -404 || 62002 => MessageKey.itemUnavailable,
@@ -157,11 +184,24 @@ class BilibiliApi {
           22003 ||
           62012 ||
           22115 => MessageKey.restrictedContent,
-          -352 || -412 || -509 => MessageKey.riskRejected,
+          -352 || -412 || -509 || -799 => MessageKey.riskRejected,
+          -500 || -503 || -504 => MessageKey.networkFailed,
           _ => MessageKey.requestRejected,
         },
         arguments: {'code': '$code'},
+        providerCode: code is int ? code : null,
+        retryAfter: parseRetryAfter(response.headers.value('retry-after')),
       );
+      diagnostics?.record(
+        DiagnosticEvent(
+          DiagnosticOperation.providerRequest,
+          DiagnosticPhase.failure,
+          reason: failure.presentation.key,
+          providerCode: failure.providerCode,
+          delay: failure.retryAfter,
+        ),
+      );
+      throw failure;
     }
     final data = body['data'];
     if (data == null && code == 0 && allowEmptyData) return {};
@@ -169,6 +209,13 @@ class BilibiliApi {
       throw const AppFailure.localized(MessageKey.missingData);
     }
     if (data.containsKey('v_voucher')) {
+      diagnostics?.record(
+        const DiagnosticEvent(
+          DiagnosticOperation.providerRequest,
+          DiagnosticPhase.failure,
+          reason: MessageKey.verificationRequired,
+        ),
+      );
       throw const AppFailure.localized(MessageKey.verificationRequired);
     }
     return Map<String, dynamic>.from(data);

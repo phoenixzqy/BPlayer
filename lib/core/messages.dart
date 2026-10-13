@@ -1,5 +1,11 @@
 /// Stable presentation identities. Domain code never depends on a UI locale.
 enum MessageKey {
+  diagnosticsFailed(
+    'Could not read or copy diagnostics. Check storage access and retry.',
+  ),
+  downloadQueueHeld(
+    'Queue paused to avoid further rejected requests. Resolve the current error and resume later; open the official Bilibili app if verification is required.',
+  ),
   bilibiliDownloadNotPermitted(
     'Bilibili has not affirmatively authorized offline audio for this item. Paid, restricted, protected, and cache-disabled items are not downloaded.',
   ),

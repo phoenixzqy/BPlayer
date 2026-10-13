@@ -3,19 +3,30 @@ import 'dart:async';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:flutter/widgets.dart';
+
 import '../../core/contracts.dart';
 import '../../core/media.dart';
 import '../../core/models.dart';
+import '../../core/diagnostics.dart';
+import 'native_prefetch_failure.dart';
 
 class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
-  MediaKitEngine()
+  MediaKitEngine({this.diagnostics})
     : player = Player(
         configuration: const PlayerConfiguration(
           title: 'BPlayer',
-          logLevel: MPVLogLevel.error,
+          logLevel: MPVLogLevel.warn,
         ),
-      );
+      ) {
+    _nativeErrors = player.stream.error.listen(_nativeError);
+    _nativeLogs = player.stream.log.listen(_nativeLog);
+  }
   final Player player;
+  final _errors = StreamController<String>.broadcast();
+  late final StreamSubscription<String> _nativeErrors;
+  late final StreamSubscription<PlayerLog> _nativeLogs;
+  final DiagnosticSink? diagnostics;
+  bool _networkSource = false;
   final videoController = ValueNotifier<VideoController?>(null);
   MediaMode _mediaMode = MediaMode.audio;
   Completer<AppFailure?>? _pending;
@@ -29,23 +40,102 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   @override
   Stream<bool> get playing => player.stream.playing;
   @override
-  Stream<bool> get completed => player.stream.completed;
+  Stream<bool> get completed => player.stream.completed.where((value) {
+    if (value &&
+        _networkSource &&
+        player.state.duration > Duration.zero &&
+        player.state.position + const Duration(seconds: 2) <
+            player.state.duration) {
+      // Native transport warnings can be missing on later player instances.
+      // The known duration defines successful completion independently of logs;
+      // a truncated chapter must never trigger successful completion/auto-next.
+      _errors.add('Connection interrupted during prefetch');
+      return false;
+    }
+    return true;
+  });
   @override
   Stream<bool> get buffering => player.stream.buffering;
   @override
-  Stream<String> get errors => player.stream.error.where(
-    // libmpv's automatic decoder negotiation can reject a hardware device and
-    // then decode successfully in software. media_kit forwards this diagnostic
-    // from the vd log as an error; it is not a failed media decode. All actual
-    // format/codec/network errors remain fatal, and native readiness still has
-    // to complete within the operation deadline.
-    (message) => message != 'Failed to allocate AVHWDeviceContext.',
-  );
+  Stream<String> get errors => _errors.stream;
+
+  void _nativeLog(PlayerLog log) {
+    if (_disposed || !_networkSource || log.level != 'warn') return;
+    final status = RegExp(
+      r'\bHTTP(?:\s+error)?\s+([1-5][0-9]{2})\b',
+      caseSensitive: false,
+    ).firstMatch(log.text);
+    final reconnect = RegExp(
+      r'Will reconnect at [0-9]+ in [0-9]+ second',
+      caseSensitive: false,
+    ).hasMatch(log.text);
+    final premature = log.text.contains('Stream ends prematurely at ');
+    if (status == null && !reconnect && !premature) return;
+    final code = status == null ? null : int.tryParse(status[1]!);
+    diagnostics?.record(
+      DiagnosticEvent(
+        DiagnosticOperation.streaming,
+        code == 401 || code == 412 || code == 429
+            ? DiagnosticPhase.failure
+            : DiagnosticPhase.prefetchRetry,
+        reason: switch (code) {
+          401 => MessageKey.loginRequired,
+          412 || 429 => MessageKey.riskControl,
+          _ => MessageKey.networkFailed,
+        },
+        httpStatus: code,
+        position: player.state.position,
+        mediaMode: _mediaMode,
+      ),
+    );
+    if (code == 401 || code == 412 || code == 429) {
+      _errors.add('HTTP error $code');
+    }
+  }
+
+  void _nativeError(String message) {
+    if (_disposed || message == 'Failed to allocate AVHWDeviceContext.') return;
+    // Hardware negotiation can fail then decode in software. Actual codec and
+    // format failures still propagate; HTTP reconnect logs have separate meaning.
+    final failure = NativePrefetchFailure.fromMessage(message);
+    if (_networkSource && failure != null) {
+      // Transport errors arrive before FFmpeg's reconnect warning. Preserve
+      // its demuxer while playback has usable RAM cache and retries are enabled.
+      if (failure.canRecover(
+        networkSource: _networkSource,
+        reconnectConfigured: _configured,
+        playing: player.state.playing,
+        bufferedAhead: player.state.buffer - player.state.position,
+      )) {
+        diagnostics?.record(
+          DiagnosticEvent(
+            DiagnosticOperation.streaming,
+            DiagnosticPhase.prefetchRetry,
+            reason: MessageKey.networkFailed,
+            httpStatus: failure.httpStatus,
+            position: player.state.position,
+            mediaMode: _mediaMode,
+          ),
+        );
+        return;
+      }
+      if (failure.prematureEnd) {
+        _errors.add('Connection interrupted during prefetch');
+        return;
+      }
+    }
+    _errors.add(message);
+  }
+
   @override
   Future<void> open(
     PlaybackSource source, {
     Duration initialPosition = Duration.zero,
   }) async {
+    _networkSource = {
+      'http',
+      'https',
+    }.contains(Uri.tryParse(source.uri)?.scheme);
     await player.setAudioTrack(AudioTrack.auto());
     await _atPosition(
       initialPosition,
@@ -95,7 +185,10 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   @override
   Future<void> pause() => player.pause();
   @override
-  Future<void> stop() => player.stop();
+  Future<void> stop() {
+    return player.stop();
+  }
+
   @override
   Future<void> seek(Duration position) async {
     final resume = player.state.playing;
@@ -144,9 +237,24 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
           // are per demuxer, and uncached seeks still use HTTP ranges.
           await native.setProperty('cache', 'yes');
           await native.setProperty('cache-on-disk', 'no');
-          await native.setProperty('demuxer-max-bytes', '16777216');
+          await native.setProperty('demuxer-max-bytes', '33554432');
           await native.setProperty('demuxer-max-back-bytes', '4194304');
-          await native.setProperty('cache-secs', '30');
+          // Five minutes ahead, without waiting for that horizon at startup.
+          // The 32 MiB forward/4 MiB backward limits apply to each demuxer
+          // (video plus separate audio can use up to 72 MiB of packet cache).
+          await native.setProperty('cache-secs', '300');
+          await native.setProperty('demuxer-readahead-secs', '300');
+          await native.setProperty('demuxer-thread', 'yes');
+          // FFmpeg HTTP reconnects reuse the current buffered demuxer and byte
+          // offset. Authentication, expiry and risk-control stay with the typed
+          // fresh-source controller recovery; never retry all 4xx responses.
+          await native.setProperty(
+            'demuxer-lavf-o',
+            'reconnect=1,reconnect_on_network_error=1,'
+                'reconnect_on_http_error=%19%408,500,502,503,504,'
+                'reconnect_delay_max=8,reconnect_max_retries=3,'
+                'reconnect_delay_total_max=15',
+          );
           // media_kit defaults to 5s; keep the network budget consistent with
           // our operation deadline instead of reporting a premature decode error.
           await native.setProperty(
@@ -222,7 +330,10 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
     if (pending != null && !pending.isCompleted) {
       pending.complete(const AppFailure.localized(MessageKey.playbackFailed));
     }
+    await _nativeErrors.cancel();
+    await _nativeLogs.cancel();
     await player.dispose();
+    await _errors.close();
     videoController.dispose();
   }
 }

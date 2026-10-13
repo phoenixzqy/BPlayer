@@ -10,6 +10,20 @@ extension _PlayerControllerSessionOperations on PlayerController {
     _loaded = false;
     _openFailed = true;
     _setError(_engineFailureKey(message));
+    final status = RegExp(
+      r'\bHTTP(?:\s+error)?\s+([1-5][0-9]{2})\b',
+      caseSensitive: false,
+    ).firstMatch(message);
+    diagnostics?.record(
+      DiagnosticEvent(
+        DiagnosticOperation.streaming,
+        DiagnosticPhase.failure,
+        reason: errorMessage!.key,
+        httpStatus: status == null ? null : int.tryParse(status[1]!),
+        position: position.value,
+        mediaMode: _mediaMode,
+      ),
+    );
     if (_queueStreamRetry(message)) {
       if (!_opening) {
         unawaited(

@@ -43,13 +43,13 @@ void main() {
       expect(await native.getProperty('options/cache-on-disk'), 'no');
       expect(
         num.parse(await native.getProperty('options/demuxer-max-bytes')),
-        16777216,
+        33554432,
       );
       expect(
         num.parse(await native.getProperty('options/demuxer-max-back-bytes')),
         4194304,
       );
-      expect(num.parse(await native.getProperty('options/cache-secs')), 30);
+      expect(num.parse(await native.getProperty('options/cache-secs')), 300);
       expect(engine.videoController.value, isNull);
       final completed = engine.completed.firstWhere((value) => value);
       await engine.play();

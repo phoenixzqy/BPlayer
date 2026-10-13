@@ -7,6 +7,8 @@ import '../../shared/widgets/brand_mark.dart';
 import '../../l10n/l10n.dart';
 import '../settings/settings_controller.dart';
 import 'session_controller.dart';
+import '../diagnostics/diagnostics_controller.dart';
+import '../diagnostics/diagnostics_view.dart';
 import '../backup/backup_controller.dart';
 import '../backup/backup_view.dart';
 
@@ -16,12 +18,14 @@ class SessionView extends StatelessWidget {
     required this.session,
     this.settings,
     this.backup,
+    this.diagnostics,
     this.loginOnly = false,
   });
   final SessionController session;
   final SettingsController? settings;
   final BackupController? backup;
   final bool loginOnly;
+  final DiagnosticsController? diagnostics;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -43,6 +47,19 @@ class SessionView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
+        if (diagnostics != null && !loginOnly) ...[
+          ListTile(
+            leading: const Icon(Icons.bug_report_outlined),
+            title: Text(context.l10n.diagnosticsHeading),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => DiagnosticsView(controller: diagnostics!),
+              ),
+            ),
+          ),
+          const Divider(height: 24),
+        ],
         if (backup != null) ...[
           ListTile(
             leading: const Icon(Icons.backup_outlined),

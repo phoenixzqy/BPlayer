@@ -269,9 +269,9 @@ void main() {
 const _ramCachePolicy = <String, Object>{
   'cache': 'yes',
   'cache-on-disk': 'no',
-  'demuxer-max-bytes': 16777216,
+  'demuxer-max-bytes': 33554432,
   'demuxer-max-back-bytes': 4194304,
-  'cache-secs': 30,
+  'cache-secs': 300,
 };
 
 Future<Map<String, Object>> _readNativeCachePolicy(NativePlayer native) async {

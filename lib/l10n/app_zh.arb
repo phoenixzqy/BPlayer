@@ -499,5 +499,45 @@
   "historyLoadFailed": "无法加载收听历史。",
   "historySaveFailed": "无法保存收听历史。",
   "historyClearFailed": "无法清除收听历史。",
-  "settingsSaveFailed": "无法保存语言偏好，请重试。"
+  "settingsSaveFailed": "无法保存语言偏好，请重试。",
+  "diagnosticsHeading": "故障日志",
+  "diagnosticsHelp": "重现问题后，将本地日志复制到 GitHub 问题报告中。应用不会自动发送日志。",
+  "diagnosticsCopy": "复制日志",
+  "diagnosticsCopyPath": "复制日志路径",
+  "diagnosticsRefresh": "刷新日志",
+  "diagnosticsCopied": "日志已复制，可粘贴到问题报告中。",
+  "diagnosticsPathCopied": "日志路径已复制。",
+  "diagnosticsPath": "此设备上的日志文件",
+  "diagnosticsPrivacy": "日志不包含 Cookie、带签名的媒体链接、标题或账户 ID。设备路径可能包含个人信息，请在分享前检查。两个轮换文件最多保留 512 KiB。",
+  "diagnosticsEmpty": "尚未记录故障。",
+  "diagnosticsPreview": "最近日志 · 复制日志最多包含 64 KiB",
+  "diagnosticsFailed": "无法读取或复制日志，请检查存储权限后重试。",
+  "downloadQueueHeld": "队列已暂停，以避免更多请求被拒绝。请解决当前错误后稍后恢复；如需验证，请使用哔哩哔哩官方应用。",
+  "downloadPacing": "队列限速：暂停约 {seconds} 秒后继续下载。",
+  "@downloadPacing": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadCooldown": "服务器冷却时间约 {seconds} 秒，期满后自动重试。已下载数据会保留。",
+  "@downloadCooldown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadRetryScheduled": "暂停约 {seconds} 秒后进行第 {attempt} 次自动重试。已下载数据会保留。",
+  "@downloadRetryScheduled": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  }
 }
