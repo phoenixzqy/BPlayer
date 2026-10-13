@@ -4,7 +4,7 @@ enum MessageKey {
     'Could not read or copy diagnostics. Check storage access and retry.',
   ),
   downloadQueueHeld(
-    'The download queue is paused after repeated server rejections. Try later; use the official Bilibili app if verification is required.',
+    'Queue paused to avoid further rejected requests. Resolve the current error and resume later; open the official Bilibili app if verification is required.',
   ),
   bilibiliDownloadNotPermitted(
     'Bilibili has not affirmatively authorized offline audio for this item. Paid, restricted, protected, and cache-disabled items are not downloaded.',
