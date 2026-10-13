@@ -19,6 +19,56 @@ import '../test/support/fragmented_test_audio.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('native CDN rejection refreshes the source and resumes', (
+    tester,
+  ) async {
+    MediaKit.ensureInitialized();
+    sqfliteFfiInit();
+    final directory = await Directory.systemTemp.createTemp('bplayer-cdn-');
+    final server = await _RangeAudioServer.start(fragmented: true);
+    final repository = await SqliteLibrary.open(
+      databaseFactoryFfiNoIsolate,
+      inMemoryDatabasePath,
+    );
+    final engine = MediaKitEngine();
+    final resolver = _RefreshingFixtureResolver(server.uri);
+    final controller = PlayerController(engine, resolver, repository);
+    const track = Track(
+      id: 'cdn-recovery',
+      title: 'Original tone',
+      kind: SourceKind.bilibili,
+      source: 'fixture-only-stable-identity',
+      duration: Duration(minutes: 61),
+    );
+    const middle = Duration(minutes: 30);
+    try {
+      final native = engine.player.platform as NativePlayer;
+      await native.setProperty('ao', 'pcm');
+      await native.setProperty('ao-pcm-file', '${directory.path}/decoded.wav');
+      await repository.savePosition(track.id, middle);
+      await controller.start([track], 0);
+      expect(controller.error, isNull);
+      expect(resolver.calls, 2);
+      expect(server.rejectedRequests, greaterThan(0));
+      await _waitForControllerPosition(
+        controller,
+        middle + const Duration(seconds: 1),
+      );
+      expect(controller.isPlaying, isTrue);
+      await controller.toggle();
+      expect(
+        await File('${directory.path}/decoded.wav').length(),
+        greaterThan(32000),
+      );
+    } finally {
+      await controller.shutdown();
+      controller.dispose();
+      await repository.close();
+      await server.close();
+      await directory.delete(recursive: true);
+    }
+  }, timeout: const Timeout(Duration(seconds: 45)));
+
   for (final fragmented in [false, true]) {
     testWidgets(
       'native ${fragmented ? 'DASH AAC' : 'PCM WAV'} range seek and restart resume',
@@ -307,6 +357,19 @@ void main() {
       }
     },
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+}
+
+class _RefreshingFixtureResolver implements PlaybackResolver {
+  _RefreshingFixtureResolver(this.uri);
+  final String uri;
+  int calls = 0;
+  @override
+  Future<PlaybackSource> resolve(Track track) async => PlaybackSource(
+    uri,
+    headers: ++calls == 1
+        ? const {}
+        : const {'X-BPlayer-Fixture': 'range-audio'},
   );
 }
 

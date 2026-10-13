@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+
 import '../../core/downloads.dart';
 import '../../core/models.dart';
 import 'audio_integrity.dart';
@@ -260,6 +262,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       downloadHeaders(request.headers, headers);
       request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
       final response = await request.close().timeout(timeout);
+      _checkStatus(response.statusCode);
       final match = RegExp(r'^bytes 0-0/([1-9]\d*)$').firstMatch(
         response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
       );
@@ -463,12 +466,14 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
               );
               break;
             } catch (error) {
+              bytes = await partial.exists() ? await partial.length() : 0;
+              // A failed segmented transfer may have persisted a newer validator.
+              record = await _read(_metadata(track.id)) ?? record;
               if (cancellation.cancelled ||
                   !_candidateFailure(error) ||
                   candidateIndex + 1 >= candidates.length) {
                 rethrow;
               }
-              bytes = await partial.exists() ? await partial.length() : 0;
               if (bytes > 0 && record.validator == null) {
                 await _discard(record);
                 bytes = 0;
@@ -572,6 +577,8 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             ? error.presentation
             : error is _InvalidTransfer
             ? AppMessage(error.key)
+            : error is _RefreshTransfer
+            ? const AppMessage(MessageKey.serverRejected)
             : const AppMessage(MessageKey.transferInterrupted),
         resumable: resumable,
         bytes: bytes,
@@ -624,18 +631,11 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           request.headers.set(HttpHeaders.ifRangeHeader, record.validator!);
         }
         final response = await request.close().timeout(timeout);
-        if (response.statusCode == HttpStatus.forbidden ||
-            response.statusCode == HttpStatus.gone) {
-          throw const _RefreshTransfer();
-        }
         if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
             offset > 0) {
           throw const _RestartTransfer();
         }
-        if (response.statusCode != HttpStatus.ok &&
-            response.statusCode != HttpStatus.partialContent) {
-          throw const AppFailure.localized(MessageKey.serverRejected);
-        }
+        _checkStatus(response.statusCode);
         if ((response.headers.value(HttpHeaders.contentEncodingHeader) ??
                 'identity') !=
             'identity') {
@@ -720,6 +720,18 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     }
   }
 
+  void _checkStatus(int status) {
+    if (status == 200 || status == 206) return;
+    // HTTP rejection says nothing about the validity of bytes already saved.
+    if ({403, 404, 410}.contains(status)) throw const _RefreshTransfer();
+    throw AppFailure.localized(switch (status) {
+      401 => MessageKey.loginRequired,
+      412 || 429 => MessageKey.riskControl,
+      408 || 500 || 502 || 503 || 504 => MessageKey.networkFailed,
+      _ => MessageKey.serverRejected,
+    });
+  }
+
   (String?, bool) _validator(HttpHeaders headers, {bool allowModified = true}) {
     final etag = headers.value(HttpHeaders.etagHeader);
     if (etag != null && RegExp(r'^"[A-Za-z0-9._:-]{1,200}"$').hasMatch(etag)) {
@@ -743,8 +755,12 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       error is HttpException ||
       error is TimeoutException ||
       error is TlsException ||
+      error is _RefreshTransfer ||
       (error is AppFailure &&
-          error.presentation.key == MessageKey.transferIncomplete);
+          {
+            MessageKey.transferIncomplete,
+            MessageKey.networkFailed,
+          }.contains(error.presentation.key));
 }
 
 class _RestartTransfer implements Exception {

@@ -105,12 +105,12 @@ extension _PlayerControllerOpeningOperations on PlayerController {
             : resolver.resolve(track),
       );
       _checkOpen(generation);
-      await engine.open(source, initialPosition: resume);
-      _checkOpen(generation);
       playbackLocation = switch (Uri.tryParse(source.uri)?.scheme) {
         'http' || 'https' => PlaybackLocation.streaming,
         _ => PlaybackLocation.offline,
       };
+      await engine.open(source, initialPosition: resume);
+      _checkOpen(generation);
       _notify();
       await engine.setRate(rate);
       _checkOpen(generation);

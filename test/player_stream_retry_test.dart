@@ -16,12 +16,13 @@ const _track = Track(
 class _Resolver implements PlaybackResolver {
   int calls = 0;
   Object? failure;
+  String? source;
 
   @override
   Future<PlaybackSource> resolve(Track track) async {
     calls++;
     if (failure case final error?) throw error;
-    return PlaybackSource('https://example.com/audio/$calls');
+    return PlaybackSource(source ?? 'https://example.com/audio/$calls');
   }
 }
 
@@ -101,9 +102,10 @@ void main() {
 
   for (final message in [
     'HTTP 401 https://media.example/audio',
-    'HTTP 403 https://media.example/audio',
-    'HTTP error 403 Forbidden https://media.example/audio',
+    'HTTP 412 Precondition Failed',
+    'HTTP 429 Too Many Requests',
     'https://media.example/audio: decoder failed',
+    'Failed to open codec.',
   ]) {
     testWidgets('access or URL-only engine failure is terminal: $message', (
       tester,
@@ -123,6 +125,77 @@ void main() {
       expect(player.errorMessage, isNotNull);
     });
   }
+
+  testWidgets('local Bilibili audio open failures do not trigger CDN retries', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    final resolver = _Resolver()..source = 'C:/fixture/saved.m4a';
+    final player = PlayerController(engine, resolver, MemoryLibrary());
+    addTearDown(() async {
+      await player.shutdown();
+      player.dispose();
+    });
+    await player.start([_track], 0);
+    engine.errorController.add('Failed to open C:/fixture/saved.m4a.');
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 1));
+    expect(resolver.calls, 1);
+    expect(player.errorMessage?.key, MessageKey.decodeFailed);
+  });
+
+  for (final message in [
+    'HTTP 403 https://media.example/audio',
+    'HTTP error 403 Forbidden https://media.example/audio',
+    'HTTP error 404 Not Found',
+    'HTTP 410 Gone',
+    'Failed to open https://media.example/audio.',
+  ]) {
+    testWidgets(
+      'remote CDN failure refreshes and preserves position: $message',
+      (tester) async {
+        final engine = FakeEngine();
+        final resolver = _Resolver();
+        final player = PlayerController(engine, resolver, MemoryLibrary());
+        addTearDown(() async {
+          await player.shutdown();
+          player.dispose();
+        });
+        await player.start([_track], 0);
+        engine.positionController.add(const Duration(seconds: 42));
+        await tester.pump();
+        engine.errorController.add(message);
+        await tester.pump();
+        expect(resolver.calls, 1);
+        await tester.pump(const Duration(seconds: 2));
+        expect(resolver.calls, 2);
+        expect(engine.sought, const Duration(seconds: 42));
+        expect(player.errorMessage, isNull);
+        expect(engine.active, isTrue);
+      },
+    );
+  }
+
+  testWidgets('CDN rejection cannot retry a fresh API entitlement denial', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    final resolver = _Resolver();
+    final player = PlayerController(engine, resolver, MemoryLibrary());
+    addTearDown(() async {
+      await player.shutdown();
+      player.dispose();
+    });
+    await player.start([_track], 0);
+    resolver.failure = const AppFailure.localized(MessageKey.restrictedContent);
+    engine.errorController.add('HTTP 403 Forbidden');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(minutes: 1));
+    expect(resolver.calls, 2);
+    expect(player.errorMessage?.key, MessageKey.restrictedContent);
+    expect(engine.active, isFalse);
+  });
 
   testWidgets('errors emitted during every engine open exhaust three retries', (
     tester,

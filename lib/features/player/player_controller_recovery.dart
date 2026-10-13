@@ -11,6 +11,22 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
     ).hasMatch(message)) {
       return MessageKey.loginRequired;
     }
+    if (RegExp(
+      r'\bHTTP(?:\s+error)?\s+(412|429)\b',
+      caseSensitive: false,
+    ).hasMatch(message)) {
+      return MessageKey.riskControl;
+    }
+    // Native HTTP errors describe a CDN capability, not account entitlement.
+    // A fresh provider resolution still fails terminally on typed restrictions.
+    if (current?.kind == SourceKind.bilibili &&
+        playbackLocation == PlaybackLocation.streaming &&
+        RegExp(
+          r'\bHTTP(?:\s+error)?\s+(403|404|410)\b|\b(?:Failed|Unable) to open (?:https?://|file\b|stream\b)|\bCannot open (?:file|stream)\b',
+          caseSensitive: false,
+        ).hasMatch(message)) {
+      return MessageKey.networkFailed;
+    }
     final expired = RegExp(
       r'\bexpired\b',
       caseSensitive: false,
