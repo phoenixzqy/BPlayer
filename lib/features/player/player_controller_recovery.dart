@@ -65,6 +65,17 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
     if (_retryAfterOpen) return true;
     if (_streamRetryAttempts >= 3) return false;
     _streamRetryAttempts++;
+    diagnostics?.record(
+      DiagnosticEvent(
+        DiagnosticOperation.streaming,
+        DiagnosticPhase.retry,
+        reason: MessageKey.networkFailed,
+        attempt: _streamRetryAttempts,
+        position: position.value,
+        delay: Duration(seconds: 1 << _streamRetryAttempts),
+        mediaMode: _mediaMode,
+      ),
+    );
     _healthyStreamSince = null;
     _retryAfterOpen = true;
     return true;

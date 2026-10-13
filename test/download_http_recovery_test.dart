@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'package:bplayer/features/downloads/download_controller.dart';
+import 'package:bplayer/features/downloads/download_schedule.dart';
+import 'support/fakes.dart';
 
 import 'package:bplayer/core/downloads.dart';
 import 'package:bplayer/core/models.dart';
@@ -47,6 +50,50 @@ void main() {
     expect(result.bytes, cut);
     expect(result.completedPath, isNull);
   }
+
+  test(
+    'controller automatically retries a real HTTP rejection at the saved range',
+    () async {
+      await seedPartial();
+      var rejected = false;
+      primary.handler = (request, _) async {
+        if (request.headers.value('range') == 'bytes=0-0') {
+          return probe(request, audio);
+        }
+        if (!rejected) {
+          rejected = true;
+          request.response.statusCode = 503;
+          await request.response.close();
+          return;
+        }
+        await reply(request, audio);
+      };
+      final resolver = _RecoveryResolver(permittedAudio(primary.uri));
+      final controller = DownloadController(
+        MemoryLibrary(),
+        FakeResolver(),
+        directory,
+        remoteStore: store(),
+        downloadResolver: resolver,
+        schedule: _NoWallClockWait(),
+      );
+      addTearDown(controller.dispose);
+      await controller.restore([]);
+      expect(controller.items[permittedTrack.id]!.bytes, cut);
+      final before = primary.seen.length;
+      await controller.save(permittedTrack);
+      expect(controller.items[permittedTrack.id]!.state, DownloadState.ready);
+      expect(resolver.calls, 2);
+      expect(
+        primary.seen
+            .skip(before)
+            .where((request) => request.range == 'bytes=$cut-${2 * cut - 1}'),
+        hasLength(2),
+      );
+      final saved = await controller.repository.offlinePath(permittedTrack.id);
+      expect(await File(saved!).readAsBytes(), audio);
+    },
+  );
 
   for (final status in [401, 403, 404, 410, 412, 429, 500, 502, 503, 504]) {
     test(
@@ -191,4 +238,28 @@ void main() {
       },
     );
   }
+}
+
+class _RecoveryResolver implements AuthorizedAudioDownloadResolver {
+  _RecoveryResolver(this.source);
+  final PlaybackSource source;
+  int calls = 0;
+  @override
+  bool supportsAudioDownload(Track track) => true;
+  @override
+  Future<PlaybackSource> resolveAudioDownload(
+    Track track, {
+    DownloadCancellation? cancellation,
+  }) async {
+    calls++;
+    return source;
+  }
+}
+
+class _NoWallClockWait extends DownloadSchedule {
+  _NoWallClockWait()
+    : super(minimumGap: Duration.zero, bucketDuration: Duration.zero);
+  @override
+  Future<bool> wait(Duration delay, DownloadCancellation cancellation) async =>
+      !cancellation.cancelled;
 }

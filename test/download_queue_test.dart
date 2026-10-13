@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'support/fakes.dart';
+import 'package:bplayer/features/downloads/download_schedule.dart';
 
 const _tracks = [
   Track(
@@ -164,6 +165,10 @@ void main() {
         FakeResolver(),
         directory,
         remoteStore: store,
+        schedule: DownloadSchedule(
+          minimumGap: Duration.zero,
+          bucketDuration: Duration.zero,
+        ),
         downloadResolver: resolver,
       );
       addTearDown(controller.dispose);
@@ -211,6 +216,10 @@ void main() {
         FakeResolver(),
         directory,
         remoteStore: store,
+        schedule: DownloadSchedule(
+          minimumGap: Duration.zero,
+          bucketDuration: Duration.zero,
+        ),
         downloadResolver: resolver,
       );
       addTearDown(controller.dispose);
@@ -244,6 +253,10 @@ void main() {
       FakeResolver(),
       directory,
       remoteStore: store,
+      schedule: DownloadSchedule(
+        minimumGap: Duration.zero,
+        bucketDuration: Duration.zero,
+      ),
       downloadResolver: resolver,
     );
     addTearDown(controller.dispose);
@@ -269,6 +282,10 @@ void main() {
       FakeResolver(),
       directory,
       remoteStore: store,
+      schedule: DownloadSchedule(
+        minimumGap: Duration.zero,
+        bucketDuration: Duration.zero,
+      ),
       downloadResolver: _AuthorizedResolver(),
     );
     addTearDown(controller.dispose);
@@ -301,6 +318,10 @@ void main() {
       FakeResolver(),
       directory,
       remoteStore: store,
+      schedule: DownloadSchedule(
+        minimumGap: Duration.zero,
+        bucketDuration: Duration.zero,
+      ),
       downloadResolver: _AuthorizedResolver(),
     );
     addTearDown(controller.dispose);
@@ -347,6 +368,10 @@ void main() {
         FakeResolver(),
         directory,
         remoteStore: store,
+        schedule: DownloadSchedule(
+          minimumGap: Duration.zero,
+          bucketDuration: Duration.zero,
+        ),
         downloadResolver: _AuthorizedResolver(),
       );
       addTearDown(controller.dispose);
@@ -388,6 +413,10 @@ void main() {
       FakeResolver(),
       directory,
       remoteStore: store,
+      schedule: DownloadSchedule(
+        minimumGap: Duration.zero,
+        bucketDuration: Duration.zero,
+      ),
       downloadResolver: resolver,
     );
     addTearDown(controller.dispose);
@@ -420,6 +449,10 @@ void main() {
         FakeResolver(),
         directory,
         remoteStore: store,
+        schedule: DownloadSchedule(
+          minimumGap: Duration.zero,
+          bucketDuration: Duration.zero,
+        ),
         downloadResolver: _AuthorizedResolver(),
       );
       addTearDown(controller.dispose);

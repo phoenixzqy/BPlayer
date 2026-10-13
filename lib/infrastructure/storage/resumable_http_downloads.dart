@@ -7,6 +7,10 @@ import 'package:path/path.dart' as p;
 
 import '../../core/downloads.dart';
 import '../../core/models.dart';
+import '../../core/network_failure.dart';
+import '../../core/diagnostics.dart';
+import 'download_response_failure.dart';
+import 'download_source_authorization.dart';
 import 'audio_integrity.dart';
 import 'download_record.dart';
 import 'download_transport.dart';
@@ -15,11 +19,13 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
   ResumableHttpDownloads(
     this.directory, {
     this.maxJobs = 200,
+    this.diagnostics,
     this.timeout = const Duration(seconds: 20),
     this.allowLoopbackHttp = false,
     this.providerSegmentBytes = 16 * 1024 * 1024,
   }) : assert(providerSegmentBytes > 0);
   final Directory directory;
+  final DiagnosticSink? diagnostics;
   final int maxJobs;
   final Duration timeout;
   final int providerSegmentBytes;
@@ -165,83 +171,10 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     return recovered;
   }
 
-  Uri _authorizedUri(Track track, PlaybackSource source) {
-    final uri = Uri.tryParse(source.uri);
-    final stable = Uri.tryParse(track.source);
-    final grant = source.downloadGrant;
-    final fixture =
-        uri != null &&
-        allowLoopbackHttp &&
-        uri.scheme == 'http' &&
-        {'127.0.0.1', '::1'}.contains(uri.host);
-    if (uri == null ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.fragment.isNotEmpty ||
-        !(fixture ||
-            (uri.scheme == 'https' && (!uri.hasPort || uri.port == 443))) ||
-        stable?.scheme == 'https' ||
-        stable?.scheme == 'http' ||
-        source.externalAudioUri != null ||
-        grant == null ||
-        grant.permission.trim().isEmpty ||
-        (grant.bytes != null && grant.bytes! <= 0) ||
-        (grant.sha256 != null &&
-            !RegExp(r'^[a-f0-9]{64}$').hasMatch(grant.sha256!)) ||
-        !audioExtensions.contains(grant.extension) ||
-        (grant.representation != null &&
-            !RegExp(
-              r'^[A-Za-z0-9:._-]{1,200}$',
-            ).hasMatch(grant.representation!)) ||
-        (grant.sha256 == null &&
-            (grant.extension != '.m4a' || grant.representation == null)) ||
-        (track.kind == SourceKind.bilibili &&
-            (grant.representation == null ||
-                !RegExp(r'^BV[0-9A-Za-z]{10}$').hasMatch(track.source) ||
-                track.cid == null ||
-                track.cid! <= 0 ||
-                (!fixture &&
-                    !(uri.host.endsWith('.bilivideo.com') ||
-                        uri.host.endsWith('.bilivideo.cn') ||
-                        uri.host == 'upos-hz-mirrorakam.akamaized.net'))))) {
-      throw const AppFailure.localized(MessageKey.invalidAuthorization);
-    }
-    final literal = InternetAddress.tryParse(uri.host);
-    if (!fixture &&
-        (uri.host == 'localhost' ||
-            uri.host.endsWith('.localhost') ||
-            (literal != null && !publicDownloadAddress(literal)))) {
-      throw const AppFailure.localized(MessageKey.invalidAuthorization);
-    }
-    return uri;
-  }
-
-  List<Uri> _authorizedUris(Track track, PlaybackSource source) {
-    final primary = _authorizedUri(track, source);
-    final grant = source.downloadGrant!;
-    if (grant.alternateUris.length > 7) {
-      throw const AppFailure.localized(MessageKey.invalidAuthorization);
-    }
-    final sanitizedGrant = RemoteDownloadGrant(
-      sha256: grant.sha256,
-      bytes: grant.bytes,
-      extension: grant.extension,
-      permission: grant.permission,
-      representation: grant.representation,
-    );
-    final candidates = <String, Uri>{};
-    candidates[primary.toString()] = primary;
-    for (final value in grant.alternateUris) {
-      final candidate = PlaybackSource(
-        value,
-        headers: source.headers,
-        downloadGrant: sanitizedGrant,
-      );
-      final uri = _authorizedUri(track, candidate);
-      candidates.putIfAbsent(uri.toString(), () => uri);
-    }
-    return List.unmodifiable(candidates.values);
-  }
+  List<Uri> _authorizedUris(Track track, PlaybackSource source) =>
+      DownloadSourceAuthorization(
+        allowLoopbackHttp: allowLoopbackHttp,
+      ).candidates(track, source);
 
   Future<(int, String?, bool)> _probe(
     Uri uri,
@@ -262,7 +195,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       downloadHeaders(request.headers, headers);
       request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
       final response = await request.close().timeout(timeout);
-      _checkStatus(response.statusCode);
+      checkDownloadStatus(response, diagnostics);
       final match = RegExp(r'^bytes 0-0/([1-9]\d*)$').firstMatch(
         response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
       );
@@ -504,9 +437,12 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
           candidates = _authorizedUris(track, source);
           candidateIndex = 0;
           uri = candidates.first;
-        } on _RefreshTransfer {
+        } on RefreshDownloadTransfer catch (error) {
           if (attempt == 1) {
-            throw const AppFailure.localized(MessageKey.serverRejected);
+            throw NetworkFailure.localized(
+              MessageKey.serverRejected,
+              httpStatus: error.status,
+            );
           }
           source = await _refresh(
             track,
@@ -577,12 +513,19 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             ? error.presentation
             : error is _InvalidTransfer
             ? AppMessage(error.key)
-            : error is _RefreshTransfer
+            : error is RefreshDownloadTransfer
             ? const AppMessage(MessageKey.serverRejected)
             : const AppMessage(MessageKey.transferInterrupted),
         resumable: resumable,
         bytes: bytes,
         total: record.total,
+        httpStatus: error is NetworkFailure
+            ? error.httpStatus
+            : error is RefreshDownloadTransfer
+            ? error.status
+            : null,
+        providerCode: error is NetworkFailure ? error.providerCode : null,
+        retryAfter: error is NetworkFailure ? error.retryAfter : null,
       );
     } finally {
       cancellation.detach();
@@ -635,7 +578,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
             offset > 0) {
           throw const _RestartTransfer();
         }
-        _checkStatus(response.statusCode);
+        checkDownloadStatus(response, diagnostics);
         if ((response.headers.value(HttpHeaders.contentEncodingHeader) ??
                 'identity') !=
             'identity') {
@@ -720,18 +663,6 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
     }
   }
 
-  void _checkStatus(int status) {
-    if (status == 200 || status == 206) return;
-    // HTTP rejection says nothing about the validity of bytes already saved.
-    if ({403, 404, 410}.contains(status)) throw const _RefreshTransfer();
-    throw AppFailure.localized(switch (status) {
-      401 => MessageKey.loginRequired,
-      412 || 429 => MessageKey.riskControl,
-      408 || 500 || 502 || 503 || 504 => MessageKey.networkFailed,
-      _ => MessageKey.serverRejected,
-    });
-  }
-
   (String?, bool) _validator(HttpHeaders headers, {bool allowModified = true}) {
     final etag = headers.value(HttpHeaders.etagHeader);
     if (etag != null && RegExp(r'^"[A-Za-z0-9._:-]{1,200}"$').hasMatch(etag)) {
@@ -755,7 +686,7 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
       error is HttpException ||
       error is TimeoutException ||
       error is TlsException ||
-      error is _RefreshTransfer ||
+      error is RefreshDownloadTransfer ||
       (error is AppFailure &&
           {
             MessageKey.transferIncomplete,
@@ -765,10 +696,6 @@ class ResumableHttpDownloads implements RemoteDownloadStore {
 
 class _RestartTransfer implements Exception {
   const _RestartTransfer();
-}
-
-class _RefreshTransfer implements Exception {
-  const _RefreshTransfer();
 }
 
 class _InvalidTransfer implements Exception {

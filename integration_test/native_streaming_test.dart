@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:bplayer/core/contracts.dart';
+import 'package:bplayer/core/diagnostics.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
@@ -18,6 +19,191 @@ import '../test/support/fragmented_test_audio.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('five-minute prefetch reconnects behind uninterrupted playback', (
+    tester,
+  ) async {
+    MediaKit.ensureInitialized();
+    sqfliteFfiInit();
+    final directory = await Directory.systemTemp.createTemp(
+      'bplayer-prefetch-',
+    );
+    final server = await _RangeAudioServer.start(
+      dropOnce: true,
+      fragmented: true,
+    );
+    final repository = await SqliteLibrary.open(
+      databaseFactoryFfiNoIsolate,
+      inMemoryDatabasePath,
+    );
+    final logs = _NativeDiagnostics();
+    final engine = MediaKitEngine(diagnostics: logs);
+    final resolver = _FixtureResolver(server.uri);
+    final controller = PlayerController(
+      engine,
+      resolver,
+      repository,
+      diagnostics: logs,
+    );
+    const track = Track(
+      id: 'prefetch',
+      title: 'Original tone',
+      kind: SourceKind.bilibili,
+      source: 'fixture-only',
+      duration: Duration(minutes: 61),
+    );
+    final bufferingStates = <bool>[];
+    final subscription = engine.buffering.listen(bufferingStates.add);
+    try {
+      final native = engine.player.platform as NativePlayer;
+      // PCM file output is untimed and drains a chapter immediately.
+      // Use a paced sink for buffering, then verify real PCM separately.
+      await native.setProperty('ao', 'null');
+      await native.setProperty('ao-pcm-file', '${directory.path}/decoded.wav');
+      final startup = Stopwatch()..start();
+      await controller.start([track], 0);
+      expect(
+        startup.elapsed,
+        lessThan(const Duration(seconds: 10)),
+        reason: 'Startup must not wait for the five-minute cache.',
+      );
+      bufferingStates.clear();
+      await engine.player.stream.buffer
+          .firstWhere(
+            (value) =>
+                value - engine.player.state.position >=
+                const Duration(seconds: 290),
+          )
+          .timeout(
+            const Duration(seconds: 40),
+            onTimeout: () => throw TestFailure(
+              'buffer=${engine.player.state.buffer} pos=${engine.player.state.position} '
+              'playing=${controller.isPlaying} error=${controller.errorMessage?.key} '
+              'requests=${server.ranges.length} sent=${server.bytesSent} '
+              'drops=${server.droppedConnections} rejections=${server.transientRejections} '
+              'events=${logs.events.map((e) => e.toJson(DateTime.utc(2026))).toList()}',
+            ),
+          );
+      final ahead = engine.player.state.buffer - engine.player.state.position;
+      expect(ahead, greaterThanOrEqualTo(const Duration(seconds: 290)));
+      expect(ahead, lessThan(const Duration(seconds: 330)));
+      expect(server.droppedConnections, 1);
+      expect(server.transientRejections, 1);
+      expect(
+        server.ranges.where(
+          (offset) => offset >= server.byteOffset(const Duration(seconds: 60)),
+        ),
+        isNotEmpty,
+        reason: 'Reconnect resumes at the interrupted byte offset.',
+      );
+      expect(controller.error, isNull);
+      expect(
+        resolver.calls,
+        1,
+        reason: 'Background reconnect keeps the demuxer and source.',
+      );
+      expect(
+        bufferingStates,
+        isNot(contains(true)),
+        reason: 'Cached playback must not stall.',
+      );
+      expect(server.bytesSent, lessThan(server.length ~/ 2));
+      expect(await native.getProperty('cache-on-disk'), 'no');
+      expect(await native.getProperty('demuxer-max-bytes'), '33554432');
+      expect(
+        logs.events.any((e) => e.phase == DiagnosticPhase.prefetchRetry),
+        isTrue,
+      );
+      await _waitForControllerPosition(
+        controller,
+        controller.position.value + const Duration(seconds: 1),
+      );
+      await controller.pause();
+      await engine.stop();
+      await native.setProperty('ao', 'pcm');
+      await engine.open(
+        PlaybackSource(
+          server.uri,
+          headers: const {'X-BPlayer-Fixture': 'range-audio'},
+        ),
+      );
+      final decoded = engine.positions.firstWhere(
+        (value) => value > const Duration(seconds: 1),
+      );
+      await engine.play();
+      await decoded.timeout(const Duration(seconds: 10));
+      await engine.stop();
+      expect(
+        await File('${directory.path}/decoded.wav').length(),
+        greaterThan(32000),
+      );
+    } finally {
+      await subscription.cancel();
+      await controller.shutdown();
+      controller.dispose();
+      await repository.close();
+      await server.close();
+      await directory.delete(recursive: true);
+    }
+  }, timeout: const Timeout(Duration(minutes: 1)));
+
+  testWidgets('exhausted background reconnects never complete a truncated chapter', (
+    tester,
+  ) async {
+    MediaKit.ensureInitialized();
+    final directory = await Directory.systemTemp.createTemp(
+      'bplayer-prefetch-eof-',
+    );
+    final server = await _RangeAudioServer.start(
+      dropOnce: true,
+      permanentReject: true,
+      fragmented: true,
+    );
+    final engine = MediaKitEngine();
+    final completions = <bool>[];
+    final errors = <String>[];
+    final errorSubscription = engine.errors.listen((value) {
+      if (errors.length < 10) errors.add(value);
+    });
+    final completion = engine.completed.listen(completions.add);
+    try {
+      final native = engine.player.platform as NativePlayer;
+      await native.setProperty('ao', 'null');
+      await native.setProperty('ao-pcm-file', '${directory.path}/decoded.wav');
+      await engine.open(
+        PlaybackSource(
+          server.uri,
+          headers: const {'X-BPlayer-Fixture': 'range-audio'},
+        ),
+      );
+      await engine.setRate(4);
+      final failure = engine.errors.firstWhere(
+        (e) => e == 'Connection interrupted during prefetch',
+      );
+      await engine.play();
+      await failure.timeout(
+        const Duration(seconds: 35),
+        onTimeout: () => throw TestFailure(
+          'pos=${engine.player.state.position} duration=${engine.player.state.duration} '
+          'buffer=${engine.player.state.buffer} playing=${engine.player.state.playing} '
+          'buffering=${engine.player.state.buffering} rejections=${server.transientRejections} '
+          'completed=$completions errors=$errors',
+        ),
+      );
+      expect(completions, isNot(contains(true)));
+      expect(
+        engine.player.state.position,
+        lessThan(const Duration(minutes: 2)),
+      );
+      expect(server.transientRejections, greaterThanOrEqualTo(3));
+    } finally {
+      await completion.cancel();
+      await errorSubscription.cancel();
+      await engine.dispose();
+      await server.close();
+      await directory.delete(recursive: true);
+    }
+  }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets('native CDN rejection refreshes the source and resumes', (
     tester,
@@ -148,7 +334,7 @@ void main() {
                 0,
                 reason: 'Native decoder errors must surface.',
               );
-              expect(server.bytesSent - before, lessThan(8 * 1024 * 1024));
+              expect(server.bytesSent - before, lessThan(20 * 1024 * 1024));
               final targetOffset = server.byteOffset(target);
               expect(
                 server.ranges
@@ -189,7 +375,7 @@ void main() {
               await repository.close();
             }
           }
-          expect(server.bytesSent, lessThan(server.length ~/ 4));
+          expect(server.bytesSent, lessThan(server.length ~/ 2));
         } finally {
           await server.close();
           await directory.delete(recursive: true);
@@ -343,7 +529,7 @@ void main() {
           );
           expect(controller.isPlaying, isTrue);
           expect(controller.error, isNull);
-          expect(server.bytesSent - before, lessThan(8 * 1024 * 1024));
+          expect(server.bytesSent - before, lessThan(20 * 1024 * 1024));
         }
         await controller.toggle();
         expect(engine.player.state.playing, isFalse);
@@ -396,10 +582,16 @@ Future<void> _waitForControllerPosition(
 class _FixtureResolver implements PlaybackResolver {
   _FixtureResolver(this.uri);
   final String uri;
+  int calls = 0;
 
   @override
-  Future<PlaybackSource> resolve(Track track) async =>
-      PlaybackSource(uri, headers: const {'X-BPlayer-Fixture': 'range-audio'});
+  Future<PlaybackSource> resolve(Track track) async {
+    calls++;
+    return PlaybackSource(
+      uri,
+      headers: const {'X-BPlayer-Fixture': 'range-audio'},
+    );
+  }
 }
 
 /// A 61-minute original tone, generated in bounded 16 KiB chunks. A range
@@ -410,11 +602,17 @@ class _RangeAudioServer {
     this.hold,
     this.fragmented,
     this.responseDelay,
+    this.dropOnce,
+    this.permanentReject,
   );
   final HttpServer server;
   final bool hold;
   final FragmentedTestAudio? fragmented;
   final Duration responseDelay;
+  final bool dropOnce;
+  final bool permanentReject;
+  int droppedConnections = 0;
+  int transientRejections = 0;
   final firstRequest = Completer<void>();
   static const sampleRate = 16000;
   static const dataLength = sampleRate * 2 * 61 * 60;
@@ -433,6 +631,8 @@ class _RangeAudioServer {
 
   static Future<_RangeAudioServer> start({
     bool hold = false,
+    bool dropOnce = false,
+    bool permanentReject = false,
     bool fragmented = false,
     Duration responseDelay = const Duration(milliseconds: 200),
   }) async {
@@ -441,6 +641,8 @@ class _RangeAudioServer {
       hold,
       fragmented ? FragmentedTestAudio() : null,
       responseDelay,
+      dropOnce,
+      permanentReject,
     );
     value.server.listen((request) {
       final handling = value._serve(request);
@@ -460,6 +662,14 @@ class _RangeAudioServer {
     if (request.headers.value('X-BPlayer-Fixture') != 'range-audio') {
       rejectedRequests++;
       response.statusCode = HttpStatus.forbidden;
+      await response.close();
+      return;
+    }
+    if (dropOnce &&
+        droppedConnections > 0 &&
+        (permanentReject || transientRejections == 0)) {
+      transientRejections++;
+      response.statusCode = HttpStatus.serviceUnavailable;
       await response.close();
       return;
     }
@@ -490,23 +700,51 @@ class _RangeAudioServer {
         'bytes $start-$end/$length',
       );
     }
+    Socket? detached;
     try {
+      if (dropOnce && droppedConnections == 0) {
+        detached = await response.detachSocket();
+      }
       // Keep initial open and out-of-cache range reads observably asynchronous.
       await Future<void>.delayed(responseDelay);
       for (var offset = start; offset <= end && !_closed;) {
+        if (dropOnce &&
+            droppedConnections == 0 &&
+            offset >=
+                (fragmented == null
+                    ? 2 * 1024 * 1024
+                    : byteOffset(const Duration(seconds: 60)))) {
+          droppedConnections++;
+          detached!.destroy();
+          return;
+        }
         final chunk = _chunk(offset, min(16384, end - offset + 1));
-        response.add(chunk);
+        if (detached != null) {
+          detached.add(chunk);
+        } else {
+          response.add(chunk);
+        }
         bytesSent += chunk.length;
-        await Future.any([response.flush(), _stopped.future]);
+        await Future.any([
+          detached?.flush() ?? response.flush(),
+          _stopped.future,
+        ]);
         if (_closed) return;
         offset += chunk.length;
         await Future<void>.delayed(const Duration(milliseconds: 25));
       }
-      if (!_closed) await Future.any([response.close(), _stopped.future]);
+      if (!_closed) {
+        await Future.any([
+          detached?.close() ?? response.close(),
+          _stopped.future,
+        ]);
+      }
     } on SocketException {
       // libmpv cancels the old HTTP response when seeking outside its cache.
     } on HttpException {
       // A cancelled range can leave the response shorter than Content-Length.
+    } finally {
+      detached?.destroy();
     }
   }
 
@@ -546,4 +784,10 @@ class _RangeAudioServer {
     await server.close(force: true);
     await Future.wait(_active);
   }
+}
+
+class _NativeDiagnostics implements DiagnosticSink {
+  final events = <DiagnosticEvent>[];
+  @override
+  void record(DiagnosticEvent event) => events.add(event);
 }

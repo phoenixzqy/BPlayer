@@ -9,6 +9,9 @@ import 'package:sqflite/sqflite.dart' as mobile;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/contracts.dart';
+import '../features/diagnostics/diagnostics_controller.dart';
+import '../infrastructure/diagnostics/local_diagnostics.dart';
+import '../infrastructure/diagnostics/system_diagnostic_clipboard.dart';
 import '../core/models.dart';
 import '../features/backup/backup_controller.dart';
 import '../infrastructure/backup/local_backup_files.dart';
@@ -16,6 +19,8 @@ import '../infrastructure/persistence/sqlite_backup.dart';
 import '../features/discovery/discovery_controller.dart';
 import '../features/following/following_controller.dart';
 import '../features/downloads/download_controller.dart';
+import '../features/downloads/download_schedule.dart';
+import '../infrastructure/storage/file_download_schedule.dart';
 import '../features/history/history_controller.dart';
 import '../features/library/library_controller.dart';
 import '../features/player/player_controller.dart';
@@ -59,7 +64,9 @@ class AppServices {
     this.mobileAudioSession,
     this.backup,
     this.ownsSession = true,
+    this.diagnostics,
   }) : settings = settings ?? SettingsController();
+  final DiagnosticsController? diagnostics;
   final SettingsController settings;
   final HistoryController? history;
   final LibraryController library;
@@ -127,7 +134,14 @@ class AppServices {
       restoreFailed = true;
     }
     final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15)));
-    final api = BilibiliApi(dio);
+    final diagnosticStore = LocalDiagnostics(
+      Directory(p.join(directory.path, 'diagnostics')),
+    );
+    final diagnostics = DiagnosticsController(
+      diagnosticStore,
+      const SystemDiagnosticClipboard(),
+    );
+    final api = BilibiliApi(dio, diagnostics: diagnosticStore);
     final session =
         accountSession ??
         SessionController(
@@ -174,7 +188,7 @@ class AppServices {
       catalog,
       artwork,
     );
-    final engine = MediaKitEngine();
+    final engine = MediaKitEngine(diagnostics: diagnosticStore);
     PlatformMobileAudioSession? mobileAudioSession;
     try {
       mobileAudioSession = await PlatformMobileAudioSession.create();
@@ -182,6 +196,8 @@ class AppServices {
       final stoppingArtwork = Future<void>.sync(artwork.shutdown);
       await cleanupInitializationFailure(error, stackTrace, stoppingArtwork, [
         engine.dispose,
+        diagnostics.dispose,
+        diagnosticStore.close,
         library.dispose,
         repository.close,
         () => dio.close(force: true),
@@ -193,21 +209,31 @@ class AppServices {
       repository,
       audioFocus: mobileAudioSession,
       videoOutput: MediaKitVideoOutput(engine),
+      diagnostics: diagnosticStore,
     );
     library.onSourceSyncApplied = player.retainAlbumSnapshot;
+    final schedule = DownloadSchedule(
+      store: FileDownloadSchedule(
+        File(p.join(directory.path, 'download-schedule.json')),
+      ),
+    );
     final downloads = DownloadController(
       repository,
       resolver,
       Directory(p.join(directory.path, 'offline')),
       downloadResolver: catalog,
+      schedule: schedule,
+      diagnostics: diagnosticStore,
       isInUse: (id) => player.current?.id == id,
       remoteStore: ResumableHttpDownloads(
         Directory(p.join(directory.path, 'offline')),
+        diagnostics: diagnosticStore,
       ),
     );
     MobileAudioService? mobileAudio;
     try {
       ensureAccount();
+      await schedule.load();
       await library.load();
       await player.restore(library.albums);
       ensureAccount();
@@ -233,6 +259,8 @@ class AppServices {
         downloads.dispose,
         player.shutdown,
         player.dispose,
+        diagnostics.dispose,
+        diagnosticStore.close,
         () async {
           await mobileAudioSession?.dispose();
         },
@@ -253,6 +281,7 @@ class AppServices {
       downloads: downloads,
       session: session,
       ownsSession: accountSession == null,
+      diagnostics: diagnostics,
       following: FollowingController(
         following: BilibiliFollowingCatalog(api),
         creators: BilibiliCreatorCatalog(api, signer),
@@ -360,6 +389,8 @@ class AppServices {
       await settings.finishSaving();
       settings.dispose();
     } finally {
+      diagnostics?.dispose();
+      await diagnostics?.store.close();
       await stoppingArtwork;
     }
   }

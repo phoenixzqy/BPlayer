@@ -12,8 +12,23 @@ import '../../core/contracts.dart';
 import '../../core/cache.dart';
 import '../../core/downloads.dart';
 import '../../core/models.dart';
+import '../../core/diagnostics.dart';
+import '../../core/network_failure.dart';
+import 'download_schedule.dart';
 
-enum DownloadState { queued, copying, ready, cancelled, failed, paused }
+part 'download_controller_retry.dart';
+
+enum DownloadState {
+  queued,
+  copying,
+  ready,
+  cancelled,
+  failed,
+  paused,
+  waiting,
+}
+
+enum DownloadWaitReason { pacing, retry, cooldown }
 
 class DownloadItem {
   const DownloadItem(
@@ -24,6 +39,9 @@ class DownloadItem {
     this.errorMessage,
     this.orphan = false,
     this.resumable = false,
+    this.waitReason,
+    this.waitSeconds = 0,
+    this.attempt = 0,
   });
   final Track track;
   final DownloadState state;
@@ -33,6 +51,9 @@ class DownloadItem {
   String? get error => errorMessage?.message;
   final bool orphan;
   final bool resumable;
+  final DownloadWaitReason? waitReason;
+  final int waitSeconds;
+  final int attempt;
 }
 
 class _QueuedDownload {
@@ -49,7 +70,11 @@ class DownloadController extends ChangeNotifier {
     this.remoteStore,
     this.isInUse,
     this.downloadResolver,
-  });
+    this.diagnostics,
+    DownloadSchedule? schedule,
+  }) : schedule = schedule ?? DownloadSchedule();
+  final DiagnosticSink? diagnostics;
+  final DownloadSchedule schedule;
   final LibraryRepository repository;
   final PlaybackResolver resolver;
   final Directory directory;
@@ -82,6 +107,7 @@ class DownloadController extends ChangeNotifier {
           cancellation: _remoteCancellation,
         )
       : resolver.resolve(track);
+  void _notify() => notifyListeners();
   final Map<String, DownloadItem> items = {};
   final List<_QueuedDownload> _queue = [];
   final Map<String, _QueuedDownload> _jobs = {};
@@ -169,6 +195,7 @@ class DownloadController extends ChangeNotifier {
   Future<void> save(Track track) async {
     final jobs = _enqueue([track]);
     if (jobs.isEmpty) return;
+    schedule.held = false;
     _startDrain();
     await jobs.single.done.future;
   }
@@ -185,6 +212,7 @@ class DownloadController extends ChangeNotifier {
     }
     final jobs = _enqueue(tracks);
     if (jobs.isEmpty) return;
+    schedule.held = false;
     _startDrain();
     await Future.wait(jobs.map((job) => job.done.future));
   }
@@ -238,7 +266,14 @@ class DownloadController extends ChangeNotifier {
       final job = _QueuedDownload(track);
       _jobs[track.id] = job;
       _queue.add(job);
-      items[track.id] = DownloadItem(track, DownloadState.queued);
+      final previous = items[track.id];
+      items[track.id] = DownloadItem(
+        track,
+        DownloadState.queued,
+        bytes: previous?.bytes ?? 0,
+        total: previous?.total ?? 0,
+        resumable: previous?.resumable ?? false,
+      );
       jobs.add(job);
     }
     if (additions.isNotEmpty) {
@@ -264,6 +299,7 @@ class DownloadController extends ChangeNotifier {
         StackTrace? unexpectedStack;
         try {
           await _saveNow(job.track);
+          if (schedule.held) _holdQueue();
         } catch (error, stackTrace) {
           unexpected = error;
           unexpectedStack = stackTrace;
@@ -300,6 +336,43 @@ class DownloadController extends ChangeNotifier {
     _activeDone = Completer<void>();
     _cancelled = false;
     _remoteCancellation = DownloadCancellation();
+    try {
+      await _runWithRetries(track, () => _copyNow(track));
+    } catch (e) {
+      _recordDownloadFailure(e);
+      final previous = items[track.id];
+      items[track.id] = DownloadItem(
+        track,
+        _cancelled
+            ? _pauseRequested.contains(track.id)
+                  ? DownloadState.paused
+                  : DownloadState.cancelled
+            : DownloadState.failed,
+        errorMessage: _cancelled
+            ? null
+            : e is AppFailure
+            ? e.presentation
+            : const AppMessage(MessageKey.saveAudioFailed),
+        resumable:
+            _pauseRequested.contains(track.id) ||
+            (e is DownloadTransferFailure
+                ? e.resumable
+                : previous?.resumable ?? false),
+        bytes: e is DownloadTransferFailure ? e.bytes : previous?.bytes ?? 0,
+        total: e is DownloadTransferFailure ? e.total : previous?.total ?? 0,
+      );
+    } finally {
+      _busy = false;
+      _activeDone?.complete();
+      _activeDone = null;
+      _remoteCancellation = null;
+      _activeTrackId = null;
+      _pauseRequested.remove(track.id);
+      if (!_closing) notifyListeners();
+    }
+  }
+
+  Future<void> _copyNow(Track track) async {
     File? partial;
     try {
       final source = await _resolveDownload(track);
@@ -388,34 +461,9 @@ class DownloadController extends ChangeNotifier {
           total: length,
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (partial != null && await partial.exists()) await partial.delete();
-      items[track.id] = DownloadItem(
-        track,
-        _cancelled
-            ? _pauseRequested.contains(track.id)
-                  ? DownloadState.paused
-                  : DownloadState.cancelled
-            : DownloadState.failed,
-        errorMessage: _cancelled
-            ? null
-            : e is AppFailure
-            ? e.presentation
-            : const AppMessage(MessageKey.saveAudioFailed),
-        resumable:
-            _pauseRequested.contains(track.id) ||
-            (e is DownloadTransferFailure && e.resumable),
-        bytes: e is DownloadTransferFailure ? e.bytes : 0,
-        total: e is DownloadTransferFailure ? e.total : 0,
-      );
-    } finally {
-      _busy = false;
-      _activeDone?.complete();
-      _activeDone = null;
-      _remoteCancellation = null;
-      _activeTrackId = null;
-      _pauseRequested.remove(track.id);
-      if (!_closing) notifyListeners();
+      rethrow;
     }
   }
 
@@ -427,7 +475,8 @@ class DownloadController extends ChangeNotifier {
     items[track.id] = DownloadItem(
       track,
       DownloadState.copying,
-      total: source.downloadGrant!.bytes ?? 0,
+      bytes: items[track.id]?.bytes ?? 0,
+      total: source.downloadGrant!.bytes ?? items[track.id]?.total ?? 0,
     );
     notifyListeners();
     final result = await store.download(track, source, _remoteCancellation!, (
@@ -439,6 +488,7 @@ class DownloadController extends ChangeNotifier {
         DownloadState.copying,
         bytes: bytes,
         total: total,
+        resumable: bytes > 0,
       );
       notifyListeners();
     }, refreshSource: () => _resolveDownload(track));
@@ -492,7 +542,14 @@ class DownloadController extends ChangeNotifier {
   void cancel() {
     _pauseRequested.clear();
     for (final job in _queue) {
-      items[job.track.id] = DownloadItem(job.track, DownloadState.cancelled);
+      final previous = items[job.track.id];
+      items[job.track.id] = DownloadItem(
+        job.track,
+        DownloadState.cancelled,
+        bytes: previous?.bytes ?? 0,
+        total: previous?.total ?? 0,
+        resumable: previous?.resumable ?? false,
+      );
       _jobs.remove(job.track.id);
       _batchSettledTrackIds.add(job.track.id);
       if (!job.done.isCompleted) job.done.complete();
