@@ -195,7 +195,7 @@ void main() {
         engine.player.state.position,
         lessThan(const Duration(minutes: 2)),
       );
-      expect(server.transientRejections, greaterThanOrEqualTo(3));
+      expect(server.transientRejections, inInclusiveRange(3, 4));
     } finally {
       await completion.cancel();
       await errorSubscription.cancel();

@@ -23,7 +23,6 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   final _errors = StreamController<String>.broadcast();
   late final StreamSubscription<String> _nativeErrors;
   late final StreamSubscription<PlayerLog> _nativeLogs;
-  bool _transportInterrupted = false;
   final DiagnosticSink? diagnostics;
   bool _networkSource = false;
   final videoController = ValueNotifier<VideoController?>(null);
@@ -42,12 +41,12 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   Stream<bool> get completed => player.stream.completed.where((value) {
     if (value &&
         _networkSource &&
-        _transportInterrupted &&
         player.state.duration > Duration.zero &&
         player.state.position + const Duration(seconds: 2) <
             player.state.duration) {
-      // Exhausted reconnects can report EOF after playing the remaining cache.
-      // Never turn a truncated chapter into successful completion/auto-next.
+      // Native transport warnings can be missing on later player instances.
+      // The known duration defines successful completion independently of logs;
+      // a truncated chapter must never trigger successful completion/auto-next.
       _errors.add('Connection interrupted during prefetch');
       return false;
     }
@@ -70,7 +69,6 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
     ).hasMatch(log.text);
     final premature = log.text.contains('Stream ends prematurely at ');
     if (status == null && !reconnect && !premature) return;
-    _transportInterrupted = true;
     final code = status == null ? null : int.tryParse(status[1]!);
     diagnostics?.record(
       DiagnosticEvent(
@@ -106,7 +104,6 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
       caseSensitive: false,
     ).firstMatch(message);
     if (_networkSource && (premature || status != null)) {
-      _transportInterrupted = true;
       if (player.state.playing &&
           player.state.buffer - player.state.position >
               const Duration(seconds: 5)) {
@@ -135,7 +132,6 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
     PlaybackSource source, {
     Duration initialPosition = Duration.zero,
   }) async {
-    _transportInterrupted = false;
     _networkSource = {
       'http',
       'https',
@@ -190,13 +186,11 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   Future<void> pause() => player.pause();
   @override
   Future<void> stop() {
-    _transportInterrupted = false;
     return player.stop();
   }
 
   @override
   Future<void> seek(Duration position) async {
-    _transportInterrupted = false;
     final resume = player.state.playing;
     await player.pause();
     await _atPosition(position, () => player.seek(position));
