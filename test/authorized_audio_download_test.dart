@@ -227,7 +227,7 @@ void main() {
   );
 
   test(
-    'unknown-hash interruption recovers and resumes only after fresh permission',
+    'paused interrupted retry recovers and resumes only after fresh permission',
     () async {
       var transfers = 0;
       server.handler = (request, _) async {
@@ -245,7 +245,19 @@ void main() {
         remoteStore: store(),
         downloadResolver: permission,
       );
+      void pauseInterruptedRetry() {
+        final item = controller.items[permittedTrack.id];
+        if (item?.state == DownloadState.waiting &&
+            item?.waitReason == DownloadWaitReason.retry) {
+          controller.removeListener(pauseInterruptedRetry);
+          controller.pauseAll([permittedTrack.id]);
+        }
+      }
+
+      controller.addListener(pauseInterruptedRetry);
       await controller.save(permittedTrack);
+      controller.removeListener(pauseInterruptedRetry);
+      expect(controller.items[permittedTrack.id]!.state, DownloadState.paused);
       expect(controller.items[permittedTrack.id]!.resumable, isTrue);
       expect(controller.items[permittedTrack.id]!.bytes, cut);
       await controller.shutdown();
