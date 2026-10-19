@@ -565,29 +565,9 @@ jobs:
           GH_TOKEN="$PAGES_TOKEN" git -C pages-site push origin HEAD:main
           trap - ERR
 
-      - name: Retain newest 20 automated releases
+      - name: Retain only the published automated release
         env:
           PRIVATE_TOKEN: ${{ github.token }}
           PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          prune_releases() {
-            local repository="$1"
-            local token="$2"
-            mapfile -t stale_tags < <(
-              GH_TOKEN="$token" gh api --paginate \
-                "repos/$repository/releases?per_page=100" \
-                --jq '.[] |
-                  select(.draft == false and (.tag_name | startswith("bplayer-v"))) |
-                  .tag_name' |
-                tail -n +21
-            )
-            for tag in "${stale_tags[@]}"; do
-              GH_TOKEN="$token" gh release delete "$tag" \
-                --repo "$repository" \
-                --cleanup-tag \
-                --yes
-            done
-          }
-          prune_releases "$GITHUB_REPOSITORY" "$PRIVATE_TOKEN"
-          prune_releases "$PAGES_REPOSITORY" "$PAGES_TOKEN"
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: python3 release-source/.github/scripts/release_retention.py

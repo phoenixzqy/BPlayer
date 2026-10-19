@@ -78,9 +78,13 @@ ad-hoc signed; iOS still needs authorized signing and provisioning before
 installation, and macOS is not notarized. These are development artifacts rather
 than publicly trusted store distributions.
 
-Transfer artifacts expire after one day. Release assets are durable. After a
-successful publish, automation retains the newest 20 `bplayer-v*` releases and
-tags in each publication repository without pruning unrelated releases or tags.
+Transfer artifacts expire after one day. After the new releases and public
+latest-release manifest are successfully published, automation retains only the
+just-published `bplayer-v*` release in each publication repository. It deletes
+older published BPlayer releases, their assets, and their tags, while preserving
+unrelated releases and drafts. Cleanup verifies the new release is published
+and stops on lookup or deletion failures. Old download links stop working after
+cleanup; use the public latest-release page for the current build.
 
 ## Debug artifacts
 
