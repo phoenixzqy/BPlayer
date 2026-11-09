@@ -76,8 +76,8 @@ def prefetch_kotlin_compiler(gradle_home: Path) -> None:
     init_dir.mkdir(parents=True, exist_ok=True)
     (init_dir / "bplayer-verified-kotlin.gradle").write_text(
         """def verifiedMaven = new File(gradle.gradleUserHomeDir, 'verified-maven')
-gradle.beforeProject { project ->
-    project.repositories.maven {
+gradle.beforeSettings { settings ->
+    settings.dependencyResolutionManagement.repositories.maven {
         url = verifiedMaven.toURI()
         content { includeModule('org.jetbrains.kotlin', 'kotlin-compiler-embeddable') }
     }
