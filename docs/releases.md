@@ -40,6 +40,8 @@ is required. The workflow reads release tags and releases in both publication
 repositories, increments the latest semantic patch and highest build number,
 and embeds the result in every native artifact. The `pubspec.yaml` version is
 the minimum semantic version and build number.
+The optional `skip_tests` input omits the release version allocation unit tests
+for scheduled dispatches; package and publication checks still run.
 
 A successful run creates matching `bplayer-v<version>` prereleases with:
 

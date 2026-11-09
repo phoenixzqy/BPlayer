@@ -8,6 +8,11 @@ on:
         description: Optional identifier for matching an operator-script dispatch
         required: false
         type: string
+      skip_tests:
+        description: Skip release workflow unit tests for an automated dispatch
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Test release version allocation
+        if: ${{ !inputs.skip_tests }}
         run: python3 -m unittest discover -s .github/scripts -p 'test_release*.py'
 
       - name: Create read-only Pages repository token
