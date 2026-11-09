@@ -113,6 +113,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" |
             base64 --decode > "$BPLAYER_ANDROID_KEYSTORE"
           flutter pub get --enforce-lockfile
+          python3 .github/scripts/prefetch_media_kit.py android
           flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
           flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
@@ -241,6 +242,10 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
+          python3 .github/scripts/prefetch_media_kit.py macos
+          plugin="$PUB_CACHE/hosted/pub.dev/media_kit_libs_macos_video-1.1.4/macos"
+          make -C "$plugin"
+          test -d "$plugin/Frameworks/.symlinks/mpv/macos"
           flutter build macos --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
           output="$RUNNER_TEMP/release"
@@ -305,6 +310,8 @@ jobs:
           }
           flutter pub get --enforce-lockfile
           if ($LASTEXITCODE -ne 0) { throw "Flutter dependency resolution failed." }
+          python .github/scripts/prefetch_media_kit.py windows
+          if ($LASTEXITCODE -ne 0) { throw "Native media asset prefetch failed." }
           flutter build windows --release --build-name "$env:BUILD_NAME" --build-number "$env:BUILD_NUMBER"
           if ($LASTEXITCODE -ne 0) { throw "Flutter Windows build failed." }
 
