@@ -119,6 +119,7 @@ jobs:
             base64 --decode > "$BPLAYER_ANDROID_KEYSTORE"
           flutter pub get --enforce-lockfile
           python3 .github/scripts/prefetch_media_kit.py android
+          export GRADLE_USER_HOME="$RUNNER_TEMP/bplayer-gradle-home"
           python3 .github/scripts/prefetch_release_dependencies.py gradle
           flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
           flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"

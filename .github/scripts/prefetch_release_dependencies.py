@@ -7,12 +7,15 @@ import os
 from pathlib import Path
 import re
 
-from prefetch_media_kit import fetch_release_asset
+from prefetch_media_kit import fetch, fetch_release_asset
 
 
 SQLITE_VERSION = "3.5.2"
 GRADLE_NAME = "gradle-9.3.1-all.zip"
 GRADLE_SHA256 = "17f277867f6914d61b1aa02efab1ba7bb439ad652ca485cd8ca6842fccec6e43"
+KOTLIN_COMPILER_VERSION = "2.2.21"
+KOTLIN_COMPILER_SHA256 = "9588fa696ac5507af764fd5660df6894185e12704ec1bc3f5cb772af4987f295"
+KOTLIN_COMPILER_POM_SHA256 = "0b33c64f2622ba3bc8283378bdb7505f2be330a2275807038ad54359b33ddf9b"
 SQLITE_ASSETS = {
     "macos": (
         ("libsqlite3.x64.macos.dylib", "4ee3335ce95e17c36e4002bfeede2a3b2f77d9ac8434d0b7ed421d3e2205b216", "libsqlite3.dylib"),
@@ -60,6 +63,28 @@ def prefetch_gradle(root: Path, temporary: Path) -> None:
     wrapper.write_text(properties.replace(expected_url, f"distributionUrl={local_url}"), encoding="utf-8")
 
 
+def prefetch_kotlin_compiler(gradle_home: Path) -> None:
+    """Use a verified local copy when Maven Central redirects the JAR to GitHub."""
+    relative = (f"org/jetbrains/kotlin/kotlin-compiler-embeddable/{KOTLIN_COMPILER_VERSION}/"
+                f"kotlin-compiler-embeddable-{KOTLIN_COMPILER_VERSION}")
+    repository = gradle_home / "verified-maven"
+    fetch(f"https://maven-central.storage-download.googleapis.com/maven2/{relative}.jar",
+          f"sha256:{KOTLIN_COMPILER_SHA256}", repository / f"{relative}.jar")
+    fetch(f"https://repo.maven.apache.org/maven2/{relative}.pom",
+          f"sha256:{KOTLIN_COMPILER_POM_SHA256}", repository / f"{relative}.pom")
+    init_dir = gradle_home / "init.d"
+    init_dir.mkdir(parents=True, exist_ok=True)
+    (init_dir / "bplayer-verified-kotlin.gradle").write_text(
+        """def verifiedMaven = new File(gradle.gradleUserHomeDir, 'verified-maven')
+gradle.beforeProject { project ->
+    project.repositories.maven {
+        url = verifiedMaven.toURI()
+        content { includeModule('org.jetbrains.kotlin', 'kotlin-compiler-embeddable') }
+    }
+}
+""", encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dependency", choices=("gradle", *SQLITE_ASSETS))
@@ -67,6 +92,7 @@ def main() -> None:
     root = Path.cwd()
     if args.dependency == "gradle":
         prefetch_gradle(root, Path(os.environ["RUNNER_TEMP"]))
+        prefetch_kotlin_compiler(Path(os.environ["GRADLE_USER_HOME"]))
         return
     pub_cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
     for url, digest, destination in sqlite_assets(root, pub_cache, args.dependency):
