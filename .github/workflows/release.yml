@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: false
+      verify_only:
+        description: Build release packages without publishing them
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -114,6 +119,7 @@ jobs:
             base64 --decode > "$BPLAYER_ANDROID_KEYSTORE"
           flutter pub get --enforce-lockfile
           python3 .github/scripts/prefetch_media_kit.py android
+          python3 .github/scripts/prefetch_release_dependencies.py gradle
           flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
           flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
@@ -188,7 +194,8 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          python3 .github/scripts/prefetch_release_dependencies.py ios
+          flutter build ios --release --no-codesign --verbose --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
           output="$RUNNER_TEMP/release"
           payload="$RUNNER_TEMP/ios-payload/Payload"
@@ -243,6 +250,7 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           python3 .github/scripts/prefetch_media_kit.py macos
+          python3 .github/scripts/prefetch_release_dependencies.py macos
           plugin="$PUB_CACHE/hosted/pub.dev/media_kit_libs_macos_video-1.1.4/macos"
           make -C "$plugin"
           test -d "$plugin/Frameworks/.symlinks/mpv/macos"
@@ -312,6 +320,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Flutter dependency resolution failed." }
           python .github/scripts/prefetch_media_kit.py windows
           if ($LASTEXITCODE -ne 0) { throw "Native media asset prefetch failed." }
+          python .github/scripts/prefetch_release_dependencies.py windows
+          if ($LASTEXITCODE -ne 0) { throw "SQLite asset prefetch failed." }
           flutter build windows --release --build-name "$env:BUILD_NAME" --build-number "$env:BUILD_NUMBER"
           if ($LASTEXITCODE -ne 0) { throw "Flutter Windows build failed." }
 
@@ -349,6 +359,7 @@ jobs:
 
   publish:
     name: Publish private and public releases
+    if: ${{ !inputs.verify_only }}
     needs:
       - prepare
       - android
