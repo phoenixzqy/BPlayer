@@ -36,6 +36,7 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
+    - assets/appearance/still-current.webp
     - assets/branding/symbol.png
     - assets/branding/wordmark-tv.png
     - assets/branding/wordmark-stacked.png

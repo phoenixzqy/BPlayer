@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../shared/widgets/tide_surface.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/artwork.dart';
@@ -182,16 +184,15 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                       label: Text(context.l10n.backToSearchResults),
                     ),
                     const SizedBox(height: 12),
-                    AlbumArtwork(cover: controller.previewCover, size: 80),
-                    if (controller.previewTitle != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        controller.previewTitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                    ],
+                    Row(
+                      children: [
+                        AlbumArtwork(cover: controller.previewCover, size: 76),
+                        if (controller.previewTitle != null) ...[
+                          const SizedBox(width: 14),
+                          Expanded(child: TideTitle(controller.previewTitle!)),
+                        ],
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     Text(context.l10n.previewPlaybackNotice),
                     const SizedBox(height: 8),
@@ -322,10 +323,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    context.l10n.discoveryHeading,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
+                  TideTitle(context.l10n.discoveryHeading),
                   const SizedBox(height: 16),
                   if (controller.canUseDemo)
                     SegmentedButton<bool>(

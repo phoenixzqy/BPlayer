@@ -1,6 +1,5 @@
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/player_theme.dart';
-import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:bplayer/shared/widgets/brand_mark.dart';
 import 'package:flutter/material.dart';
@@ -25,7 +24,7 @@ void main() {
                 locale: Locale(language),
                 supportedLocales: AppLocalizations.supportedLocales,
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
-                theme: playerTheme(AppPalette.bilibili, brightness),
+                theme: playerTheme(brightness),
                 home: Scaffold(
                   body: Center(
                     child: Column(
@@ -78,11 +77,7 @@ void main() {
       tester
           .widgetList<BrandMark>(find.byType(BrandMark))
           .map((w) => w.variant),
-      containsAll([
-        BrandVariant.television,
-        BrandVariant.stacked,
-        BrandVariant.play,
-      ]),
+      containsAll([BrandVariant.symbol, BrandVariant.stacked]),
     );
     for (final size in [
       const Size(700, 900),

@@ -3,16 +3,10 @@ abstract interface class PreferencesStore {
   Future<void> writeLanguage(String languageCode);
 }
 
-enum AppPalette { spotify, bilibili }
-
 enum AppBrightness { system, light, dark }
 
 class AppearancePreferences {
-  const AppearancePreferences({
-    this.palette = AppPalette.spotify,
-    this.brightness = AppBrightness.system,
-  });
-  final AppPalette palette;
+  const AppearancePreferences({this.brightness = AppBrightness.system});
   final AppBrightness brightness;
 }
 

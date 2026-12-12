@@ -5,7 +5,6 @@ import 'package:bplayer/features/diagnostics/diagnostics_view.dart';
 import 'package:bplayer/infrastructure/diagnostics/system_diagnostic_clipboard.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:bplayer/app/player_theme.dart';
-import 'package:bplayer/core/preferences.dart';
 import 'package:flutter/material.dart';
 import 'native_capture.dart';
 import '../test/support/fakes.dart';
@@ -66,7 +65,7 @@ Future<void> main() async {
     NativeCapture(
       child: MaterialApp(
         title: 'BPlayer · diagnostics DEMO',
-        theme: playerTheme(AppPalette.bilibili, Brightness.light),
+        theme: playerTheme(Brightness.light),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),

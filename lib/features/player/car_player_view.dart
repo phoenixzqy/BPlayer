@@ -237,10 +237,10 @@ class CarPlayerView extends StatelessWidget {
           padding: EdgeInsets.zero,
           shape: CircleBorder(side: BorderSide(color: colors.outline)),
           backgroundColor: dominant
-              ? colors.primary
+              ? colors.tertiaryContainer
               : colors.secondaryContainer,
           foregroundColor: dominant
-              ? colors.onPrimary
+              ? colors.onTertiaryContainer
               : colors.onSecondaryContainer,
         ),
         onPressed: enabled ? () => perform(context, action) : null,

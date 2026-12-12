@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 
 import '../features/session/session_view.dart';
 import '../l10n/l10n.dart';
+import '../shared/widgets/tide_surface.dart';
 import 'account_runtime.dart';
 import 'bplayer_app.dart';
 import 'player_theme.dart';
-import '../core/preferences.dart';
 
 class AccountApp extends StatefulWidget {
   const AccountApp({super.key, required this.runtime});
@@ -63,7 +63,10 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         debugShowCheckedModeBanner: false,
-        theme: playerTheme(AppPalette.spotify, Brightness.light),
+        theme: playerTheme(Brightness.light),
+        darkTheme: playerTheme(Brightness.dark),
+        highContrastTheme: playerTheme(Brightness.light, highContrast: true),
+        highContrastDarkTheme: playerTheme(Brightness.dark, highContrast: true),
         home: Scaffold(
           body: SafeArea(
             child: Builder(
@@ -85,19 +88,53 @@ class _AccountAppState extends State<AccountApp> with WidgetsBindingObserver {
                 if (runtime.loading) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: SessionView(
-                      session: runtime.session,
-                      loginOnly: true,
-                    ),
+                return _AccountLayout(
+                  session: SessionView(
+                    session: runtime.session,
+                    loginOnly: true,
                   ),
                 );
               },
             ),
           ),
         ),
+      );
+    },
+  );
+}
+
+class _AccountLayout extends StatelessWidget {
+  const _AccountLayout({required this.session});
+
+  final Widget session;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final welcome = TideTitle(
+        context.l10n.tagline,
+        subtitle: context.l10n.librarySubtitle,
+      );
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: constraints.maxWidth >= 840
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 3, child: welcome),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 2, child: TidePanel(child: session)),
+                ],
+              )
+            : Column(
+                children: [
+                  if (constraints.maxHeight >= 550) ...[
+                    welcome,
+                    const SizedBox(height: 12),
+                  ],
+                  Expanded(child: TidePanel(child: session)),
+                ],
+              ),
       );
     },
   );

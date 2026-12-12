@@ -20,10 +20,6 @@ class FilePreferences implements PreferencesStore, AppearancePreferencesStore {
         return const AppearancePreferences();
       }
       return AppearancePreferences(
-        palette: AppPalette.values.firstWhere(
-          (value) => value.name == json['palette'],
-          orElse: () => AppPalette.spotify,
-        ),
         brightness: AppBrightness.values.firstWhere(
           (value) => value.name == json['brightness'],
           orElse: () => AppBrightness.system,
@@ -39,10 +35,7 @@ class FilePreferences implements PreferencesStore, AppearancePreferencesStore {
     await file.parent.create(recursive: true);
     final staging = File('${_appearanceFile.path}.new');
     await staging.writeAsString(
-      jsonEncode({
-        'palette': appearance.palette.name,
-        'brightness': appearance.brightness.name,
-      }),
+      jsonEncode({'brightness': appearance.brightness.name}),
       flush: true,
     );
     await staging.rename(_appearanceFile.path);

@@ -1,6 +1,5 @@
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/models.dart';
-import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/app/player_theme.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
@@ -34,9 +33,9 @@ Widget videoApp(
 );
 
 void main() {
-  for (final palette in AppPalette.values) {
+  for (final highContrast in [false, true]) {
     for (final brightness in Brightness.values) {
-      testWidgets('fullscreen keeps $palette $brightness appearance', (
+      testWidgets('fullscreen keeps $brightness appearance ($highContrast)', (
         tester,
       ) async {
         final player = PlayerController(
@@ -47,7 +46,7 @@ void main() {
         );
         await player.start([videoTrack], 0);
         await player.setMediaMode(MediaMode.video);
-        final theme = playerTheme(palette, brightness, highContrast: true);
+        final theme = playerTheme(brightness, highContrast: highContrast);
         await tester.pumpWidget(videoApp(player, theme: theme));
         await tester.pumpAndSettle();
         await tester.ensureVisible(

@@ -87,9 +87,14 @@ void main() {
         ]);
         expect(j.services.discovery.results, hasLength(2));
 
-        await j.tap(
-          find.byKey(ValueKey('preview-audio-${journeyChapters.first.id}')),
+        final preview = find.byKey(
+          ValueKey('preview-audio-${journeyChapters.first.id}'),
         );
+        final resultsScroll = _in(DiscoveryView, find.byType(Scrollable)).first;
+        tester.state<ScrollableState>(resultsScroll).position.jumpTo(0);
+        await j.settle();
+        await j.reveal(preview, resultsScroll, 150);
+        await j.tap(preview);
         await j.until(
           () => j.services.player.isPlaying,
           'discovery preview playback',
@@ -599,12 +604,6 @@ void main() {
         final j = await Journey.launch(tester, size);
         await j.importLocal();
         await j.navigate(j.l10n.settings);
-        await j.tap(find.byType(DropdownButtonFormField<AppPalette>));
-        await j.tap(find.text(j.l10n.themeBilibili).last);
-        await j.until(
-          () => j.services.settings.palette == AppPalette.bilibili,
-          'palette persisted',
-        );
         await j.tap(find.byType(DropdownButtonFormField<AppBrightness>));
         await j.tap(find.text(j.l10n.themeDark).last);
         await j.until(
@@ -632,7 +631,6 @@ void main() {
         expect(j.regularAlbums.single.title, 'My local listening');
         await j.restart();
         expect(j.services.settings.locale.languageCode, 'zh');
-        expect(j.services.settings.palette, AppPalette.bilibili);
         expect(j.services.settings.brightness, AppBrightness.dark);
         expect(
           Theme.of(tester.element(find.byType(AppShell))).brightness,

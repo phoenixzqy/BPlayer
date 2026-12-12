@@ -29,11 +29,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: playerTheme(
-            AppPalette.bilibili,
-            Brightness.dark,
-            highContrast: true,
-          ),
+          theme: playerTheme(Brightness.dark, highContrast: true),
           home: const MediaQuery(
             data: MediaQueryData(highContrast: true),
             child: SoftSurface(child: Text('Layer')),
@@ -50,7 +46,7 @@ void main() {
       );
       final decoration = surface.decoration! as BoxDecoration;
       expect(decoration.border, isNotNull);
-      expect(decoration.boxShadow, isEmpty);
+      expect(decoration.boxShadow, isNull);
       expect(tester.takeException(), isNull);
     },
   );
@@ -64,28 +60,28 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final file = File('${directory.path}/language.preference');
       await file.writeAsString('zh');
+      final appearance = File('${file.path}.appearance');
+      await appearance.writeAsString(
+        '{"palette":"bilibili","brightness":"dark"}',
+      );
       final settings = SettingsController(store: FilePreferences(file));
       await settings.load();
       expect(settings.locale.languageCode, 'zh');
-      expect(settings.palette, AppPalette.spotify);
-      await settings.setAppearance(
-        palette: AppPalette.bilibili,
-        brightness: AppBrightness.dark,
-      );
+      expect(settings.themeMode, ThemeMode.dark);
+      await settings.setBrightness(AppBrightness.light);
+      expect(await appearance.readAsString(), '{"brightness":"light"}');
       expect(await file.readAsString(), 'zh');
       final restarted = SettingsController(store: FilePreferences(file));
       await restarted.load();
-      expect(restarted.palette, AppPalette.bilibili);
-      expect(restarted.themeMode, ThemeMode.dark);
+      expect(restarted.themeMode, ThemeMode.light);
       await restarted.setLanguage('en');
       final third = SettingsController(store: FilePreferences(file));
       await third.load();
       expect(third.locale.languageCode, 'en');
-      expect(third.palette, AppPalette.bilibili);
+      expect(third.themeMode, ThemeMode.light);
       expect(await File('${file.path}.appearance.new').exists(), isFalse);
       await File('${file.path}.appearance').writeAsString('invalid');
       await third.load();
-      expect(third.palette, AppPalette.spotify);
       expect(third.themeMode, ThemeMode.system);
       settings.dispose();
       restarted.dispose();
@@ -96,41 +92,41 @@ void main() {
   test('failed appearance write preserves previous state', () async {
     final settings = SettingsController(store: _FailingAppearance());
     await expectLater(
-      settings.setAppearance(palette: AppPalette.bilibili),
+      settings.setBrightness(AppBrightness.dark),
       throwsA(isA<AppFailure>()),
     );
-    expect(settings.palette, AppPalette.spotify);
+    expect(settings.themeMode, ThemeMode.system);
     expect(settings.saving, isFalse);
     settings.dispose();
   });
 
   test('all theme content pairs meet WCAG normal-text contrast', () {
-    for (final palette in AppPalette.values) {
+    for (final highContrast in [false, true]) {
       for (final brightness in Brightness.values) {
-        for (final highContrast in [false, true]) {
-          final colors = playerTheme(
-            palette,
-            brightness,
-            highContrast: highContrast,
-          ).colorScheme;
-          for (final pair in [
-            (colors.primary, colors.onPrimary),
-            (colors.primaryContainer, colors.onPrimaryContainer),
-            (colors.secondary, colors.onSecondary),
-            (colors.secondaryContainer, colors.onSecondaryContainer),
-            (colors.surface, colors.onSurface),
-            (colors.surfaceContainerHigh, colors.onSurface),
-            (colors.surface, colors.onSurfaceVariant),
-            (colors.error, colors.onError),
-          ]) {
-            final a = pair.$1.computeLuminance();
-            final b = pair.$2.computeLuminance();
-            expect(
-              (math.max(a, b) + .05) / (math.min(a, b) + .05),
-              greaterThanOrEqualTo(4.5),
-              reason: '$palette $brightness highContrast=$highContrast $pair',
-            );
-          }
+        final colors = playerTheme(
+          brightness,
+          highContrast: highContrast,
+        ).colorScheme;
+        for (final pair in [
+          (colors.primary, colors.onPrimary),
+          (colors.primaryContainer, colors.onPrimaryContainer),
+          (colors.secondary, colors.onSecondary),
+          (colors.secondaryContainer, colors.onSecondaryContainer),
+          (colors.surface, colors.onSurface),
+          (colors.surfaceContainerHigh, colors.onSurface),
+          (colors.surface, colors.onSurfaceVariant),
+          (colors.error, colors.onError),
+          (colors.errorContainer, colors.onErrorContainer),
+          (colors.tertiaryContainer, colors.onTertiaryContainer),
+          (colors.surfaceContainerLow, colors.onSurfaceVariant),
+        ]) {
+          final a = pair.$1.computeLuminance();
+          final b = pair.$2.computeLuminance();
+          expect(
+            (math.max(a, b) + .05) / (math.min(a, b) + .05),
+            greaterThanOrEqualTo(4.5),
+            reason: '$brightness highContrast=$highContrast $pair',
+          );
         }
       }
     }

@@ -171,11 +171,11 @@ not bypass provider restrictions.
 
 ## Appearance, navigation, and car mode
 
-**Settings -> Appearance** provides green or pink/blue color inspirations with
-system, light, and dark brightness. These are accessible Material color schemes,
-not official Spotify or Bilibili interfaces or endorsements.
+**Settings -> Appearance** lets you use the system brightness or choose light
+or dark for Still Current. Existing brightness preferences are kept; saved
+selections for the retired color palettes are no longer used.
 
-Navigation is Discover, Library, Offline, History, then Settings in compact and
+Navigation is Library, Discover, Offline, History, then Settings in compact and
 desktop layouts. BPlayer starts in Library. Compact layouts use an immersive
 player page and a separate full-length queue; desktop uses bounded browsing,
 player, and queue panes. Resizing preserves playback navigation and the active

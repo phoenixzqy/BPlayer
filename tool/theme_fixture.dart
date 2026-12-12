@@ -13,9 +13,6 @@ import 'native_capture.dart';
 /// Opt-in native visual fixture. Never included in the production entry point.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final palette =
-      Platform.environment['BPLAYER_FIXTURE_PALETTE'] ??
-      const String.fromEnvironment('BPLAYER_FIXTURE_PALETTE');
   final locale =
       Platform.environment['BPLAYER_FIXTURE_LOCALE'] ??
       const String.fromEnvironment(
@@ -45,9 +42,8 @@ Future<void> main() async {
     dark: dark,
   );
   final services = fixture.services;
-  await services.settings.setAppearance(
-    palette: palette == 'bilibili' ? AppPalette.bilibili : AppPalette.spotify,
-    brightness: dark ? AppBrightness.dark : AppBrightness.light,
+  await services.settings.setBrightness(
+    dark ? AppBrightness.dark : AppBrightness.light,
   );
   if (Platform.environment['BPLAYER_FIXTURE_PLAY'] == 'true') {
     await services.player.startAlbum(
@@ -95,21 +91,10 @@ class _FixtureState extends State<_Fixture> {
     if (widget.surface == 'car' && !exited) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: playerTheme(widget.services.settings.palette, Brightness.light),
-        darkTheme: playerTheme(
-          widget.services.settings.palette,
-          Brightness.dark,
-        ),
-        highContrastTheme: playerTheme(
-          widget.services.settings.palette,
-          Brightness.light,
-          highContrast: true,
-        ),
-        highContrastDarkTheme: playerTheme(
-          widget.services.settings.palette,
-          Brightness.dark,
-          highContrast: true,
-        ),
+        theme: playerTheme(Brightness.light),
+        darkTheme: playerTheme(Brightness.dark),
+        highContrastTheme: playerTheme(Brightness.light, highContrast: true),
+        highContrastDarkTheme: playerTheme(Brightness.dark, highContrast: true),
         themeMode: widget.services.settings.themeMode,
         locale: widget.services.settings.locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,

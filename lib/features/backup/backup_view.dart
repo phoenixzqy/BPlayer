@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
+import '../../shared/widgets/tide_surface.dart';
 import 'backup_controller.dart';
 
 class BackupView extends StatefulWidget {
@@ -88,11 +89,6 @@ class _BackupViewState extends State<BackupView> {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text(context.l10n.backupHelp),
-                const SizedBox(height: 12),
-                Text(context.l10n.backupFileHelp),
-                const SizedBox(height: 12),
-                Text(context.l10n.backupPrivacy),
                 if (c.pendingRestore)
                   Card(
                     child: Padding(
@@ -109,7 +105,6 @@ class _BackupViewState extends State<BackupView> {
                       ),
                     ),
                   ),
-                const SizedBox(height: 20),
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
@@ -132,6 +127,12 @@ class _BackupViewState extends State<BackupView> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 20),
+                Text(context.l10n.backupHelp),
+                const SizedBox(height: 12),
+                Text(context.l10n.backupFileHelp),
+                const SizedBox(height: 12),
+                TideNotice(context.l10n.backupPrivacy),
                 if (c.message != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),

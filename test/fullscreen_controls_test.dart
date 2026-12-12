@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:bplayer/app/player_theme.dart';
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/models.dart';
-import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/l10n/l10n.dart';
@@ -416,11 +415,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final player = await _openFullscreen(
           tester,
-          theme: playerTheme(
-            AppPalette.bilibili,
-            brightness,
-            highContrast: highContrast,
-          ),
+          theme: playerTheme(brightness, highContrast: highContrast),
           highContrast: highContrast,
         );
 

@@ -5,7 +5,7 @@ import 'artwork.dart';
 /// Shared geometry for quiet, artwork-led surfaces. No expensive backdrop effects.
 abstract final class PlayerStyle {
   static const radius = 24.0;
-  static const controlRadius = 18.0;
+  static const controlRadius = 13.0;
   static const gap = 16.0;
   static const pagePadding = EdgeInsets.all(24);
 }
@@ -39,15 +39,6 @@ class SoftSurface extends StatelessWidget {
               : colors.outlineVariant,
           width: highContrast || selected ? 2 : 1,
         ),
-        boxShadow: highContrast
-            ? const []
-            : [
-                BoxShadow(
-                  color: colors.shadow.withValues(alpha: .08),
-                  blurRadius: 16,
-                  offset: const Offset(0, 5),
-                ),
-              ],
       ),
       child: Padding(padding: padding, child: child),
     );

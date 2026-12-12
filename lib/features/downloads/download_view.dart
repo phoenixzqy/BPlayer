@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/tide_surface.dart';
 import '../cache/cache_controller.dart';
 import '../cache/cache_panel.dart';
 import '../library/library_controller.dart';
@@ -324,19 +325,14 @@ class _DownloadViewState extends State<DownloadView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              TideTitle(
                 context.l10n.offlineHeading,
-                style: Theme.of(context).textTheme.headlineMedium,
+                subtitle: context.l10n.downloadStorageUsed(_megabytes(items)),
               ),
               const SizedBox(height: 8),
               if (widget.downloads.batchInProgress) _batchProgress(context),
               if (!widget.downloads.batchInProgress)
                 Text(context.l10n.offlineDescription),
-              const SizedBox(height: 8),
-              Text(
-                context.l10n.downloadStorageUsed(_megabytes(items)),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
               const SizedBox(height: 4),
               OutlinedButton.icon(
                 onPressed: items.isEmpty || widget.downloads.busy

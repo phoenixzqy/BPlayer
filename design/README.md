@@ -1,6 +1,6 @@
 # BPlayer UI design audit
 
-Open [`BPlayer-UI.fig`](BPlayer-UI.fig) in OpenPencil and start on **00 / Start here**. This is a design-only draft. The shipped app, themes, and navigation are unchanged.
+Open [`BPlayer-UI.fig`](BPlayer-UI.fig) in OpenPencil and start on **00 / Start here**. The design documents the Still Current interface and compares it with the original capture archive.
 
 ## Review 潮汐 · Still Current
 
@@ -22,17 +22,17 @@ The audit covers all 31 views and representative states in the [current UX archi
 
 Typography, color variables, and glass effects are editable. The original tidal artwork is in replaceable image fills, and the BPlayer symbol is the existing repository asset. Fonts are Ubuntu Sans, Ubuntu Sans Mono, and Noto Sans CJK SC; the baseline uses Liberation Sans/Serif/Mono. The static mockups don’t demonstrate keyboard traversal, screen-reader behavior, large text, motion, or native playback. The QR artwork is illustrative and cannot sign anyone in.
 
-Rendered review follows the project-local [Huashu Design skill](../.github/skills/huashu-design/SKILL.md). The visual effects are design treatments, not a runtime decision: measure the cost of backdrop blur on compact devices and provide an opaque equivalent before shipping it.
+Rendered review follows the project-local [Huashu Design skill](../.github/skills/huashu-design/SKILL.md). Flutter uses bounded static artwork and opaque surfaces instead of live backdrop blur. High-contrast mode uses an artwork-free listening stage.
 
 ## Current design system
 
-**01 / Current design system** contains the live app's color roles in four variable modes (Spotify and Bilibili palettes, light and dark) and reusable component examples. [`tokens.json`](tokens.json) records the same colors and documented geometry. The colors come from Flutter's `playerTheme`, not pixel sampling; the explicit high-contrast option regenerates the seed scheme and is not one of the four sampled modes. **02 / Current library captures** puts the current desktop and compact empty state on the canvas. The [full current-screen archive](old/README.md) includes the rest of the app.
+**01 / Runtime light & dark** contains the Flutter color roles in two variable modes. [`tokens.json`](tokens.json) records the same colors and geometry. High contrast is a separate seed-derived override. **02 / Current library captures** and the [capture archive](old/README.md) are historical snapshots, not the current token library.
 
 | Foundation | Current app |
 | --- | --- |
 | Typography | Material 3 text roles with platform fonts; headline weights 700, title medium 600. Preserve distinct hierarchy when type grows or localized labels wrap. |
-| Surfaces and actions | 24 px card radius, 18 px filled-control radius, 16 px gap, 24 px page inset, 48 px minimum interactive target. Distinguish the primary action and show selected, focused, disabled, retry, and unavailable states without relying on color alone. |
+| Surfaces and actions | 24 px card radius, 13 px filled-control radius, 16 px gap, 24 px page inset, 48 px minimum interactive target. Distinguish the primary action and show selected, focused, disabled, retry, and unavailable states without relying on color alone. |
 | Navigation | Below 600 logical px, use bottom navigation with the mini player above it during listening. At 600 px and wider, use a rail; the persistent player pane starts at 1040 px in current code. Keep Queue and Car mode accessible from the shell. |
 | Playback | Chapter and album context precede seek/time and transport. Play/pause is the dominant control. Speed, sleep, bookmarks, and queue stay secondary. Keep chapter context through buffering and failure. |
 
-Source of truth: [`player_theme.dart`](../lib/app/player_theme.dart), [`player_surfaces.dart`](../lib/shared/widgets/player_surfaces.dart), and [`bplayer_app.dart`](../lib/app/bplayer_app.dart). A later implementation should validate EN/简体中文, text scaling, high contrast, keyboard focus, and compact/medium/expanded layouts before changing the shipped UI.
+Source of truth: [`still_current_colors.dart`](../lib/app/still_current_colors.dart), [`player_theme.dart`](../lib/app/player_theme.dart), [`player_surfaces.dart`](../lib/shared/widgets/player_surfaces.dart), and [`bplayer_app.dart`](../lib/app/bplayer_app.dart).

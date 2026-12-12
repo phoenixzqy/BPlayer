@@ -183,10 +183,10 @@ void main() {
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-      expect(bar.selectedIndex, 1);
+      expect(bar.selectedIndex, 0);
       expect(
         bar.destinations.cast<NavigationDestination>().map((d) => d.label),
-        ['Discover', 'Library', 'Offline', 'History', 'Settings'],
+        ['Library', 'Discover', 'Offline', 'History', 'Settings'],
       );
       await tester.tap(find.text('Settings').last);
       await tester.pumpAndSettle();
@@ -195,8 +195,8 @@ void main() {
       final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
       expect(rail.selectedIndex, 4);
       expect(rail.destinations.map((d) => (d.label as Text).data), [
-        'Discover',
         'Library',
+        'Discover',
         'Offline',
         'History',
         'Settings',
@@ -294,7 +294,12 @@ void main() {
       final player = tester.getRect(find.byType(PlayerView));
       expect(rail.left, greaterThanOrEqualTo(shell.left));
       expect(player.right, lessThanOrEqualTo(shell.right));
-      expect(player.width, (width * 0.24).clamp(350.0, 480.0));
+      expect(player.width, (width * .55).clamp(560.0, 720.0));
+      expect(player.left, greaterThan(rail.right));
+      expect(
+        player.right,
+        lessThan(tester.getRect(find.byType(LibraryView)).left),
+      );
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
@@ -489,26 +494,20 @@ void main() {
             matching: find.byType(BrandMark),
           );
           expect(brand, findsOneWidget);
+          expect(tester.widget<BrandMark>(brand).variant, BrandVariant.symbol);
+          final appBar = tester.getRect(find.byType(AppBar));
+          final leftInset = tester.getRect(brand).left - appBar.left;
+          final trailing = size.width >= 1040
+              ? find.text('LISTEN, SIMPLY')
+              : find.byTooltip('Enter simple car mode');
           expect(
-            tester.widget<BrandMark>(brand).variant,
-            size.width < 600 ? BrandVariant.symbol : BrandVariant.television,
+            appBar.right - tester.getRect(trailing).right,
+            closeTo(leftInset, 1),
           );
-          final desktopHeaderBottom = find.byKey(
-            const ValueKey('desktop-header-bottom'),
+          expect(
+            find.byType(size.width < 600 ? NavigationBar : NavigationRail),
+            findsOneWidget,
           );
-          if (size.width < 600) {
-            expect(desktopHeaderBottom, findsNothing);
-          } else {
-            expect(desktopHeaderBottom, findsOneWidget);
-            expect(tester.getSize(desktopHeaderBottom).height, 12);
-            expect(
-              find.descendant(
-                of: desktopHeaderBottom,
-                matching: find.byType(Divider),
-              ),
-              findsOneWidget,
-            );
-          }
           expect(tester.takeException(), isNull);
           await services.library.create(
             '我的有声书 · A very long English audiobook title',
