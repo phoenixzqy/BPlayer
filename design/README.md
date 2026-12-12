@@ -2,19 +2,27 @@
 
 Open [`BPlayer-UI.fig`](BPlayer-UI.fig) in OpenPencil and start on **00 / Start here**. This is a design-only draft. The shipped app, themes, and navigation are unchanged.
 
-## Review the concepts
+## Review 潮汐 · Still Current
 
-The three directions start from the supplied desktop Library reference. Each keeps Import audio or video, Discover, New album, and Liked chapters discoverable. Each page has populated and empty Library artboards at desktop (1280 × 800) and compact (390 × 844) sizes. The empty state is the direct comparison to the reference; the populated state shows where the mini player or persistent listening pane fits when playback is active.
+Still Current is the only redesign direction in the file. It extends the tidal artwork, mineral surfaces, coral transport accent, and frosted playback controls across the app. **03 / 潮汐 design system** shows the editable color variables and control patterns. Text and icons share a vertically centered control row; rail and bottom-nav items share a centered icon/label stack. Actions use targets of at least 48 logical pixels.
 
-| Page | Direction | What to audit |
+The audit covers all 31 views and representative states in the [current UX archive](old/README.md), for **62 editable artboards** at 1280 × 800 desktop and 390 × 844 compact/mobile. Each review board has desktop on the left and compact on the right, with a matching name in the archive index.
+
+| OpenPencil page | Views | What to audit |
 | --- | --- | --- |
-| **03 / After Hours** | Immersive glass. The current chapter takes over the backdrop, with frosted desktop navigation and a floating player. | Does the artwork invite listening without making Import or the Library hard to find? |
-| **04 / Frequency** | Electric catalogue. An indexed collection, cobalt cover panel, and lime transport in a dedicated bottom dock. | Is this the fastest layout for finding and resuming an album? |
-| **05 / 潮汐 · Still Current** | Contemporary ink. A glass transport overlays a tidal scene, with the queue and collection separated into their own regions. | Does the player-first layout leave enough room for browsing? |
+| **04 / Library** | Populated and empty Library, album detail, Liked chapters, new album | Can users reach the collection and start playing without losing sight of Import? |
+| **05 / Discover** | Search and import, results, collection preview, Following, creator videos and playlists | Is preview clearly separated from importing into the local library? |
+| **06 / Player & queue** | Now playing, buffering, playback failure, queue | Do chapter context and the primary transport stay stable across states? |
+| **07 / Bookmarks** | Saved bookmarks, empty, removal failure, scrolled removal failure | Can users retry without losing their place? |
+| **08 / Car & video** | Car mode, inline video, fullscreen video | Do the controls suit each mode without adding clutter? |
+| **09 / Offline** | Saved album overview and per-chapter details | Is it clear what’s saved, paused, or missing? |
+| **10 / History** | Album resume and timeline | Are the two views distinct and is their relationship clear? |
+| **11 / Settings & data** | Settings, backup and restore, failure logs | Are account, privacy, and recovery actions easy to find? |
+| **12 / Sign-in** | Signed out and waiting for QR scan | Does the gate explain what stays on the device? |
 
-The OpenPencil layers, typography, color variables, and glass effects are editable. Artwork is original procedural imagery placed in replaceable image fills; the BPlayer symbol is the existing repository asset. Concept fonts are Ubuntu Sans, Ubuntu Sans Mono, and Noto Sans CJK SC. The baseline uses Liberation Sans/Serif/Mono. The mockups are static: keyboard traversal, screen-reader semantics, large text, motion, and native playback are not demonstrated by the `.fig`.
+Typography, color variables, and glass effects are editable. The original tidal artwork is in replaceable image fills, and the BPlayer symbol is the existing repository asset. Fonts are Ubuntu Sans, Ubuntu Sans Mono, and Noto Sans CJK SC; the baseline uses Liberation Sans/Serif/Mono. The static mockups don’t demonstrate keyboard traversal, screen-reader behavior, large text, motion, or native playback. The QR artwork is illustrative and cannot sign anyone in.
 
-This round uses the project-local [Huashu Design skill](../.github/skills/huashu-design/SKILL.md) for contrasting directions and rendered review. The visual effects are prototype treatments, not a runtime decision: measure the cost of backdrop blur on compact devices and provide an opaque equivalent before shipping it.
+Rendered review follows the project-local [Huashu Design skill](../.github/skills/huashu-design/SKILL.md). The visual effects are design treatments, not a runtime decision: measure the cost of backdrop blur on compact devices and provide an opaque equivalent before shipping it.
 
 ## Current design system
 
