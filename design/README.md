@@ -8,11 +8,13 @@ The three directions start from the supplied desktop Library reference. Each kee
 
 | Page | Direction | What to audit |
 | --- | --- | --- |
-| **03 / Margin Notes** | Modern editorial. Warm paper, oxblood controls, and serif headings. | Do the headline and artwork make the app feel welcoming without competing with import or playback? |
-| **04 / 山水之间 · Ink & Stillness** | 中国水墨风. Muted ink-wash mountains, negative space, and a vermilion accent. | Does the artwork feel distinctive while keeping actions and chapters easy to scan? The bilingual heading demonstrates hierarchy, not a localization decision. |
-| **05 / Night Signal** | Dark neo-brutalism. Cobalt panels, square corners, and high-contrast lime actions. | Does the strong focus on transport still feel comfortable for long listening sessions? |
+| **03 / After Hours** | Immersive glass. The current chapter takes over the backdrop, with frosted desktop navigation and a floating player. | Does the artwork invite listening without making Import or the Library hard to find? |
+| **04 / Frequency** | Electric catalogue. An indexed collection, cobalt cover panel, and lime transport in a dedicated bottom dock. | Is this the fastest layout for finding and resuming an album? |
+| **05 / 潮汐 · Still Current** | Contemporary ink. A glass transport overlays a tidal scene, with the queue and collection separated into their own regions. | Does the player-first layout leave enough room for browsing? |
 
-The screens are editable, including typography, artwork, and semantic colors. Display fonts are Liberation Sans/Serif/Mono and Noto Sans CJK SC. Install them locally for faithful editing if OpenPencil reports a fallback. The mockups are static: keyboard traversal, screen-reader semantics, large text, motion, and native playback are not demonstrated by the `.fig`.
+The OpenPencil layers, typography, color variables, and glass effects are editable. Artwork is original procedural imagery placed in replaceable image fills; the BPlayer symbol is the existing repository asset. Concept fonts are Ubuntu Sans, Ubuntu Sans Mono, and Noto Sans CJK SC. The baseline uses Liberation Sans/Serif/Mono. The mockups are static: keyboard traversal, screen-reader semantics, large text, motion, and native playback are not demonstrated by the `.fig`.
+
+This round uses the project-local [Huashu Design skill](../.github/skills/huashu-design/SKILL.md) for contrasting directions and rendered review. The visual effects are prototype treatments, not a runtime decision: measure the cost of backdrop blur on compact devices and provide an opaque equivalent before shipping it.
 
 ## Current design system
 
