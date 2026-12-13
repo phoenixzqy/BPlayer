@@ -220,7 +220,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Cache & storage'), findsOneWidget);
+      expect(find.text('Storage'), findsOneWidget);
+      expect(find.text('Measure storage'), findsNothing);
+      expect(find.text('Clear all downloads'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
         find.text('Clear cache'),

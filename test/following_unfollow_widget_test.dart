@@ -79,7 +79,7 @@ void main() {
           -200,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
+        expect(tester.widget<IconButton>(action).onPressed, isNotNull);
         expect(error, findsNothing);
         expect(fixture.controller.selected, creator);
         expect(fixture.controller.relation, CreatorRelation.notFollowing);
@@ -122,9 +122,9 @@ void main() {
         expect(action, findsOneWidget);
         expect(fixture.controller.selected, second);
         expect(fixture.controller.relation, CreatorRelation.following);
-        expect(tester.widget<OutlinedButton>(action).onPressed, isNotNull);
+        expect(tester.widget<IconButton>(action).onPressed, isNotNull);
         expect(
-          find.text(locale == 'en' ? 'Retry follow status' : '重试关注状态'),
+          find.byTooltip(locale == 'en' ? 'Retry follow status' : '重试关注状态'),
           findsNothing,
         );
         expect(tester.takeException(), isNull);

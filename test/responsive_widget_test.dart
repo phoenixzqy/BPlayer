@@ -1,3 +1,4 @@
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'dart:async';
 
 import 'package:bplayer/app/bplayer_app.dart';
@@ -192,7 +193,9 @@ void main() {
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(1280, 800);
       await tester.pumpAndSettle();
-      final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      final rail = tester.widget<TideNavigationRail>(
+        find.byType(TideNavigationRail),
+      );
       expect(rail.selectedIndex, 4);
       expect(rail.destinations.map((d) => (d.label as Text).data), [
         'Library',
@@ -290,7 +293,7 @@ void main() {
         tester.getSize(find.byType(LibraryView)).width,
         lessThanOrEqualTo(1000),
       );
-      final rail = tester.getRect(find.byType(NavigationRail));
+      final rail = tester.getRect(find.byType(TideNavigationRail));
       final player = tester.getRect(find.byType(PlayerView));
       expect(rail.left, greaterThanOrEqualTo(shell.left));
       expect(player.right, lessThanOrEqualTo(shell.right));
@@ -431,8 +434,8 @@ void main() {
       await tester.pumpAndSettle();
       final heading = switch (destination) {
         AppDestination.library => 'A little space to listen.',
-        AppDestination.discover => 'Find your next chapter',
-        AppDestination.offline => 'Keep a chapter close',
+        AppDestination.discover => 'Search or paste a source',
+        AppDestination.offline => 'Storage',
         AppDestination.settings => 'Make yourself at home',
         AppDestination.history => 'Listening history',
         AppDestination.player => 'Now playing',
@@ -443,6 +446,33 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(services.close);
     }
+  });
+  testWidgets('desktop header centers branding and actions on the same line', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = fixture();
+    await tester.pumpWidget(BPlayerApp(services: services));
+    await tester.pumpAndSettle();
+    final panel = tester.getRect(
+      find.byKey(const ValueKey('desktop-header-panel')),
+    );
+    final brand = tester.getCenter(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(BrandMark),
+      ),
+    );
+    final action = tester.getCenter(
+      find.byKey(const ValueKey('open-queue-toolbar')),
+    );
+    expect(brand.dy, closeTo(panel.center.dy, .5));
+    expect(action.dy, closeTo(panel.center.dy, .5));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
   });
   testWidgets('a 500-chapter album builds only visible rows', (tester) async {
     final services = fixture();
@@ -505,7 +535,7 @@ void main() {
             closeTo(leftInset, 1),
           );
           expect(
-            find.byType(size.width < 600 ? NavigationBar : NavigationRail),
+            find.byType(size.width < 600 ? NavigationBar : TideNavigationRail),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
@@ -536,7 +566,7 @@ void main() {
           expect(tester.takeException(), isNull);
           if (size.width < 1040) {
             expect(find.byType(NavigationBar), findsNothing);
-            expect(find.byType(NavigationRail), findsNothing);
+            expect(find.byType(TideNavigationRail), findsNothing);
             await tester.tap(find.byTooltip('Close player'));
             await tester.pumpAndSettle();
           }

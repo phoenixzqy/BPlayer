@@ -44,10 +44,10 @@ void main() {
           (path) => path.startsWith('assets/branding/'),
         ),
         unorderedEquals([
-          'assets/branding/symbol.png',
-          'assets/branding/wordmark-tv.png',
-          'assets/branding/wordmark-stacked.png',
-          'assets/branding/wordmark-play.png',
+          'assets/branding/undertow-symbol-light.png',
+          'assets/branding/undertow-symbol-dark.png',
+          'assets/branding/undertow-lockup-light.png',
+          'assets/branding/undertow-lockup-dark.png',
         ]),
       );
       final demos = manifest.listAssets().where(

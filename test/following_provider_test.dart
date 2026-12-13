@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:bplayer/core/following.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
-import 'package:bplayer/infrastructure/bilibili/bilibili_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_creator_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_creator_relation_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_following_catalog.dart';
@@ -389,14 +388,10 @@ void main() {
         api,
         signer,
       ).creatorCollections('42', page: 26);
-      final shared = await BilibiliCatalog(
-        api,
-        signer,
-      ).collections('42', page: 26);
       expect(result.hasMore, isTrue);
       expect(
         result.collections.single.source,
-        shared.collections.single.source,
+        'https://space.bilibili.com/42/lists/520?type=season',
       );
       expect(adapter.requests.last.uri.queryParameters['page_num'], '26');
     },

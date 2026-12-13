@@ -34,7 +34,7 @@ class SessionView extends StatelessWidget {
       children: [
         Row(
           children: [
-            const BrandMark(variant: BrandVariant.stacked, width: 92),
+            const BrandMark(variant: BrandVariant.lockup, width: 108),
             const SizedBox(width: 16),
             Expanded(
               child: Text(

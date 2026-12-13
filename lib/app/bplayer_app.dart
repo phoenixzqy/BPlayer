@@ -16,6 +16,7 @@ import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
 import '../shared/widgets/content_width.dart';
 import '../shared/widgets/brand_mark.dart';
+import '../shared/widgets/tide_navigation_rail.dart';
 import '../shared/widgets/tide_surface.dart';
 import '../l10n/l10n.dart';
 import 'services.dart';
@@ -331,11 +332,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             }
             final compact = constraints.maxWidth < 600;
             final expanded = constraints.maxWidth >= 1040;
-            final playerRailWidth = (constraints.maxWidth * 0.24).clamp(
-              350.0,
-              480.0,
-            );
             final immersive = queueVisible || (playerVisible && !expanded);
+            final workspaceWidth = expanded && !immersive
+                ? constraints.maxWidth.clamp(0.0, 1632.0)
+                : constraints.maxWidth;
+            final workspaceInset = (constraints.maxWidth - workspaceWidth) / 2;
+            final playerRailWidth = (workspaceWidth * 0.24).clamp(350.0, 480.0);
             final listeningFirst =
                 expanded &&
                 section == AppDestination.library &&
@@ -343,7 +345,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             final playerPane = SizedBox(
               key: const ValueKey('listening-pane'),
               width: listeningFirst
-                  ? (constraints.maxWidth * .55).clamp(560.0, 720.0)
+                  ? (workspaceWidth * .44).clamp(440.0, 640.0)
                   : playerRailWidth,
               child: TidePanel(
                 child: PlayerView(
@@ -367,6 +369,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ),
               DiscoveryHub(
                 key: _discoveryKey,
+                active:
+                    section == AppDestination.discover &&
+                    !playerVisible &&
+                    !immersive,
                 discovery: services.discovery,
                 library: services.library,
                 player: services.player,
@@ -379,6 +385,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ),
               DownloadView(
                 downloads: services.downloads,
+                active:
+                    section == AppDestination.offline &&
+                    !playerVisible &&
+                    !immersive,
                 library: services.library,
                 cache: services.cache,
                 player: services.player,
@@ -398,15 +408,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               },
               child: ColoredBox(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: SizedBox(
-                  width: double.infinity,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: workspaceInset),
                   child: Scaffold(
                     appBar: AppBar(
                       flexibleSpace: compact || immersive
                           ? null
                           : const Padding(
-                              padding: EdgeInsets.fromLTRB(16, 5, 16, 0),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 2.5,
+                              ),
                               child: TidePanel(
+                                key: ValueKey('desktop-header-panel'),
                                 radius: 18,
                                 child: SizedBox.expand(),
                               ),
@@ -487,14 +501,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             if (!compact && !immersive) ...[
                               TidePanel(
                                 radius: 18,
-                                child: NavigationRail(
-                                  scrollable: constraints.maxHeight < 600,
+                                child: TideNavigationRail(
                                   selectedIndex: browsingDestinations.indexOf(
                                     section,
                                   ),
                                   onDestinationSelected: (index) =>
                                       navigate(browsingDestinations[index]),
-                                  labelType: NavigationRailLabelType.all,
                                   destinations: [
                                     for (final destination
                                         in browsingDestinations)
@@ -516,6 +528,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             Expanded(
                               key: const ValueKey('main-content'),
                               child: ContentWidth(
+                                maxWidth: expanded && !immersive
+                                    ? double.infinity
+                                    : 1000,
                                 child: Column(
                                   children: [
                                     Expanded(

@@ -15,6 +15,9 @@ class HistoryController extends ChangeNotifier {
   List<AlbumHistoryEntry> albums = const [];
   List<PlaybackHistoryEntry> timeline = const [];
   bool loading = false;
+  bool _paging = false;
+  bool get loadingMore => loading && _paging;
+  bool get pageFailed => _paging && errorMessage != null;
   bool hasMore = false;
   String? error;
   AppMessage? errorMessage;
@@ -36,6 +39,7 @@ class HistoryController extends ChangeNotifier {
       return;
     }
     loading = true;
+    _paging = false;
     error = null;
     errorMessage = null;
     notifyListeners();
@@ -71,6 +75,7 @@ class HistoryController extends ChangeNotifier {
       return;
     }
     loading = true;
+    _paging = true;
     error = null;
     errorMessage = null;
     notifyListeners();

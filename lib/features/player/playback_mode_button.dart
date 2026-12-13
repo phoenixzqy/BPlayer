@@ -15,10 +15,12 @@ class PlaybackModeButton extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.iconOnly = false,
   });
   final PlaybackMode value;
   final ValueChanged<PlaybackMode> onChanged;
   final bool enabled;
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<PlaybackMode>(
@@ -34,20 +36,27 @@ class PlaybackModeButton extends StatelessWidget {
           child: Text(playbackModeLabel(context, mode)),
         ),
     ],
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Wrap(
-        spacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Icon(switch (value) {
-            PlaybackMode.sequential => Icons.playlist_play,
-            PlaybackMode.listLoop => Icons.repeat,
-            PlaybackMode.shuffle => Icons.shuffle,
-          }),
-          Text(playbackModeLabel(context, value)),
-        ],
-      ),
-    ),
+    icon: iconOnly
+        ? Icon(_icon(value), semanticLabel: playbackModeLabel(context, value))
+        : null,
+    child: iconOnly
+        ? null
+        : Padding(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Icon(_icon(value)),
+                Text(playbackModeLabel(context, value)),
+              ],
+            ),
+          ),
   );
+
+  IconData _icon(PlaybackMode mode) => switch (mode) {
+    PlaybackMode.sequential => Icons.playlist_play,
+    PlaybackMode.listLoop => Icons.repeat,
+    PlaybackMode.shuffle => Icons.shuffle,
+  };
 }

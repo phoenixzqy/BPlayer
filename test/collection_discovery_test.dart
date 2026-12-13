@@ -1,6 +1,7 @@
 // Sanitized community collection.md response shapes reviewed 2026-09-20.
 import 'dart:async';
 import 'dart:io';
+
 import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/catalog.dart';
 import 'package:bplayer/core/contracts.dart';
@@ -13,11 +14,14 @@ import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_catalog.dart';
+import 'package:bplayer/infrastructure/bilibili/bilibili_creator_catalog.dart';
 import 'package:bplayer/infrastructure/bilibili/wbi_signer.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'bilibili_contract_test.dart'
     show FixtureAdapter, response, videoData, bv, navData;
 import 'support/fakes.dart';
@@ -140,7 +144,104 @@ class RelatedDiscoveryFixture extends DiscoveryFixture
   }
 }
 
+class PagedVideoFixture extends DiscoveryFixture {
+  PagedVideoFixture({this.firstPageLength = 20});
+
+  final int firstPageLength;
+  final videoPages = <int>[];
+  final secondPage = Completer<SearchPage>();
+
+  @override
+  Future<SearchPage> search(String query, {int page = 1}) async {
+    videoPages.add(page);
+    if (page == 2) return secondPage.future;
+    return SearchPage(
+      List.generate(
+        firstPageLength,
+        (index) => Track(
+          id: 'video-$index',
+          title: 'Video result $index',
+          kind: SourceKind.demo,
+          source: 'fixture-$index',
+        ),
+      ),
+      hasMore: true,
+    );
+  }
+}
+
 void main() {
+  for (final sparse in [false, true]) {
+    testWidgets('scroll appends video results once, sparse: $sparse', (
+      tester,
+    ) async {
+      tester.view.physicalSize = sparse
+          ? const Size(1280, 800)
+          : const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final catalog = PagedVideoFixture(firstPageLength: sparse ? 0 : 20);
+      final controller = DiscoveryController(live: catalog);
+      final library = LibraryController(MemoryLibrary(), FakePicker());
+      addTearDown(controller.dispose);
+      addTearDown(library.dispose);
+      await controller.search('book');
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: DiscoveryView(
+              discovery: controller,
+              library: library,
+              onImported: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final viewport = find.byKey(const PageStorageKey('discovery-search'));
+      expect(catalog.videoPages, [1]);
+      if (sparse) {
+        final wheel = PointerScrollEvent(
+          position: tester.getCenter(viewport),
+          scrollDelta: const Offset(0, 100),
+        );
+        await tester.sendEventToBinding(wheel);
+        await tester.sendEventToBinding(wheel);
+      } else {
+        await tester.scrollUntilVisible(
+          find.text('Video result 19'),
+          200,
+          scrollable: find.descendant(
+            of: viewport,
+            matching: find.byType(Scrollable),
+          ),
+        );
+      }
+      await tester.pump();
+      expect(catalog.videoPages, [1, 2]);
+      expect(find.text('Load next page'), findsNothing);
+      catalog.secondPage.complete(
+        const SearchPage([
+          Track(
+            id: 'page-two',
+            title: 'Page two video',
+            kind: SourceKind.demo,
+            source: 'page-two',
+          ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.results, hasLength(sparse ? 1 : 21));
+      expect(controller.results.last.title, 'Page two video');
+      if (!sparse) expect(controller.results.first.title, 'Video result 0');
+      expect(controller.hasMore, isFalse);
+      expect(catalog.videoPages, [1, 2]);
+    });
+  }
+
   test(
     'documented ugc_season is a linked collection, absent is not fabricated',
     () async {
@@ -198,32 +299,38 @@ void main() {
   );
 
   test(
-    'keyword results discover actual collections in explicit batches of five',
+    'keyword tabs cache independent pagination and resolve actual collections',
     () async {
       final catalog = RelatedDiscoveryFixture();
-      final controller = DiscoveryController(live: catalog);
+      var now = DateTime.utc(2026);
+      final controller = DiscoveryController(live: catalog, now: () => now);
       addTearDown(controller.dispose);
       await controller.search('有声小说');
       expect(catalog.inspected, isEmpty);
-      await controller.findRelatedCollections();
+      await controller.selectResults(DiscoveryMode.collections);
       expect(catalog.inspected, ['0', '1', '2', '3', '4']);
-      expect(controller.relatedChecked, 5);
-      expect(controller.relatedCollections, hasLength(2));
+      expect(controller.collectionResults, hasLength(2));
+      await controller.selectResults(DiscoveryMode.videos);
+      expect(controller.results, hasLength(12));
+      await controller.selectResults(DiscoveryMode.collections);
+      expect(catalog.inspected, hasLength(5));
       catalog.failAt = 5;
-      await controller.findRelatedCollections();
-      expect(controller.relatedChecked, 5);
+      await controller.search(controller.query, more: true);
+      expect(controller.collectionResults, hasLength(2));
       expect(controller.errorMessage!.key, MessageKey.riskRejected);
       catalog.failAt = null;
-      await controller.findRelatedCollections();
-      expect(controller.relatedChecked, 10);
-      expect(controller.relatedCollections, hasLength(3));
-      await controller.findRelatedCollections();
-      expect(controller.relatedChecked, 12);
-      expect(controller.relatedCollections, hasLength(4));
-      expect(controller.hasRelatedVideos, isFalse);
-      await controller.search('other');
-      expect(controller.relatedCollections, isEmpty);
-      expect(controller.relatedChecked, 0);
+      await controller.search(controller.query, more: true);
+      expect(controller.collectionResults, hasLength(3));
+      await controller.search(controller.query, more: true);
+      expect(controller.collectionResults, hasLength(4));
+      expect(controller.hasMore, isFalse);
+      now = now.add(const Duration(minutes: 5));
+      await controller.search(controller.query);
+      expect(controller.collectionResults, hasLength(2));
+      expect(catalog.inspected, hasLength(18));
+      await controller.submit('other');
+      expect(controller.collectionResults, isEmpty);
+      expect(controller.mode, DiscoveryMode.videos);
     },
   );
 
@@ -239,7 +346,7 @@ void main() {
     addTearDown(controller.dispose);
     addTearDown(library.dispose);
     await controller.search('有声小说');
-    await controller.findRelatedCollections();
+    await controller.selectResults(DiscoveryMode.collections);
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -262,7 +369,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.textContaining('This is not a global playlist search.'),
-      findsOneWidget,
+      findsNothing,
     );
     await tester.scrollUntilVisible(
       find.text('Actual linked collection 0'),
@@ -270,15 +377,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Actual linked collection 0'), findsOneWidget);
-    expect(find.text('Find collections linked to videos'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.scrollUntilVisible(
-      find.text('Collections linked to 5 checked videos'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Collections linked to 5 checked videos'), findsOneWidget);
+    expect(find.text('Find collections linked to videos'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -370,8 +469,10 @@ void main() {
     () async {
       final adapter = FixtureAdapter((_) => response(collectionData()));
       final api = BilibiliApi(Dio()..httpClientAdapter = adapter);
-      final catalog = BilibiliCatalog(api, WbiSigner(api));
-      final first = await catalog.collections('https://space.bilibili.com/42');
+      final catalog = BilibiliCreatorCatalog(api, WbiSigner(api));
+      final first = await catalog.creatorCollections(
+        'https://space.bilibili.com/42',
+      );
       expect(first.collections.map((item) => item.kind), CollectionKind.values);
       expect(
         first.collections.first.source,
@@ -380,7 +481,10 @@ void main() {
       expect(first.collections.first.cover, cover);
       expect(first.collections.last.cover!.uri.scheme, 'https');
       expect(first.hasMore, isTrue);
-      expect((await catalog.collections('42', page: 2)).hasMore, isFalse);
+      expect(
+        (await catalog.creatorCollections('42', page: 2)).hasMore,
+        isFalse,
+      );
       expect(adapter.requests.first.path, contains('/seasons_series_list'));
       expect(adapter.requests.first.uri.queryParameters, {
         'mid': '42',
@@ -395,7 +499,7 @@ void main() {
         'https://space.bilibili.com:8443/42',
       ]) {
         await expectLater(
-          catalog.collections(input),
+          catalog.creatorCollections(input),
           throwsA(isA<AppFailure>()),
         );
       }
@@ -412,7 +516,7 @@ void main() {
       ]) {
         final api = BilibiliApi(Dio()..httpClientAdapter = adapter);
         await expectLater(
-          BilibiliCatalog(api, WbiSigner(api)).collections('42'),
+          BilibiliCreatorCatalog(api, WbiSigner(api)).creatorCollections('42'),
           throwsA(isA<AppFailure>()),
         );
       }
@@ -469,8 +573,7 @@ void main() {
       controller.setMode(DiscoveryMode.collections);
       expect(controller.results, isEmpty);
       await controller.search('42');
-      controller.setFilter('next');
-      expect(controller.visibleCollections, isEmpty);
+      expect(controller.collectionResults, hasLength(20));
       expect(controller.hasMore, isTrue);
       catalog.fail = true;
       await controller.search('42', more: true);
@@ -478,7 +581,7 @@ void main() {
       catalog.fail = false;
       await controller.search('42', more: true);
       expect(catalog.pages, [1, 2, 2]);
-      expect(controller.visibleCollections, hasLength(20));
+      expect(controller.collectionResults, hasLength(40));
       expect(controller.hasMore, isFalse);
       await controller.import('source');
       expect(controller.previewCover, cover);
@@ -486,7 +589,6 @@ void main() {
       controller.setMode(DiscoveryMode.videos);
       expect(controller.previewCover, isNull);
       expect(controller.collectionResults, isEmpty);
-      expect(controller.filter, isEmpty);
       final demos = DiscoveryController(live: catalog, demo: catalog);
       addTearDown(demos.dispose);
       demos.provider(true);
@@ -566,7 +668,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final controller = DiscoveryController(live: DiscoveryFixture())
+      final catalog = DiscoveryFixture();
+      final controller = DiscoveryController(live: catalog)
         ..setMode(DiscoveryMode.collections);
       final library = LibraryController(MemoryLibrary(), FakePicker());
       addTearDown(controller.dispose);
@@ -592,7 +695,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Creator UID or profile URL'), findsOneWidget);
+      expect(find.text('Creator UID or profile URL'), findsNothing);
       expect(find.text('DEMO'), findsNothing);
       expect(find.byType(ListTile).evaluate().length, lessThan(20));
       expect(tester.takeException(), isNull);
@@ -602,8 +705,31 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
+      final search = find.byType(TextField);
+      final tabs = find.byType(SegmentedButton<DiscoveryMode>);
+      final list = find.byKey(const PageStorageKey('discovery-search'));
+      final searchBounds = tester.getRect(search);
+      final tabBounds = tester.getRect(tabs);
+      await tester.drag(list, const Offset(0, -480));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(search), searchBounds);
+      expect(tester.getRect(tabs), tabBounds);
+      expect(tester.getRect(list).top, greaterThanOrEqualTo(tabBounds.bottom));
+      expect(find.text('First 0 很长的有声读物合集').hitTestable(), findsNothing);
       expect(find.byType(ListTile), findsWidgets);
       expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('Next 0 很长的有声读物合集'),
+        270,
+        scrollable: find.descendant(
+          of: list,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(catalog.pages, [1, 2]);
+      expect(controller.collectionResults, hasLength(40));
+      expect(tester.getRect(search), searchBounds);
+      expect(tester.getRect(tabs), tabBounds);
     });
   }
 }

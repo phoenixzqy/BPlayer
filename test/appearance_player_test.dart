@@ -1,3 +1,4 @@
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'dart:async';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
@@ -5,6 +6,7 @@ import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/car_player_view.dart';
 import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/features/session/session_view.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -255,7 +257,10 @@ void main() {
           await tester.scrollUntilVisible(
             find.byType(DropdownButtonFormField<AppBrightness>).hitTestable(),
             180,
-            scrollable: find.byType(Scrollable).first,
+            scrollable: find.descendant(
+              of: find.byType(SessionView),
+              matching: find.byType(Scrollable),
+            ),
           );
           await tester.tap(find.byType(DropdownButtonFormField<AppBrightness>));
           await tester.pumpAndSettle();
@@ -305,7 +310,7 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.byType(CarPlayerView), findsOneWidget);
         expect(find.byType(NavigationBar), findsNothing);
-        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(TideNavigationRail), findsNothing);
         expect(find.byType(Slider), findsOneWidget);
         expect(find.byType(Scrollable), findsOneWidget);
         expect(find.text(longTitle), findsOneWidget);

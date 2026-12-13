@@ -5,7 +5,9 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageColor
+
+from .generate_platform_icons import ANDROID_DENSITIES, BACKGROUND, foreground, tile
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,22 +33,11 @@ class PlatformIconsTest(unittest.TestCase):
                         self.assertEqual(image.size, (size, size))
                         if platform == "ios":
                             self.assertEqual(image.mode, "RGB")
-            # A catalog full of correctly sized Flutter placeholders must fail.
             name = ("Icon-App-1024x1024@1x.png" if platform == "ios"
                     else "app_icon_1024.png")
             with Image.open(directory / name) as image:
-                with Image.open(ROOT / "assets/branding/icon-master.png") as master:
-                    self.assertEqual(
-                        image.convert("RGB").getpixel((512, 512)),
-                        master.convert("RGB").getpixel((512, 512)),
-                    )
-                    if platform == "ios":
-                        expected = Image.new("RGB", master.size, "#252b37")
-                        expected.paste(master, (0, 0), master)
-                        self.assertIsNone(
-                            ImageChops.difference(image, expected).getbbox(),
-                            "iOS compositing must preserve every alpha edge",
-                        )
+                expected = tile(1024, rounded=platform == "macos")
+                self.assertIsNone(ImageChops.difference(image, expected).getbbox(alpha_only=False))
 
     def test_android_legacy_and_adaptive(self):
         directory = ROOT / "android/app/src/main"
@@ -54,19 +45,22 @@ class PlatformIconsTest(unittest.TestCase):
         self.assertEqual(manifest.find("application").get(ANDROID + "icon"),
                          "@mipmap/ic_launcher")
         resources = directory / "res"
-        densities = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
         adaptive = ET.parse(resources / "mipmap-anydpi-v26/ic_launcher.xml")
+        self.assertEqual(adaptive.find("background").get(ANDROID + "drawable"),
+                         "@color/ic_launcher_background")
         inset = adaptive.find("foreground/inset")
         self.assertIsNotNone(inset)
         self.assertEqual(inset.get(ANDROID + "drawable"),
                          "@drawable/ic_launcher_foreground")
         padding = float(inset.get(ANDROID + "inset").removesuffix("%")) / 100
-        for density, scale in densities.items():
+        for density, scale in ANDROID_DENSITIES.items():
             with self.subTest(density=density):
                 with Image.open(resources / f"mipmap-{density}/ic_launcher.png") as image:
                     self.assertEqual(image.size, (round(48 * scale),) * 2)
                 with Image.open(resources / f"drawable-{density}/ic_launcher_foreground.png") as image:
                     self.assertEqual(image.size, (round(108 * scale),) * 2)
+                    expected = foreground(1024).resize(image.size, Image.Resampling.LANCZOS)
+                    self.assertIsNone(ImageChops.difference(image, expected).getbbox(alpha_only=False))
                     bounds = image.getchannel("A").getbbox()
                     effective = [padding * 108 + v / scale * (1 - 2 * padding)
                                  for v in bounds]
@@ -75,7 +69,7 @@ class PlatformIconsTest(unittest.TestCase):
                     self.assertGreaterEqual(effective[2] - effective[0], 48)
         background = ET.parse(resources / "values/colors.xml").find(
             "color[@name='ic_launcher_background']")
-        self.assertEqual(background.text.lower(), "#252b37")
+        self.assertEqual(background.text, BACKGROUND)
 
     def test_windows_icon_contains_small_and_large_frames(self):
         with Image.open(ROOT / "windows/runner/resources/app_icon.ico") as image:
@@ -90,6 +84,7 @@ class PlatformIconsTest(unittest.TestCase):
         with Image.open(directory / "favicon.png") as favicon:
             self.assertEqual(favicon.size, (32, 32))
         manifest = json.loads((directory / "manifest.json").read_text())
+        self.assertEqual(manifest["theme_color"], BACKGROUND)
         self.assertEqual(len(manifest["icons"]), 4)
         for entry in manifest["icons"]:
             with self.subTest(icon=entry["src"]):
@@ -98,10 +93,11 @@ class PlatformIconsTest(unittest.TestCase):
                     self.assertEqual(image.size, (size, size))
                     if entry.get("purpose") == "maskable":
                         self.assertEqual(image.mode, "RGB")
+                        background = ImageColor.getrgb(BACKGROUND)
                         pixels = image.load()
                         for y in range(size):
                             for x in range(size):
-                                if pixels[x, y] != (37, 43, 55):
+                                if pixels[x, y] != background:
                                     radius = ((x - size / 2) ** 2 +
                                               (y - size / 2) ** 2) ** .5
                                     self.assertLessEqual(radius, size * .4)

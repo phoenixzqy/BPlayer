@@ -1,3 +1,4 @@
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/media.dart';
@@ -9,6 +10,7 @@ import 'package:bplayer/features/discovery/discovery_hub.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/app_fixture.dart';
 import 'support/fakes.dart';
 import 'support/video_fakes.dart';
@@ -202,6 +204,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final searchField = find.byType(TextField);
+    final searchBounds = tester.getRect(searchField);
     await tester.scrollUntilVisible(
       find.text('Following return 19'),
       200,
@@ -212,6 +216,7 @@ void main() {
           )
           .first,
     );
+    expect(tester.getRect(searchField), searchBounds);
     final before = tester
         .state<ScrollableState>(
           find
@@ -231,6 +236,19 @@ void main() {
           .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Following'))
           .selected,
       isTrue,
+    );
+    final filter = find.byType(TextFormField);
+    final filterBounds = tester.getRect(filter);
+    final followingList = find.descendant(
+      of: find.byType(FollowingView),
+      matching: find.byType(CustomScrollView),
+    );
+    await tester.drag(followingList, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(filter), filterBounds);
+    expect(
+      tester.getRect(followingList).top,
+      greaterThanOrEqualTo(filterBounds.bottom),
     );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -319,7 +337,7 @@ void main() {
     expect(following.videos, hasLength(30));
     expect(catalog.relationReads, isEmpty);
     expect(find.text('Reader 42'), findsWidgets);
-    expect(find.text('Sign in to follow'), findsOneWidget);
+    expect(find.byTooltip('Sign in to follow'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -499,7 +517,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(PlayerQueue), findsOneWidget);
         expect(find.byType(PlayerView), findsNothing);
-        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(TideNavigationRail), findsNothing);
         expect(services.player.isPlaying, isTrue);
       }
       await tester.binding.handlePopRoute();

@@ -26,15 +26,18 @@ class DelayedLogout implements SessionGateway {
 
 void main() {
   late FixtureAccount account;
+  late DateTime now;
   late FollowingFixtureCatalog catalog;
   late FollowingController controller;
   setUp(() {
     account = FixtureAccount();
+    now = DateTime.utc(2026);
     catalog = FollowingFixtureCatalog();
     controller = FollowingController(
       following: catalog,
       creators: catalog,
       account: account,
+      now: () => now,
     );
   });
   tearDown(() {
@@ -88,15 +91,15 @@ void main() {
       );
 
       expect(controller.videos, hasLength(30));
-      await controller.loadCreator(page: 2);
-      expect(controller.videos, hasLength(1));
+      await controller.loadNextCreator();
+      expect(controller.videos, hasLength(31));
       expect(controller.creatorHasMore, isFalse);
       await controller.setContent(CreatorContent.collections);
       expect(controller.videos, isEmpty);
       expect(controller.collections, hasLength(20));
       expect(controller.creatorPage, 1);
-      await controller.loadCreator(page: 2);
-      expect(controller.collections, hasLength(1));
+      await controller.loadNextCreator();
+      expect(controller.collections, hasLength(21));
       expect(catalog.videoPages, [('42', 1), ('42', 2)]);
       expect(catalog.collectionPages, [('42', 1), ('42', 2)]);
       catalog.creatorFailure = const AppFailure.localized(
@@ -104,8 +107,38 @@ void main() {
       );
       await controller.loadCreator();
       expect(controller.creatorPage, 2);
-      expect(controller.collections, hasLength(1));
+      expect(controller.collections, hasLength(21));
       expect(controller.creatorError!.key, MessageKey.networkFailed);
+    },
+  );
+
+  test(
+    'creator re-entry shows cached pages and syncs only after five minutes',
+    () async {
+      const creator = FollowedCreator(id: '42', name: 'Reader');
+      await controller.openCreator(creator);
+      await controller.loadNextCreator();
+      controller.backToFollowing();
+      now = now.add(const Duration(minutes: 4));
+      await controller.openCreator(creator);
+      expect(controller.videos, hasLength(31));
+      expect(catalog.videoPages, [('42', 1), ('42', 2)]);
+
+      final fresh = Completer<CreatorVideoPage>();
+      catalog.delayedVideos = (_, _) => fresh.future;
+      final firstPage = controller.videos.take(30).toList();
+      controller.backToFollowing();
+      now = now.add(const Duration(minutes: 1));
+      final opening = controller.openCreator(creator);
+      expect(controller.loadingCreator, isTrue);
+      expect(controller.videos, hasLength(31));
+      fresh.complete(CreatorVideoPage(firstPage, page: 1, total: 31));
+      await opening;
+      expect(controller.videos, hasLength(31));
+      expect(controller.creatorPage, 2);
+      expect(catalog.videoPages, [('42', 1), ('42', 2), ('42', 1)]);
+      account.change(false);
+      expect(controller.videos, isEmpty);
     },
   );
 

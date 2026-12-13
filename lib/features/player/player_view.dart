@@ -28,17 +28,20 @@ class _StageLabel extends StatelessWidget {
 }
 
 class _StageTitle extends StatelessWidget {
-  const _StageTitle(this.title);
+  const _StageTitle(this.title, {this.dense = false});
   final String title;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) => Text(
     title,
-    maxLines: 3,
+    maxLines: dense ? 2 : 3,
     overflow: TextOverflow.ellipsis,
-    style: Theme.of(
-      context,
-    ).textTheme.headlineSmall?.copyWith(color: const Color(0xfff3fff8)),
+    style:
+        (dense
+                ? Theme.of(context).textTheme.titleLarge
+                : Theme.of(context).textTheme.headlineSmall)
+            ?.copyWith(color: const Color(0xfff3fff8)),
   );
 }
 
@@ -183,9 +186,15 @@ class PlayerView extends StatelessWidget {
   final bool allowVideo;
   final bool showcase;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _buildPlayer(constraints.maxHeight),
+  );
+
+  Widget _buildPlayer(double availableHeight) => ListenableBuilder(
     listenable: player,
     builder: (context, _) {
+      final scaledText = MediaQuery.textScalerOf(context).scale(16);
+      final dense = availableHeight < 640 + (scaledText - 16) * 6;
       final track = player.current;
       if (track == null) {
         return ListView(
@@ -209,6 +218,15 @@ class PlayerView extends StatelessWidget {
           ],
         );
       }
+      final phone = MediaQuery.sizeOf(context).width < 600;
+      final video = player.mediaMode == MediaMode.video;
+      final hasArtwork =
+          showArtwork && !video && (track.cover != null || phone);
+      final artwork = !hasArtwork
+          ? null
+          : phone
+          ? CoverPlaybackButton(player: player, size: dense ? 60 : 128)
+          : AlbumArtwork(size: dense ? 64 : 126, cover: track.cover);
       return ListView(
         padding: const EdgeInsets.all(14),
         children: [
@@ -216,43 +234,24 @@ class PlayerView extends StatelessWidget {
               player.supportsVideo &&
               player.videoOutput != null) ...[
             MediaModeControl(player: player),
-            const SizedBox(height: 12),
+            SizedBox(height: dense ? 8 : 12),
           ],
-          if (allowVideo &&
-              player.mediaMode == MediaMode.video &&
-              player.videoOutput != null) ...[
+          if (allowVideo && video && player.videoOutput != null) ...[
             VideoPanel(
               player: player,
               initiallyFullscreen: initialVideoFullscreen,
+              compactPictureHeight: dense
+                  ? (availableHeight * .22).clamp(48.0, 140.0)
+                  : null,
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: dense ? 8 : 16),
           ],
-          TideStage(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _StageLabel(context.l10n.nowPlayingHeading),
-                if (showArtwork &&
-                    player.mediaMode != MediaMode.video &&
-                    (track.cover != null ||
-                        MediaQuery.sizeOf(context).width < 600)) ...[
-                  const SizedBox(height: 16),
-                  Center(
-                    child: MediaQuery.sizeOf(context).width < 600
-                        ? CoverPlaybackButton(player: player, size: 128)
-                        : AlbumArtwork(size: 126, cover: track.cover),
-                  ),
-                ],
-                SizedBox(height: showcase ? 46 : 20),
-                _StageTitle(context.trackTitle(track)),
-                const SizedBox(height: 8),
-                Text(
-                  context.trackAuthor(track),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
+          _NowPlayingStage(
+            track: track,
+            artwork: artwork,
+            showcase: showcase,
+            dense: dense,
+            showAuthor: !dense || !video,
           ),
           const SizedBox(height: 8),
           Text(
@@ -262,13 +261,13 @@ class PlayerView extends StatelessWidget {
                     ? context.l10n.playbackOffline
                     : context.l10n.playbackStreaming,
               context.sourceLabel(track.kind),
-              context.trackAuthor(track),
+              if (!dense || video) context.trackAuthor(track),
             ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: dense ? 6 : 20),
           if (player.loading || player.buffering)
             LinearProgressIndicator(
               semanticsLabel: player.loading
@@ -288,7 +287,7 @@ class PlayerView extends StatelessWidget {
               ),
             ),
           SeekControl(player: player),
-          const SizedBox(height: 12),
+          SizedBox(height: dense ? 6 : 12),
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -351,11 +350,12 @@ class PlayerView extends StatelessWidget {
           const SizedBox(height: 20),
           Wrap(
             alignment: WrapAlignment.center,
-            spacing: 8,
+            spacing: 4,
             children: [
               if (library != null) LikeButton(library: library!, track: track),
               PlaybackModeButton(
                 value: player.mode,
+                iconOnly: true,
                 enabled: !player.loading,
                 onChanged: (mode) =>
                     perform(context, () => player.setMode(mode)),
@@ -372,13 +372,15 @@ class PlayerView extends StatelessWidget {
                       ),
                     )
                     .toList(),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(context.l10n.speedLabel(player.rate)),
+                icon: Icon(
+                  Icons.speed,
+                  semanticLabel: context.l10n.speedLabel(player.rate),
                 ),
               ),
               PopupMenuButton<int>(
-                tooltip: context.l10n.sleepTimer,
+                tooltip: player.sleepUntil == null
+                    ? context.l10n.sleepTimer
+                    : context.l10n.sleepUntil(player.sleepUntil!),
                 onSelected: (v) =>
                     player.sleep(v == 0 ? null : Duration(minutes: v)),
                 itemBuilder: (_) => [0, 5, 15, 30, 60]
@@ -391,13 +393,10 @@ class PlayerView extends StatelessWidget {
                       ),
                     )
                     .toList(),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(
-                    player.sleepUntil == null
-                        ? context.l10n.sleepTimer
-                        : context.l10n.sleepUntil(player.sleepUntil!),
-                  ),
+                icon: Icon(
+                  player.sleepUntil == null
+                      ? Icons.timer_outlined
+                      : Icons.timer,
                 ),
               ),
               IconButton(
@@ -437,8 +436,8 @@ class PlayerView extends StatelessWidget {
               ),
             ],
           ),
-          if (showcase && onQueue != null) ...[
-            const SizedBox(height: 20),
+          if (showcase && !dense && onQueue != null) ...[
+            SizedBox(height: dense ? 8 : 20),
             _QueuePreview(
               tracks: player.queue.skip(player.index + 1).take(2).toList(),
               onQueue: onQueue,
@@ -456,6 +455,65 @@ class PlayerView extends StatelessWidget {
       );
     },
   );
+}
+
+class _NowPlayingStage extends StatelessWidget {
+  const _NowPlayingStage({
+    required this.track,
+    required this.artwork,
+    required this.showcase,
+    required this.dense,
+    required this.showAuthor,
+  });
+
+  final Track track;
+  final Widget? artwork;
+  final bool showcase;
+  final bool dense;
+  final bool showAuthor;
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = _StageLabel(context.l10n.nowPlayingHeading);
+    final details = [
+      _StageTitle(context.trackTitle(track), dense: dense),
+      if (showAuthor) ...[
+        SizedBox(height: dense ? 4 : 8),
+        Text(
+          context.trackAuthor(track),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    ];
+    return TideStage(
+      padding: dense ? const EdgeInsets.all(14) : null,
+      child: dense
+          ? Row(
+              children: [
+                if (artwork != null) ...[artwork!, const SizedBox(width: 12)],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [heading, const SizedBox(height: 4), ...details],
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                heading,
+                if (artwork != null) ...[
+                  const SizedBox(height: 16),
+                  Center(child: artwork),
+                ],
+                SizedBox(height: showcase ? 46 : 20),
+                ...details,
+              ],
+            ),
+    );
+  }
 }
 
 class _QueuePreview extends StatelessWidget {

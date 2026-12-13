@@ -6,6 +6,7 @@ import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/features/following/following_controller.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -118,7 +119,7 @@ void main() {
   }
 
   testWidgets(
-    'filter and page controls are usable and only keep the loaded page',
+    'pagination keeps prior pages and filtering finds cached creators',
     (tester) async {
       final fixture = (await tester.runAsync(() => createFollowingFixture()))!;
       addTearDown(() async {
@@ -129,21 +130,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'Reader 51');
       await tester.pumpAndSettle();
-      expect(
-        find.text('No names on this page match. Try another filter or page.'),
-        findsOneWidget,
-      );
+      expect(find.text('No cached creators match.'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('Load next page'),
-        200,
-        scrollable: find.byType(Scrollable).first,
+      expect(find.text('Load next page'), findsNothing);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getCenter(find.byType(CustomScrollView)),
+          scrollDelta: const Offset(0, 100),
+        ),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Load next page'));
       await tester.pumpAndSettle();
       expect(fixture.controller.followingPage, 2);
-      expect(fixture.controller.followed, hasLength(3));
+      expect(fixture.controller.followed, hasLength(53));
       await tester.scrollUntilVisible(
         find.text('Reader 51 · 原创有声读物'),
         200,
@@ -180,8 +178,11 @@ void main() {
       expect(fixture.controller.followed, hasLength(50));
       expect(
         tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Sync following'),
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is IconButton && widget.tooltip == 'Sync following',
+              ),
             )
             .onPressed,
         isNull,
@@ -221,6 +222,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(fixture.base.services.discovery.preview, hasLength(3));
       expect(fixture.base.services.discovery.selectedTracks, hasLength(3));
+      expect(find.text('View creator'), findsNothing);
+      expect(
+        find.textContaining('Preview playback is not added'),
+        findsNothing,
+      );
       final firstChapter = find.ancestor(
         of: find.text(fixture.base.services.discovery.preview.first.title),
         matching: find.byType(ListTile),
@@ -256,12 +262,67 @@ void main() {
       expect(fixture.controller.content, CreatorContent.collections);
       expect(fixture.controller.videos, isEmpty);
       expect(fixture.controller.collections, hasLength(20));
-      await tester.tap(find.text('Back'));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(fixture.controller.selected, isNull);
-      expect(find.text('Filter this page by creator name'), findsOneWidget);
+      expect(find.text('Find a cached creator'), findsOneWidget);
     },
   );
+
+  for (final playlists in [false, true]) {
+    testWidgets(
+      'creator scroll appends ${playlists ? 'playlists' : 'videos'}',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final fixture = (await tester.runAsync(
+          () => createFollowingFixture(
+            surface: playlists ? 'playlists' : 'videos',
+          ),
+        ))!;
+        addTearDown(() async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(fixture.close);
+        });
+        await tester.pumpWidget(fixture.widget);
+        await tester.pumpAndSettle();
+        final relation = find.byKey(const ValueKey('unfollow-creator'));
+        final star = find.byIcon(Icons.star_border).hitTestable();
+        expect(tester.widget(relation), isA<IconButton>());
+        expect(tester.getCenter(relation).dy, tester.getCenter(star).dy);
+        expect(
+          tester.getCenter(star).dx - tester.getCenter(relation).dx,
+          lessThan(56),
+        );
+        expect(find.text('Refresh'), findsNothing);
+        expect(find.text('Load next page'), findsNothing);
+        expect(find.text('Previous page'), findsNothing);
+        final tabs = find.widgetWithText(ChoiceChip, 'Playlists');
+        final tabsBounds = tester.getRect(tabs);
+        await tester.scrollUntilVisible(
+          find.text(
+            playlists
+                ? 'Original playlist 2-1 · 原创合集'
+                : 'Narrated chapter 2-1 · 原创章节',
+          ),
+          270,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(tester.getRect(tabs), tabsBounds);
+        expect(fixture.controller.creatorPage, 2);
+        expect(fixture.controller.creatorHasMore, isFalse);
+        expect(
+          playlists
+              ? fixture.controller.collections.length
+              : fixture.controller.videos.length,
+          playlists ? 21 : 31,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('unfollow requires confirmation and updates account relation', (
     tester,

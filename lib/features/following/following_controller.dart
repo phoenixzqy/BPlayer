@@ -6,7 +6,15 @@ import '../../core/models.dart';
 
 enum CreatorContent { videos, collections }
 
-/// Only one page per list is retained; every later provider page remains reachable.
+typedef _CreatorSnapshot = ({
+  DateTime checkedAt,
+  int page,
+  bool hasMore,
+  List<String> firstPage,
+  List<Track> videos,
+  List<CatalogCollection> collections,
+});
+
 class FollowingController extends ChangeNotifier {
   FollowingController({
     required this.following,
@@ -14,7 +22,10 @@ class FollowingController extends ChangeNotifier {
     required this.account,
     this.favorites,
     this.relations,
-  }) {
+    this.cache,
+    this.cacheAuthorized,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now {
     _revision = account.accountRevision;
     _signedIn = account.signedIn;
     account.addListener(_accountChanged);
@@ -24,6 +35,17 @@ class FollowingController extends ChangeNotifier {
   final AccountScope account;
   final FavoriteCreatorRepository? favorites;
   final CreatorRelationCatalog? relations;
+  final FollowingCache? cache;
+  final bool Function()? cacheAuthorized;
+  final DateTime Function() _now;
+  static const _syncInterval = Duration(minutes: 5);
+  static const _creatorPageLimit = 25;
+  static const _creatorResultLimit = 500;
+  final _creatorCache = <(String, CreatorContent), _CreatorSnapshot>{};
+  DateTime? _lastSync;
+  DateTime? _lastAttempt;
+  bool _cacheChecked = false;
+  bool _activating = false;
   List<FollowedCreator> favoriteCreators = [];
   bool favoritesOnly = false;
   bool favoritesLoaded = false;
@@ -117,12 +139,21 @@ class FollowingController extends ChangeNotifier {
   int creatorPage = 1;
   bool creatorHasMore = false;
   bool creatorLoaded = false;
+  bool _loadingCreatorPage = false;
+  bool get loadingMoreCreator => loadingCreator && _loadingCreatorPage;
+  AppMessage? get creatorPageError => _loadingCreatorPage ? creatorError : null;
   AppMessage? followingError;
   AppMessage? creatorError;
   AppMessage? relationError;
   CreatorRelation? relation;
-  bool get signedIn => _signedIn && !_authorizationLost;
+  bool get signedIn =>
+      _signedIn && !_authorizationLost && (cacheAuthorized?.call() ?? true);
   bool get loadingFollowing => _followingRequest != null;
+  bool _loadingFollowingPage = false;
+  bool get loadingMoreFollowing => loadingFollowing && _loadingFollowingPage;
+  AppMessage? get followingPageError =>
+      _loadingFollowingPage ? followingError : null;
+  bool syncingFollowing = false;
   bool get loadingCreator => _creatorRequest != null;
   bool get loadingRelation =>
       _relationRequest != null || _relationMutationRequest != null;
@@ -155,11 +186,17 @@ class FollowingController extends ChangeNotifier {
 
   void _clear() {
     scopeRevision++;
+    _creatorCache.clear();
     _relationMutationRequest?.cancel();
     _relationMutationRequest = null;
     _followingRequest?.cancel();
     _followingRequest = null;
     _accountId = null;
+    syncingFollowing = false;
+    _loadingFollowingPage = false;
+    _lastSync = null;
+    _lastAttempt = null;
+    _cacheChecked = false;
     followed = [];
     filter = '';
     followingPage = 1;
@@ -182,6 +219,7 @@ class FollowingController extends ChangeNotifier {
     creatorPage = 1;
     creatorHasMore = false;
     creatorLoaded = false;
+    _loadingCreatorPage = false;
     creatorError = null;
     relation = null;
     relationError = null;
@@ -203,7 +241,75 @@ class FollowingController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> loadFollowing({int page = 1}) async {
+  Future<void> activate() async {
+    if (_disposed || _activating || !signedIn) return;
+    _activating = true;
+    final revision = scopeRevision;
+    try {
+      if (!_cacheChecked) {
+        _cacheChecked = true;
+        try {
+          final saved = await cache?.read();
+          if (_disposed || revision != scopeRevision || !signedIn) return;
+          if (saved != null && !followingLoaded && !loadingFollowing) {
+            _accountId = cache!.accountId;
+            _lastSync = saved.syncedAt;
+            _lastAttempt = saved.syncedAt;
+            followed = saved.creators;
+            followingPage = saved.page;
+            followingTotal = saved.total;
+            followingHasMore = _canPage;
+            followingLoaded = true;
+            notifyListeners();
+          }
+        } catch (error) {
+          if (_disposed || revision != scopeRevision) return;
+          followingError = _message(error);
+        }
+      }
+      final attempt = _lastAttempt;
+      if (attempt == null || _now().difference(attempt) >= _syncInterval) {
+        await syncFollowing();
+      } else if (!favoritesLoaded) {
+        await loadFavorites();
+      }
+    } finally {
+      _activating = false;
+    }
+  }
+
+  bool get _canPage =>
+      followingPage * followingPageSize < followingTotal &&
+      followingPage < followingCacheLimit ~/ followingPageSize;
+
+  Future<void> syncFollowing() => loadFollowing(reconcile: true);
+
+  Future<void> loadNextFollowing({bool retry = false}) async {
+    if (followingLoaded &&
+        followingHasMore &&
+        (followingError == null || retry)) {
+      await loadFollowing(page: followingPage + 1, append: true);
+    }
+  }
+
+  Future<void> _writeCache() async {
+    final syncedAt = _lastSync;
+    if (syncedAt == null || cache == null || _accountId != cache!.accountId) {
+      return;
+    }
+    await cache!.write((
+      creators: List.unmodifiable(followed),
+      page: followingPage,
+      total: followingTotal,
+      syncedAt: syncedAt,
+    ));
+  }
+
+  Future<void> loadFollowing({
+    int page = 1,
+    bool append = false,
+    bool reconcile = false,
+  }) async {
     if (_disposed || loadingFollowing || changingRelation || page < 1) return;
     if (!signedIn) {
       followingError = const AppMessage(MessageKey.loginRequired);
@@ -212,6 +318,9 @@ class FollowingController extends ChangeNotifier {
     }
     final request = CatalogRequest();
     _followingRequest = request;
+    _loadingFollowingPage = append;
+    syncingFollowing = page == 1;
+    if (page == 1) _lastAttempt = _now();
     followingError = null;
     notifyListeners();
     try {
@@ -219,28 +328,54 @@ class FollowingController extends ChangeNotifier {
       if (_disposed || request.isCancelled || !signedIn) return;
       final result = await following.followings(
         page: page,
-        expectedAccountId: _accountId,
+        expectedAccountId: cache?.accountId ?? _accountId,
         request: request,
       );
       if (_disposed || request.isCancelled) return;
-      if (_accountId != null && _accountId != result.accountId) {
+      final expected = cache?.accountId ?? _accountId;
+      if (expected != null && expected != result.accountId) {
         throw const AppFailure.localized(MessageKey.followingAccountChanged);
       }
       if (result.page != page || result.creators.length > followingPageSize) {
         throw const AppFailure.localized(MessageKey.unexpectedResponse);
       }
       _accountId = result.accountId;
-      followed = result.creators;
-      followingPage = page;
+      final keepTail =
+          reconcile &&
+          followingPage > 1 &&
+          followingTotal == result.total &&
+          listEquals(
+            followed
+                .take(result.creators.length)
+                .map((item) => item.id)
+                .toList(),
+            result.creators.map((item) => item.id).toList(),
+          );
+      final combined = append
+          ? [...followed, ...result.creators]
+          : [
+              ...result.creators,
+              if (keepTail) ...followed.skip(result.creators.length),
+            ];
+      final seen = <String>{};
+      followed = List.unmodifiable(
+        combined.where((item) => seen.add(item.id)).take(followingCacheLimit),
+      );
+      if (!keepTail) followingPage = page;
       followingTotal = result.total;
-      followingHasMore = result.hasMore;
+      followingHasMore = _canPage;
       followingLoaded = true;
+      if (page == 1) _lastSync = _now();
+      await _writeCache();
     } catch (error) {
       if (_disposed || request.isCancelled) return;
       final message = _message(error);
       if (!_accountFailure(message)) followingError = message;
     } finally {
-      if (identical(request, _followingRequest)) _followingRequest = null;
+      if (identical(request, _followingRequest)) {
+        _followingRequest = null;
+        syncingFollowing = false;
+      }
       if (!_disposed) notifyListeners();
     }
   }
@@ -255,7 +390,7 @@ class FollowingController extends ChangeNotifier {
     selected = creator;
     content = CreatorContent.videos;
     await Future.wait([
-      loadCreator(),
+      activateCreator(),
       if (signedIn && relations != null) loadRelation(),
     ]);
   }
@@ -275,23 +410,59 @@ class FollowingController extends ChangeNotifier {
     creatorPage = 1;
     creatorHasMore = false;
     creatorLoaded = false;
-    await loadCreator();
+    creatorError = null;
+    _loadingCreatorPage = false;
+    await activateCreator();
   }
 
-  Future<void> loadCreator({int page = 1}) async {
+  Future<void> activateCreator() async {
+    final creator = selected;
+    if (_disposed || creator == null || loadingCreator) return;
+    final key = (creator.id, content);
+    final saved = _creatorCache.remove(key);
+    if (saved != null) {
+      _creatorCache[key] = saved;
+      videos = saved.videos;
+      collections = saved.collections;
+      creatorPage = saved.page;
+      creatorHasMore = saved.hasMore;
+      creatorLoaded = true;
+      if (_now().difference(saved.checkedAt) < _syncInterval) {
+        notifyListeners();
+        return;
+      }
+    }
+    await _loadCreator(page: 1);
+  }
+
+  Future<void> loadNextCreator({bool retry = false}) async {
+    if (creatorLoaded && creatorHasMore && (creatorError == null || retry)) {
+      await _loadCreator(page: creatorPage + 1);
+    }
+  }
+
+  Future<void> loadCreator() => _loadCreator(page: 1);
+
+  Future<void> _loadCreator({required int page}) async {
     final creator = selected;
     if (_disposed ||
         loadingCreator ||
+        (page > 1 && changingRelation) ||
         creator == null ||
-        (!signedIn && !favoritesOnly && !_publicCreator) ||
-        page < 1) {
+        (!signedIn && !favoritesOnly && !_publicCreator)) {
       return;
     }
     final request = CatalogRequest();
+    final key = (creator.id, content);
+    final saved = _creatorCache[key];
+    final checkedAt = page == 1 ? _now() : saved?.checkedAt ?? _now();
     _creatorRequest = request;
+    _loadingCreatorPage = page > 1;
     creatorError = null;
     notifyListeners();
     try {
+      List<String> firstPage;
+      bool keepTail;
       if (content == CreatorContent.videos) {
         final result = await creators.creatorVideos(
           creator.id,
@@ -303,8 +474,23 @@ class FollowingController extends ChangeNotifier {
             result.videos.length > creatorVideoPageSize) {
           throw const AppFailure.localized(MessageKey.unexpectedResponse);
         }
-        videos = result.videos;
-        creatorHasMore = result.hasMore;
+        firstPage = result.videos.map((track) => track.id).toList();
+        keepTail =
+            page == 1 &&
+            creatorPage > 1 &&
+            listEquals(saved?.firstPage, firstPage) &&
+            result.hasMore;
+        videos = _appendCreatorPage(
+          page > 1 ? videos : const [],
+          keepTail
+              ? [...result.videos, ...videos.skip(firstPage.length)]
+              : result.videos,
+          (track) => track.id,
+        );
+        if (!keepTail) {
+          creatorHasMore =
+              result.hasMore && videos.length < _creatorResultLimit;
+        }
       } else {
         final result = await creators.creatorCollections(
           creator.id,
@@ -315,19 +501,71 @@ class FollowingController extends ChangeNotifier {
         if (result.collections.length > 40) {
           throw const AppFailure.localized(MessageKey.unexpectedResponse);
         }
-        collections = result.collections;
-        creatorHasMore = result.hasMore;
+        firstPage = result.collections.map((item) => item.source).toList();
+        keepTail =
+            page == 1 &&
+            creatorPage > 1 &&
+            listEquals(saved?.firstPage, firstPage) &&
+            result.hasMore;
+        collections = _appendCreatorPage(
+          page > 1 ? collections : const [],
+          keepTail
+              ? [...result.collections, ...collections.skip(firstPage.length)]
+              : result.collections,
+          (item) => item.source,
+        );
+        if (!keepTail) {
+          creatorHasMore =
+              result.hasMore && collections.length < _creatorResultLimit;
+        }
       }
-      creatorPage = page;
+      if (!keepTail) creatorPage = page;
+      creatorHasMore = creatorHasMore && creatorPage < _creatorPageLimit;
       creatorLoaded = true;
+      _creatorCache.remove(key);
+      _creatorCache[key] = (
+        checkedAt: checkedAt,
+        page: creatorPage,
+        hasMore: creatorHasMore,
+        firstPage: page == 1 ? firstPage : saved?.firstPage ?? const [],
+        videos: videos,
+        collections: collections,
+      );
+      if (_creatorCache.length > 8) {
+        _creatorCache.remove(_creatorCache.keys.first);
+      }
     } catch (error) {
       if (_disposed || request.isCancelled) return;
+      if (page == 1 && saved != null) {
+        _creatorCache[key] = (
+          checkedAt: checkedAt,
+          page: saved.page,
+          hasMore: saved.hasMore,
+          firstPage: saved.firstPage,
+          videos: saved.videos,
+          collections: saved.collections,
+        );
+      }
       final message = _message(error);
       if (!_accountFailure(message)) creatorError = message;
     } finally {
       if (identical(request, _creatorRequest)) _creatorRequest = null;
       if (!_disposed) notifyListeners();
     }
+  }
+
+  List<Item> _appendCreatorPage<Item>(
+    List<Item> existing,
+    List<Item> next,
+    String Function(Item) identity,
+  ) {
+    final seen = existing.map(identity).toSet();
+    return List.unmodifiable(
+      [
+        ...existing,
+        ...next.where((item) => seen.add(identity(item))),
+      ].take(_creatorResultLimit),
+    );
   }
 
   Future<void> loadRelation() async {
@@ -413,14 +651,19 @@ class FollowingController extends ChangeNotifier {
       }
       if (followingLoaded) {
         final contained = followed.any((item) => item.id == creator.id);
-        if (followedState && !contained && followingPage == 1) {
-          followed = [creator, ...followed].take(followingPageSize).toList();
+        if (followedState &&
+            !contained &&
+            (followingPage == 1 || cache != null)) {
+          followed = [creator, ...followed]
+              .take(cache == null ? followingPageSize : followingCacheLimit)
+              .toList();
           followingTotal++;
         } else if (!followedState && contained) {
           followed = followed.where((item) => item.id != creator.id).toList();
           if (followingTotal > 0) followingTotal--;
         }
-        followingHasMore = followingPage * followingPageSize < followingTotal;
+        followingHasMore = _canPage;
+        await _writeCache();
       }
     } catch (error) {
       if (_disposed || request.isCancelled) return;

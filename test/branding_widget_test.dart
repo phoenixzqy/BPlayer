@@ -39,10 +39,15 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            expect(find.bySemanticsLabel('BPlayer'), findsNWidgets(4));
+            expect(find.bySemanticsLabel('BPlayer'), findsNWidgets(2));
+            final tone = brightness == Brightness.dark ? 'dark' : 'light';
             for (final image in tester.widgetList<Image>(find.byType(Image))) {
               final provider = image.image as ResizeImage;
               expect(provider.width, lessThanOrEqualTo(512));
+              expect(
+                (provider.imageProvider as AssetImage).assetName,
+                endsWith('-$tone.png'),
+              );
               expect(image.fit, BoxFit.contain);
             }
             expect(tester.takeException(), isNull);
@@ -77,7 +82,7 @@ void main() {
       tester
           .widgetList<BrandMark>(find.byType(BrandMark))
           .map((w) => w.variant),
-      containsAll([BrandVariant.symbol, BrandVariant.stacked]),
+      containsAll([BrandVariant.symbol, BrandVariant.lockup]),
     );
     for (final size in [
       const Size(700, 900),
@@ -92,7 +97,7 @@ void main() {
       tester
           .widgetList<BrandMark>(find.byType(BrandMark))
           .map((w) => w.variant),
-      containsAll([BrandVariant.symbol, BrandVariant.stacked]),
+      containsAll([BrandVariant.symbol, BrandVariant.lockup]),
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(services.close);

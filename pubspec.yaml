@@ -31,16 +31,15 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  flutter_launcher_icons: ^0.14.4
 flutter:
   generate: true
   uses-material-design: true
   assets:
     - assets/appearance/still-current.webp
-    - assets/branding/symbol.png
-    - assets/branding/wordmark-tv.png
-    - assets/branding/wordmark-stacked.png
-    - assets/branding/wordmark-play.png
+    - assets/branding/undertow-symbol-light.png
+    - assets/branding/undertow-symbol-dark.png
+    - assets/branding/undertow-lockup-light.png
+    - assets/branding/undertow-lockup-dark.png
     - path: assets/audio/
       flavors:
         - demo
@@ -50,21 +49,3 @@ flutter:
     - path: assets/video/
       flavors:
         - demo
-
-flutter_launcher_icons:
-  android: true
-  ios: false
-  image_path: assets/branding/icon-master.png
-  adaptive_icon_background: "#252b37"
-  adaptive_icon_foreground: assets/branding/wordmark-stacked.png
-  adaptive_icon_foreground_inset: 20
-  min_sdk_android: 21
-  windows:
-    generate: true
-    icon_size: 256
-  macos:
-    generate: true
-  web:
-    generate: true
-    background_color: "#252b37"
-    theme_color: "#252b37"

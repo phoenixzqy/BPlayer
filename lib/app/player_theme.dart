@@ -60,10 +60,6 @@ ThemeData _buildTheme(Brightness brightness, bool highContrast) {
       height: 64,
       labelTextStyle: WidgetStatePropertyAll(base.textTheme.labelSmall),
     ),
-    navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: scheme.surfaceContainerLow,
-      indicatorColor: scheme.secondaryContainer,
-    ),
     listTileTheme: ListTileThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       selectedColor: scheme.onSecondaryContainer,

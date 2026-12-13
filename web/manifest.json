@@ -3,8 +3,8 @@
     "short_name": "BPlayer",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#252b37",
-    "theme_color": "#252b37",
+    "background_color": "#20564F",
+    "theme_color": "#20564F",
     "description": "BPlayer native-player icon preview.",
     "icons": [
         {
