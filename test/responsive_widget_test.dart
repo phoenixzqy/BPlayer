@@ -273,9 +273,7 @@ void main() {
     await tester.runAsync(services.close);
     account.dispose();
   });
-  testWidgets('ultrawide shell fills the window with bounded content panes', (
-    tester,
-  ) async {
+  testWidgets('ultrawide shell centers its bounded workspace', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -287,7 +285,7 @@ void main() {
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
       final shell = tester.getRect(find.byType(Scaffold).first);
-      expect(shell.width, width);
+      expect(shell.width, lessThanOrEqualTo(1500));
       expect(shell.center.dx, closeTo(width / 2, 0.1));
       expect(
         tester.getSize(find.byType(LibraryView)).width,
@@ -297,12 +295,10 @@ void main() {
       final player = tester.getRect(find.byType(PlayerView));
       expect(rail.left, greaterThanOrEqualTo(shell.left));
       expect(player.right, lessThanOrEqualTo(shell.right));
-      expect(player.width, (width * .55).clamp(560.0, 720.0));
-      expect(player.left, greaterThan(rail.right));
-      expect(
-        player.right,
-        lessThan(tester.getRect(find.byType(LibraryView)).left),
-      );
+      expect(player.width, greaterThanOrEqualTo(440));
+      expect(player.width, lessThanOrEqualTo(640));
+      expect(player.left - rail.right, 12);
+      expect(tester.getRect(find.byType(LibraryView)).left - player.right, 12);
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());

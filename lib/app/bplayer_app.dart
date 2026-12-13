@@ -334,7 +334,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             final expanded = constraints.maxWidth >= 1040;
             final immersive = queueVisible || (playerVisible && !expanded);
             final workspaceWidth = expanded && !immersive
-                ? constraints.maxWidth.clamp(0.0, 1632.0)
+                ? constraints.maxWidth.clamp(0.0, 1488.0)
                 : constraints.maxWidth;
             final workspaceInset = (constraints.maxWidth - workspaceWidth) / 2;
             final playerRailWidth = (workspaceWidth * 0.24).clamp(350.0, 480.0);

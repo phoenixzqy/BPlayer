@@ -335,7 +335,7 @@ void main() {
           await tester.pumpAndSettle();
           final context = tester.element(find.byType(PlayerView));
           final speed = find
-              .text(context.l10n.speedLabel(services.player.rate))
+              .byTooltip(context.l10n.playbackSpeed)
               .hitTestable();
           await tester.scrollUntilVisible(
             speed,

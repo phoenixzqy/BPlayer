@@ -606,19 +606,22 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                     ),
                   ),
                 ),
-                DecoratedBox(
-                  key: const ValueKey('video-fullscreen-bottom-controls'),
-                  decoration: BoxDecoration(
-                    border: border,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: highContrast
-                          ? const [Colors.black87, Colors.black]
-                          : const [Color(0xB3000000), Colors.black87],
+                SafeArea(
+                  top: false,
+                  child: DecoratedBox(
+                    key: const ValueKey('video-fullscreen-bottom-controls'),
+                    decoration: BoxDecoration(
+                      border: border,
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: highContrast
+                            ? const [Colors.black87, Colors.black]
+                            : const [Color(0xB3000000), Colors.black87],
+                      ),
                     ),
+                    child: bottomContent,
                   ),
-                  child: SafeArea(top: false, child: bottomContent),
                 ),
               ],
             ),
