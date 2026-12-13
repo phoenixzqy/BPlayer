@@ -41,9 +41,9 @@ class FixturePlaybackResolver implements PlaybackResolver {
     calls++;
     return PlaybackSource(
       uri,
-      headers: const {
+      headers: {
         'X-BPlayer-Fixture': 'range-audio',
-        'Referer': 'https://fixture.example/',
+        if (mirrors != null) 'Referer': 'https://fixture.example/',
       },
       streamMirrors: mirrors,
     );
