@@ -84,7 +84,7 @@ Uri _uri(Map item) {
   return uri;
 }
 
-List<Uri> _mediaUris(Map item) {
+List<Uri> _mediaUris(Map item, {bool preferDirect = false}) {
   final primary = _uri(item);
   final rawBackups = item['backupUrl'] ?? item['backup_url'];
   final candidates = <Uri>[primary];
@@ -95,11 +95,15 @@ List<Uri> _mediaUris(Map item) {
     }
   }
   final unique = <String, Uri>{for (final uri in candidates) '$uri': uri};
+  if (!preferDirect) return List.unmodifiable(unique.values);
   final direct = unique.values
       .where((uri) => !uri.host.split('.').contains('mcdn'))
       .toList();
   return List.unmodifiable(direct.isEmpty ? unique.values : direct);
 }
+
+List<String> _mirrors(List<Uri> uris) =>
+    List.unmodifiable(uris.skip(1).map((uri) => uri.toString()));
 
 double _frameRate(Object? value) {
   final parts = '$value'.split('/');
@@ -155,9 +159,9 @@ BilibiliMediaSelection selectBilibiliMedia(
     throw const AppFailure.localized(MessageKey.noAudio);
   }
   final selected = audio.first;
-  final audioUris = _mediaUris(selected);
+  final audioUris = _mediaUris(selected, preferDirect: downloadableAudio);
   final audioUri = audioUris.first.toString();
-  String? videoUri;
+  List<Uri>? videoUris;
   if (mode == MediaMode.video) {
     final rawVideo = dash['video'];
     if (rawVideo is! List || rawVideo.length > 128) {
@@ -197,14 +201,20 @@ BilibiliMediaSelection selectBilibiliMedia(
     if (video.isEmpty) {
       throw const AppFailure.localized(MessageKey.bilibiliVideoUnavailable);
     }
-    videoUri = _mediaUris(video.first).first.toString();
+    videoUris = _mediaUris(video.first);
   }
   return BilibiliMediaSelection(
     selected,
     audioUris,
     PlaybackSource(
-      videoUri ?? audioUri,
-      externalAudioUri: videoUri == null ? null : audioUri,
+      videoUris?.first.toString() ?? audioUri,
+      externalAudioUri: videoUris == null ? null : audioUri,
+      streamMirrors: downloadableAudio
+          ? null
+          : StreamMirrors(
+              primary: _mirrors(videoUris ?? audioUris),
+              externalAudio: videoUris == null ? const [] : _mirrors(audioUris),
+            ),
       headers: {
         'Referer': 'https://www.bilibili.com/',
         'User-Agent': BilibiliApi.userAgent,

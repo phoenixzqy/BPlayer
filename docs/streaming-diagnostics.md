@@ -7,6 +7,8 @@ Ask the reporter to reproduce once, then copy **Settings → Failure logs → Co
 | `httpResponse` | The native player observed the given HTTP status. `stage` tells you whether it was opening, seeking, or reading an active stream. It does not mean a reconnect was scheduled. |
 | `nativeReconnectScheduled` | FFmpeg reported a pending reconnect. `byteOffset` and `delaySeconds` describe that attempt, not whether it worked. |
 | `prematureEnd` / `transportWarning` | The native player reported a truncated response or a transport error it could let FFmpeg handle without immediately stopping playback. |
+| `cdnProbePassed` / `cdnProbeFailed` | A bounded one-byte range request passed or failed for a candidate from the current provider response. A successful probe does not guarantee a successful open or seek. |
+| `cdnFailover` | Playback is opening another candidate from the same response. This does not consume a fresh-resolution retry. |
 | `retry` → `retryResolving` → `retryOpening` | The controller scheduled a reopen, requested a source, and received one, respectively. Compare `sourceChanged` (URL equality, not headers) and `cdnHostChanged` against the previous resolved stream. A `failure` at `stage: resolve` means the provider step failed before the next media open. |
 | `retryOpened` → `recovered` | Opening alone does not prove audio resumed. `recovered` records advancing playback after the reopen. `retryExhausted` and `retryCancelled` distinguish hitting the retry limit from abandoning a scheduled attempt. |
 

@@ -31,6 +31,7 @@ import '../infrastructure/persistence/file_preferences.dart';
 import '../infrastructure/persistence/account_directory.dart';
 import '../infrastructure/bilibili/bilibili_api.dart';
 import '../infrastructure/bilibili/bilibili_catalog.dart';
+import '../infrastructure/bilibili/bilibili_stream_probe.dart';
 import '../infrastructure/bilibili/bilibili_creator_catalog.dart';
 import '../infrastructure/bilibili/bilibili_creator_relation_catalog.dart';
 import '../infrastructure/bilibili/bilibili_following_catalog.dart';
@@ -210,6 +211,7 @@ class AppServices {
       audioFocus: mobileAudioSession,
       videoOutput: MediaKitVideoOutput(engine),
       diagnostics: diagnosticStore,
+      streamProbe: probeBilibiliStream,
     );
     library.onSourceSyncApplied = player.retainAlbumSnapshot;
     final schedule = DownloadSchedule(
