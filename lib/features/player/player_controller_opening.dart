@@ -1,5 +1,13 @@
 part of 'player_controller.dart';
 
+class _OpenCancelled implements Exception {
+  const _OpenCancelled();
+}
+
+class _EngineOpenFailed implements Exception {
+  const _EngineOpenFailed();
+}
+
 extension _PlayerControllerOpeningOperations on PlayerController {
   void _checkOpen(int generation) {
     if (_closed || generation != _generation) throw const _OpenCancelled();
@@ -31,6 +39,7 @@ extension _PlayerControllerOpeningOperations on PlayerController {
 
   Future<void> _open({
     bool retry = false,
+    bool mirror = false,
     bool playAfter = true,
     bool preservePosition = false,
   }) async {
@@ -41,7 +50,7 @@ extension _PlayerControllerOpeningOperations on PlayerController {
       _openSequencePlayed = false;
       _diagnosticSource = null;
     }
-    final recovering = retry && _streamRetryAttempts > 0;
+    final recovering = retry && !mirror && _streamRetryAttempts > 0;
     _awaitingRetryProgress = false;
     _previousRetryProgress = null;
     _diagnosticStage = DiagnosticStage.open;
@@ -49,6 +58,8 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     final pendingSeek = _pendingSeek;
     _healthyStreamSince = null;
     _retryAfterOpen = false;
+    _retryMirror = false;
+    if (!mirror) _streamMirrors = null;
     _openFailed = false;
     _completedTrackId = null;
     final generation = ++_generation;
@@ -103,22 +114,39 @@ extension _PlayerControllerOpeningOperations on PlayerController {
                   : null,
             );
       position.value = resume;
-      _diagnosticStage = DiagnosticStage.resolve;
-      if (recovering) _recordStreamRetry(DiagnosticPhase.retryResolving);
-      final provider = resolver;
-      final source = await _untilClosed(
-        provider is ModePlaybackResolver
-            ? provider.resolveForMode(track, _mediaMode)
-            : resolver.resolve(track),
-      );
+      PlaybackSource? source;
+      if (!mirror) {
+        _diagnosticStage = DiagnosticStage.resolve;
+        if (recovering) _recordStreamRetry(DiagnosticPhase.retryResolving);
+        final provider = resolver;
+        source = await _untilClosed(
+          provider is ModePlaybackResolver
+              ? provider.resolveForMode(track, _mediaMode)
+              : resolver.resolve(track),
+        );
+        _checkOpen(generation);
+        if (_streamProbe != null && source.streamMirrors != null) {
+          _streamMirrors = StreamMirrorCursor(source);
+        }
+      }
+      final mirrors = _streamMirrors;
+      if (mirrors != null) {
+        source = await _selectStreamMirror(
+          mirrors,
+          generation,
+          pauseGeneration,
+        );
+      }
       _checkOpen(generation);
-      playbackLocation = switch (Uri.tryParse(source.uri)?.scheme) {
+      final selected = source!;
+      playbackLocation = switch (Uri.tryParse(selected.uri)?.scheme) {
         'http' || 'https' => PlaybackLocation.streaming,
         _ => PlaybackLocation.offline,
       };
       _diagnosticStage = DiagnosticStage.open;
-      _recordResolvedStream(source, retry: recovering);
-      await engine.open(source, initialPosition: resume);
+      if (mirror) _recordStreamRetry(DiagnosticPhase.cdnFailover);
+      _recordResolvedStream(selected, retry: recovering);
+      await engine.open(selected, initialPosition: resume);
       _checkOpen(generation);
       if (recovering) _recordStreamRetry(DiagnosticPhase.retryOpened);
       _notify();
@@ -127,7 +155,7 @@ extension _PlayerControllerOpeningOperations on PlayerController {
       _loaded = true;
       final played = playAfter && await _playWithFocus(pauseGeneration);
       _checkOpen(generation);
-      _awaitingRetryProgress = recovering && played;
+      _awaitingRetryProgress = (recovering || mirror) && played;
       if (!_ephemeral && history == null) {
         await repository.saveLastTrack(track.id);
       }

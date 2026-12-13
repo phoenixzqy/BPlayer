@@ -19,9 +19,12 @@ enum DiagnosticPhase {
   retryOpened,
   retryExhausted,
   retryCancelled,
+  cdnProbePassed,
+  cdnProbeFailed,
+  cdnFailover,
 }
 
-enum DiagnosticStage { resolve, open, seek, playback }
+enum DiagnosticStage { resolve, probe, open, seek, playback }
 
 enum DiagnosticCdn { bilibili, bilibiliMcdn, akamai, other }
 

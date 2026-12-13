@@ -31,8 +31,9 @@ Future<void> waitForControllerPosition(
 }
 
 class FixturePlaybackResolver implements PlaybackResolver {
-  FixturePlaybackResolver(this.uri);
+  FixturePlaybackResolver(this.uri, {this.mirrors});
   final String uri;
+  final StreamMirrors? mirrors;
   int calls = 0;
 
   @override
@@ -40,7 +41,11 @@ class FixturePlaybackResolver implements PlaybackResolver {
     calls++;
     return PlaybackSource(
       uri,
-      headers: const {'X-BPlayer-Fixture': 'range-audio'},
+      headers: {
+        'X-BPlayer-Fixture': 'range-audio',
+        if (mirrors != null) 'Referer': 'https://fixture.example/',
+      },
+      streamMirrors: mirrors,
     );
   }
 }
@@ -119,7 +124,13 @@ class RangeAudioServer {
       return;
     }
     final response = request.response;
-    if (request.headers.value('X-BPlayer-Fixture') != 'range-audio') {
+    final range = request.headers.value(HttpHeaders.rangeHeader);
+    if ((request.headers.value('X-BPlayer-Fixture') != 'range-audio' &&
+            request.headers.value(HttpHeaders.refererHeader) !=
+                'https://fixture.example/') ||
+        (request.uri.queryParameters.containsKey('probe-only') &&
+            range != 'bytes=0-0') ||
+        request.uri.queryParameters.containsKey('reject')) {
       rejectedRequests++;
       response.statusCode = HttpStatus.forbidden;
       await response.close();
@@ -134,7 +145,6 @@ class RangeAudioServer {
       await response.close();
       return;
     }
-    final range = request.headers.value(HttpHeaders.rangeHeader);
     final match = range == null
         ? null
         : RegExp(r'^bytes=(\d+)-(\d*)$').firstMatch(range);

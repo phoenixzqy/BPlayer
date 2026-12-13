@@ -333,6 +333,12 @@ void main() {
               {
                 'bandwidth': 64000,
                 'base_url': 'https://upos-fixture.bilivideo.com/audio-low.m4s',
+                'backup_url': [
+                  'https://mirror1.bilivideo.com/audio-low.m4s',
+                  'https://upos-fixture.bilivideo.com/audio-low.m4s',
+                  'https://not-a-cdn.example/audio-low.m4s',
+                  'https://mirror2.bilivideo.cn/audio-low.m4s',
+                ],
               },
             ],
           },
@@ -353,6 +359,10 @@ void main() {
         ),
       );
       expect(source.uri, contains('audio-low'));
+      expect(source.streamMirrors?.primary, [
+        'https://mirror1.bilivideo.com/audio-low.m4s',
+        'https://mirror2.bilivideo.cn/audio-low.m4s',
+      ]);
       expect(source.headers.containsKey('Cookie'), isFalse);
       expect(
         api.cookieHeader(Uri.parse('https://upos-fixture.bilivideo.com/audio')),

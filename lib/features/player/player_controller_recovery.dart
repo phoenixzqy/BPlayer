@@ -63,6 +63,8 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
         : _engineFailureKey('$failure') == MessageKey.networkFailed;
     if (current?.kind != SourceKind.bilibili || !refreshable) return false;
     if (_retryAfterOpen) return true;
+    _retryMirror = _streamMirrors?.hasRemaining ?? false;
+    if (_retryMirror) return _retryAfterOpen = true;
     if (_streamRetryAttempts >= 3) {
       _recordStreamRetry(DiagnosticPhase.retryExhausted);
       return false;
@@ -89,7 +91,7 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
       DiagnosticEvent(
         DiagnosticOperation.streaming,
         phase,
-        attempt: _streamRetryAttempts,
+        attempt: _streamRetryAttempts == 0 ? null : _streamRetryAttempts,
         reason: reason,
         delay: delay,
         position: position.value,
@@ -121,6 +123,8 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
       uri == null ? null : Uri.tryParse(uri)?.host;
 
   void _cancelStreamRetry() {
+    final probe = _cancelProbe;
+    if (probe != null && !probe.isCompleted) probe.complete();
     _streamRetryTimer?.cancel();
     _streamRetryTimer = null;
     final wait = _streamRetryWait;
@@ -147,6 +151,15 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
     }
     isPlaying = false;
     buffering = false;
+    if (_retryMirror) {
+      await _open(
+        retry: true,
+        mirror: true,
+        playAfter: playAfter,
+        preservePosition: true,
+      );
+      return;
+    }
     final wait = _streamRetryWait = Completer<bool>();
     // One timer per failed attempt; cancellation drains the owning transition.
     _streamRetryTimer = Timer(
@@ -163,7 +176,7 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
   }
 
   void _observeStreamProgress(Duration value) {
-    if (_streamRetryAttempts == 0) return;
+    if (_streamRetryAttempts == 0 && !_awaitingRetryProgress) return;
     if (!isPlaying || buffering || value <= position.value) {
       _healthyStreamSince = null;
       _previousRetryProgress = null;

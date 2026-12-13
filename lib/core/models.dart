@@ -265,17 +265,26 @@ class RemoteDownloadGrant {
   final List<String> alternateUris;
 }
 
+class StreamMirrors {
+  const StreamMirrors({this.primary = const [], this.externalAudio = const []});
+
+  final List<String> primary;
+  final List<String> externalAudio;
+}
+
 class PlaybackSource {
   const PlaybackSource(
     this.uri, {
     this.headers = const {},
     this.downloadGrant,
     this.externalAudioUri,
+    this.streamMirrors,
   });
   final String uri;
   final Map<String, String> headers;
   final RemoteDownloadGrant? downloadGrant;
   final String? externalAudioUri;
+  final StreamMirrors? streamMirrors;
 }
 
 class SearchPage {

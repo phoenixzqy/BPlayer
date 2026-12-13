@@ -11,11 +11,13 @@ import '../../core/models.dart';
 import '../../core/mobile_audio.dart';
 import '../../core/media.dart';
 import '../../core/video_output.dart';
+import 'stream_mirror_cursor.dart';
 
 part 'player_controller_opening.dart';
 part 'player_controller_queue.dart';
 part 'player_controller_recovery.dart';
 part 'player_controller_session.dart';
+part 'player_controller_stream_mirrors.dart';
 
 enum PlaybackLocation { offline, streaming }
 
@@ -30,11 +32,13 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     this.audioFocus,
     this.videoOutput,
     this.diagnostics,
+    StreamProbe? streamProbe,
   }) : history =
            history ??
            (repository is HistoryRepository
                ? repository as HistoryRepository
                : null),
+       _streamProbe = streamProbe,
        _random = random ?? Random(),
        _clock = clock ?? DateTime.now {
     _subscriptions.addAll([
@@ -239,6 +243,10 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   DateTime? _healthyStreamSince;
   DateTime? _lastHealthyProgress;
   bool _retryAfterOpen = false;
+  final StreamProbe? _streamProbe;
+  StreamMirrorCursor? _streamMirrors;
+  Completer<void>? _cancelProbe;
+  bool _retryMirror = false;
   bool _awaitingRetryProgress = false;
   Duration? _previousRetryProgress;
   ({String uri, String? audio})? _diagnosticSource;
@@ -782,12 +790,4 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     _videoFullscreen.dispose();
     super.dispose();
   }
-}
-
-class _OpenCancelled implements Exception {
-  const _OpenCancelled();
-}
-
-class _EngineOpenFailed implements Exception {
-  const _EngineOpenFailed();
 }
