@@ -9,6 +9,7 @@ extension _PlayerControllerSessionOperations on PlayerController {
     _lastPlayPauseGeneration = -1;
     _loaded = false;
     _openFailed = true;
+    _awaitingRetryProgress = false;
     _setError(_engineFailureKey(message));
     final status = RegExp(
       r'\bHTTP(?:\s+error)?\s+([1-5][0-9]{2})\b',
@@ -22,6 +23,7 @@ extension _PlayerControllerSessionOperations on PlayerController {
         httpStatus: status == null ? null : int.tryParse(status[1]!),
         position: position.value,
         mediaMode: _mediaMode,
+        stage: _diagnosticStage,
       ),
     );
     if (_queueStreamRetry(message)) {
@@ -97,6 +99,7 @@ extension _PlayerControllerSessionOperations on PlayerController {
         }
       }
       _opening = false;
+      _diagnosticStage = DiagnosticStage.playback;
       _transitionDone = null;
       done.complete();
       _lastSavedSecond = -1;

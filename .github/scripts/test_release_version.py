@@ -213,6 +213,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
             prefix = "$env:" if platform == "windows" else "$"
             self.assertIn(f'--build-name "{prefix}BUILD_NAME"', command)
             self.assertIn(f'--build-number "{prefix}BUILD_NUMBER"', command)
+            name = "${" + prefix[1:] + "BUILD_NAME}"
+            number = "${" + prefix[1:] + "BUILD_NUMBER}"
+            self.assertIn(f'--dart-define="BPLAYER_DIAGNOSTIC_BUILD={name}+{number}"', command)
         self.assertEqual(
             workflow.count("BUILD_NAME: ${{ needs.prepare.outputs.build_name }}"), 4,
         )

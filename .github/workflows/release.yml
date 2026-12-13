@@ -121,8 +121,8 @@ jobs:
           python3 .github/scripts/prefetch_media_kit.py android
           export GRADLE_USER_HOME="$RUNNER_TEMP/bplayer-gradle-home"
           python3 .github/scripts/prefetch_release_dependencies.py gradle
-          flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
-          flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          flutter build apk --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" --dart-define="BPLAYER_DIAGNOSTIC_BUILD=${BUILD_NAME}+${BUILD_NUMBER}"
+          flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" --dart-define="BPLAYER_DIAGNOSTIC_BUILD=${BUILD_NAME}+${BUILD_NUMBER}"
 
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f |
             sort -V |
@@ -196,7 +196,7 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           python3 .github/scripts/prefetch_release_dependencies.py ios
-          flutter build ios --release --no-codesign --verbose --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          flutter build ios --release --no-codesign --verbose --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" --dart-define="BPLAYER_DIAGNOSTIC_BUILD=${BUILD_NAME}+${BUILD_NUMBER}"
 
           output="$RUNNER_TEMP/release"
           payload="$RUNNER_TEMP/ios-payload/Payload"
@@ -255,7 +255,7 @@ jobs:
           plugin="$PUB_CACHE/hosted/pub.dev/media_kit_libs_macos_video-1.1.4/macos"
           make -C "$plugin"
           test -d "$plugin/Frameworks/.symlinks/mpv/macos"
-          flutter build macos --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          flutter build macos --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" --dart-define="BPLAYER_DIAGNOSTIC_BUILD=${BUILD_NAME}+${BUILD_NUMBER}"
 
           output="$RUNNER_TEMP/release"
           mkdir -p "$output"
@@ -353,7 +353,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Native media asset prefetch failed." }
           python .github/scripts/prefetch_release_dependencies.py windows
           if ($LASTEXITCODE -ne 0) { throw "SQLite asset prefetch failed." }
-          flutter build windows --release --build-name "$env:BUILD_NAME" --build-number "$env:BUILD_NUMBER"
+          flutter build windows --release --build-name "$env:BUILD_NAME" --build-number "$env:BUILD_NUMBER" --dart-define="BPLAYER_DIAGNOSTIC_BUILD=${env:BUILD_NAME}+${env:BUILD_NUMBER}"
           if ($LASTEXITCODE -ne 0) { throw "Flutter Windows build failed." }
 
           python .github/scripts/release_artifacts.py clean-tree build/windows/x64/runner/Release

@@ -120,7 +120,9 @@ void main() {
       expect(await native.getProperty('cache-on-disk'), 'no');
       expect(await native.getProperty('demuxer-max-bytes'), '33554432');
       expect(
-        logs.events.any((e) => e.phase == DiagnosticPhase.prefetchRetry),
+        logs.events.any(
+          (event) => event.phase == DiagnosticPhase.transportWarning,
+        ),
         isTrue,
       );
       await waitForControllerPosition(

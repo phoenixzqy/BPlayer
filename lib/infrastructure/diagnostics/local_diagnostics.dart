@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:path/path.dart' as p;
+
 import '../../core/diagnostics.dart';
 import '../../core/models.dart';
 import '../../core/media.dart';
@@ -9,6 +11,7 @@ import '../../core/media.dart';
 /// Two 256 KiB files per account, at most 64 pending writes, and a bounded
 /// 64 KiB report. Writes are lazy and serialized; playback never awaits disk.
 class LocalDiagnostics implements DiagnosticStore {
+  static final _buildFormat = RegExp(r'^\d{1,6}\.\d{1,6}\.\d{1,6}\+\d{1,10}$');
   LocalDiagnostics(
     this.directory, {
     this.maxFileBytes = 256 * 1024,
@@ -96,7 +99,7 @@ class LocalDiagnostics implements DiagnosticStore {
   bool _validLine(String line) {
     try {
       final value = jsonDecode(line);
-      if (value is! Map<String, dynamic> || value.length > 13) return false;
+      if (value is! Map<String, dynamic>) return false;
       final time = value['time'];
       if (time is! String ||
           time.length > 32 ||
@@ -123,6 +126,28 @@ class LocalDiagnostics implements DiagnosticStore {
             if (!MediaMode.values.any((v) => v.name == entry.value)) {
               return false;
             }
+          case 'build':
+            final build = entry.value;
+            if (build is! String ||
+                build.length > 31 ||
+                !_buildFormat.hasMatch(build)) {
+              return false;
+            }
+          case 'stage':
+            if (!DiagnosticStage.values.any(
+              (stage) => stage.name == entry.value,
+            )) {
+              return false;
+            }
+          case 'cdn':
+            if (!DiagnosticCdn.values.any(
+              (family) => family.name == entry.value,
+            )) {
+              return false;
+            }
+          case 'sourceChanged':
+          case 'cdnHostChanged':
+            if (entry.value is! bool) return false;
           case 'httpStatus':
           case 'providerCode':
           case 'attempt':
@@ -130,6 +155,9 @@ class LocalDiagnostics implements DiagnosticStore {
           case 'totalBytes':
           case 'delaySeconds':
           case 'positionSeconds':
+          case 'secondsUntilExpiry':
+          case 'bufferedSeconds':
+          case 'byteOffset':
             if (entry.value is! int) return false;
           default:
             return false;

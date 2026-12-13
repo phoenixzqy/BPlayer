@@ -109,7 +109,9 @@ void main() {
       expect(await native.getProperty('cache-on-disk'), 'no');
       expect(await native.getProperty('demuxer-max-bytes'), '33554432');
       expect(
-        logs.events.any((e) => e.phase == DiagnosticPhase.prefetchRetry),
+        logs.events.any(
+          (event) => event.phase == DiagnosticPhase.nativeReconnectScheduled,
+        ),
         isTrue,
       );
       await waitForControllerPosition(
@@ -214,9 +216,15 @@ void main() {
       databaseFactoryFfiNoIsolate,
       inMemoryDatabasePath,
     );
-    final engine = MediaKitEngine();
+    final logs = NativeStreamingDiagnostics();
+    final engine = MediaKitEngine(diagnostics: logs);
     final resolver = _RefreshingFixtureResolver(server.uri);
-    final controller = PlayerController(engine, resolver, repository);
+    final controller = PlayerController(
+      engine,
+      resolver,
+      repository,
+      diagnostics: logs,
+    );
     const track = Track(
       id: 'cdn-recovery',
       title: 'Original tone',
@@ -234,6 +242,19 @@ void main() {
       expect(controller.error, isNull);
       expect(resolver.calls, 2);
       expect(server.rejectedRequests, greaterThan(0));
+      expect(
+        logs.events
+            .where((event) => event.httpStatus == 403)
+            .map((event) => event.phase),
+        contains(DiagnosticPhase.httpResponse),
+      );
+      expect(
+        logs.events
+            .where((event) => event.phase == DiagnosticPhase.retryOpening)
+            .single
+            .sourceChanged,
+        isFalse,
+      );
       await waitForControllerPosition(
         controller,
         middle + const Duration(seconds: 1),

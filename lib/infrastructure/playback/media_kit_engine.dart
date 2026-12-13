@@ -9,6 +9,7 @@ import '../../core/media.dart';
 import '../../core/models.dart';
 import '../../core/diagnostics.dart';
 import 'native_prefetch_failure.dart';
+import 'native_stream_diagnostics.dart';
 
 class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   MediaKitEngine({this.diagnostics})
@@ -27,6 +28,8 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   late final StreamSubscription<PlayerLog> _nativeLogs;
   final DiagnosticSink? diagnostics;
   bool _networkSource = false;
+  NativeStreamDiagnostics? _streamDiagnostics;
+  DiagnosticStage _streamStage = DiagnosticStage.playback;
   final videoController = ValueNotifier<VideoController?>(null);
   MediaMode _mediaMode = MediaMode.audio;
   Completer<AppFailure?>? _pending;
@@ -61,33 +64,19 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
 
   void _nativeLog(PlayerLog log) {
     if (_disposed || !_networkSource || log.level != 'warn') return;
-    final status = RegExp(
-      r'\bHTTP(?:\s+error)?\s+([1-5][0-9]{2})\b',
-      caseSensitive: false,
-    ).firstMatch(log.text);
-    final reconnect = RegExp(
-      r'Will reconnect at [0-9]+ in [0-9]+ second',
-      caseSensitive: false,
-    ).hasMatch(log.text);
-    final premature = log.text.contains('Stream ends prematurely at ');
-    if (status == null && !reconnect && !premature) return;
-    final code = status == null ? null : int.tryParse(status[1]!);
-    diagnostics?.record(
-      DiagnosticEvent(
-        DiagnosticOperation.streaming,
-        code == 401 || code == 412 || code == 429
-            ? DiagnosticPhase.failure
-            : DiagnosticPhase.prefetchRetry,
-        reason: switch (code) {
-          401 => MessageKey.loginRequired,
-          412 || 429 => MessageKey.riskControl,
-          _ => MessageKey.networkFailed,
-        },
-        httpStatus: code,
+    final sink = diagnostics;
+    if (sink != null) {
+      final event = _streamDiagnostics?.warning(
+        log.text,
+        stage: _streamStage,
+        now: DateTime.now(),
         position: player.state.position,
+        bufferedAhead: player.state.buffer - player.state.position,
         mediaMode: _mediaMode,
-      ),
-    );
+      );
+      if (event != null) sink.record(event);
+    }
+    final code = NativeStreamDiagnostics.httpStatus(log.text);
     if (code == 401 || code == 412 || code == 429) {
       _errors.add('HTTP error $code');
     }
@@ -110,11 +99,13 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
         diagnostics?.record(
           DiagnosticEvent(
             DiagnosticOperation.streaming,
-            DiagnosticPhase.prefetchRetry,
+            DiagnosticPhase.transportWarning,
             reason: MessageKey.networkFailed,
             httpStatus: failure.httpStatus,
             position: player.state.position,
             mediaMode: _mediaMode,
+            stage: _streamStage,
+            bufferedAhead: player.state.buffer - player.state.position,
           ),
         );
         return;
@@ -132,12 +123,14 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
     PlaybackSource source, {
     Duration initialPosition = Duration.zero,
   }) async {
-    _networkSource = {
-      'http',
-      'https',
-    }.contains(Uri.tryParse(source.uri)?.scheme);
+    final uri = Uri.tryParse(source.uri);
+    _networkSource = {'http', 'https'}.contains(uri?.scheme);
+    _streamDiagnostics = _networkSource && diagnostics != null
+        ? NativeStreamDiagnostics(source.externalAudioUri == null ? uri : null)
+        : null;
     await player.setAudioTrack(AudioTrack.auto());
     await _atPosition(
+      DiagnosticStage.open,
       initialPosition,
       () => player.open(
         Media(source.uri, httpHeaders: source.headers, start: initialPosition),
@@ -156,7 +149,7 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
         // audio-add is a real native track in the SAME player. Current Media's
         // HTTP headers remain installed for this external stream, including
         // subsequent range requests. No URL is executed or placed in a shell.
-        await _atPosition(initialPosition, () async {
+        await _atPosition(DiagnosticStage.open, initialPosition, () async {
           await player.setAudioTrack(AudioTrack.uri(audio));
           await player.seek(initialPosition);
         });
@@ -193,11 +186,16 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
   Future<void> seek(Duration position) async {
     final resume = player.state.playing;
     await player.pause();
-    await _atPosition(position, () => player.seek(position));
+    await _atPosition(
+      DiagnosticStage.seek,
+      position,
+      () => player.seek(position),
+    );
     if (resume && !_disposed) await player.play();
   }
 
   Future<void> _atPosition(
+    DiagnosticStage stage,
     Duration target,
     Future<void> Function() command,
   ) async {
@@ -210,6 +208,7 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
     }
     final pending = Completer<AppFailure?>();
     _pending = pending;
+    _streamStage = stage;
     var armed = false;
     var active = true;
     double? seconds;
@@ -317,7 +316,10 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
           await native.unobserveProperty(property);
         }
       }
-      if (identical(_pending, pending)) _pending = null;
+      if (identical(_pending, pending)) {
+        _pending = null;
+        _streamStage = DiagnosticStage.playback;
+      }
     }
   }
 

@@ -10,7 +10,22 @@ enum DiagnosticPhase {
   recovered,
   prefetchRetry,
   pacing,
+  httpResponse,
+  nativeReconnectScheduled,
+  prematureEnd,
+  transportWarning,
+  retryResolving,
+  retryOpening,
+  retryOpened,
+  retryExhausted,
+  retryCancelled,
 }
+
+enum DiagnosticStage { resolve, open, seek, playback }
+
+enum DiagnosticCdn { bilibili, bilibiliMcdn, akamai, other }
+
+const _build = String.fromEnvironment('BPLAYER_DIAGNOSTIC_BUILD');
 
 /// Only typed, allowlisted fields can reach persistent diagnostics. Never pass
 /// exception text, headers, URLs, titles, account identifiers, or stack traces.
@@ -27,6 +42,13 @@ class DiagnosticEvent {
     this.delay,
     this.position,
     this.mediaMode,
+    this.stage,
+    this.cdn,
+    this.secondsUntilExpiry,
+    this.bufferedAhead,
+    this.sourceChanged,
+    this.cdnHostChanged,
+    this.byteOffset,
   });
   final DiagnosticOperation operation;
   final DiagnosticPhase phase;
@@ -39,11 +61,19 @@ class DiagnosticEvent {
   final Duration? delay;
   final Duration? position;
   final MediaMode? mediaMode;
+  final DiagnosticStage? stage;
+  final DiagnosticCdn? cdn;
+  final int? secondsUntilExpiry;
+  final Duration? bufferedAhead;
+  final bool? sourceChanged;
+  final bool? cdnHostChanged;
+  final int? byteOffset;
 
   Map<String, Object> toJson(DateTime time) => {
     'time': time.toUtc().toIso8601String(),
     'operation': operation.name,
     'phase': phase.name,
+    if (_build.isNotEmpty) 'build': _build,
     if (reason != null) 'reason': reason!.name,
     'httpStatus': ?httpStatus,
     'providerCode': ?providerCode,
@@ -53,6 +83,13 @@ class DiagnosticEvent {
     if (delay != null) 'delaySeconds': delay!.inSeconds,
     if (position != null) 'positionSeconds': position!.inSeconds,
     if (mediaMode != null) 'mediaMode': mediaMode!.name,
+    if (stage != null) 'stage': stage!.name,
+    if (cdn != null) 'cdn': cdn!.name,
+    'secondsUntilExpiry': ?secondsUntilExpiry,
+    if (bufferedAhead != null) 'bufferedSeconds': bufferedAhead!.inSeconds,
+    'sourceChanged': ?sourceChanged,
+    'cdnHostChanged': ?cdnHostChanged,
+    'byteOffset': ?byteOffset,
   };
 }
 
