@@ -52,16 +52,17 @@ class ReleaseDependenciesTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "wrapper version or digest differs"):
                 dependencies.prefetch_gradle(root, root / "temp")
 
-    def test_release_builds_prefetch_before_hooks_and_verify_only_skips_publish(self):
+    def test_release_builds_prefetch_before_hooks(self):
         workflow = (Path(__file__).parents[1] / "workflows/release.yml").read_text()
         for platform, next_job in (("android", "  ios:"), ("ios", "  macos:"),
-                                   ("macos", "  windows:"), ("windows", "  publish:")):
-            section = workflow.split(f"  {platform}:\n", 1)[1].split(next_job, 1)[0]
+                                   ("macos", "  windows:"), ("windows", None)):
+            section = workflow.split(f"  {platform}:\n", 1)[1]
+            if next_job:
+                section = section.split(next_job, 1)[0]
             prefetch = f"prefetch_release_dependencies.py {platform if platform != 'android' else 'gradle'}"
             self.assertLess(section.index("flutter pub get --enforce-lockfile"), section.index(prefetch))
             build = f"flutter build {platform if platform != 'android' else 'apk'}"
             self.assertLess(section.index(prefetch), section.index(build))
-        self.assertIn("    if: ${{ !inputs.verify_only }}", workflow.split("  publish:\n", 1)[1])
 
 
 if __name__ == "__main__":

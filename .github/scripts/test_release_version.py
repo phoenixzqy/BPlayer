@@ -225,12 +225,13 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("build_name: ${{ steps.release.outputs.build_name }}", workflow)
         self.assertIn("build_number: ${{ steps.release.outputs.build_number }}", workflow)
 
-    def test_publication_rechecks_version_before_creating_releases(self):
+    def test_workflow_checks_all_packages_and_never_publishes(self):
         workflow = (Path(__file__).parents[1] / "workflows/release.yml").read_text()
-        self.assertLess(
-            workflow.index('--check-publish "$VERSION"'),
-            workflow.index('gh release create "$TAG"'),
-        )
+        self.assertIn("name: BPlayer Release Build\n", workflow)
+        self.assertEqual(workflow.count("release_artifacts.py check"), 4)
+        self.assertEqual(workflow.count("uses: actions/upload-artifact@"), 4)
+        for forbidden in ("  publish:", "gh release", "permission-contents: write", "contents: write"):
+            self.assertNotIn(forbidden, workflow)
         self.assertIn("python3 -m unittest discover -s .github/scripts", workflow)
 
 

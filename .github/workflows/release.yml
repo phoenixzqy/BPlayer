@@ -1,20 +1,15 @@
-name: Release
-run-name: Release ${{ inputs.automation_request_id || github.sha }}
+name: BPlayer Release Build
+run-name: BPlayer build ${{ inputs.build_request_id || github.sha }}
 
 on:
   workflow_dispatch:
     inputs:
-      automation_request_id:
+      build_request_id:
         description: Optional identifier for matching an operator-script dispatch
         required: false
         type: string
       skip_tests:
         description: Skip release workflow unit tests for an automated dispatch
-        required: false
-        type: boolean
-        default: false
-      verify_only:
-        description: Build release packages without publishing them
         required: false
         type: boolean
         default: false
@@ -38,7 +33,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
       build_name: ${{ steps.release.outputs.build_name }}
       build_number: ${{ steps.release.outputs.build_number }}
     steps:
@@ -154,6 +148,7 @@ jobs:
             "$output/BPlayer-$VERSION-android-selfsigned.apk"
           cp "$public_bundle" \
             "$output/BPlayer-$VERSION-android-selfsigned.aab"
+          python3 .github/scripts/release_artifacts.py check "$output"/*.apk "$output"/*.aab
           rm -f "$BPLAYER_ANDROID_KEYSTORE"
           (
             cd "$output"
@@ -215,6 +210,9 @@ jobs:
             shasum -a 256 ./* > "BPlayer-$VERSION-ios.sha256"
           )
 
+      - name: Verify iOS package
+        run: python3 .github/scripts/release_artifacts.py check "$RUNNER_TEMP"/release/*.ipa
+
       - name: Upload iOS package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -275,6 +273,9 @@ jobs:
             cd "$output"
             shasum -a 256 ./* > "BPlayer-$VERSION-macos.sha256"
           )
+
+      - name: Verify macOS package
+        run: python3 .github/scripts/release_artifacts.py check "$RUNNER_TEMP"/release/*.zip
 
       - name: Upload macOS package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -376,6 +377,8 @@ jobs:
               & .github/scripts/package-windows.ps1 `
                 -ReleaseDirectory $signed `
                 -OutputPath $archive
+              python .github/scripts/release_artifacts.py check "$archive"
+              if ($LASTEXITCODE -ne 0) { throw "Final package validation failed." }
           } finally {
               Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
           }
@@ -387,242 +390,3 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
           retention-days: 1
-
-  publish:
-    name: Publish private and public releases
-    if: ${{ !inputs.verify_only }}
-    needs:
-      - prepare
-      - android
-      - ios
-      - macos
-      - windows
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
-    steps:
-      - name: Check out release source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: release-source
-          persist-credentials: false
-          ref: ${{ github.sha }}
-
-      - name: Create Pages repository token
-        id: pages-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ vars.PAGES_RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.PAGES_RELEASE_APP_PRIVATE_KEY }}
-          owner: phoenixzqy
-          repositories: phoenixzqy.github.io
-          permission-contents: write
-
-      - name: Reject version collisions and stale retries
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: python3 release-source/.github/scripts/release_version.py --check-publish "$VERSION"
-
-      - name: Check out public app repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.PAGES_REPOSITORY }}
-          ref: main
-          path: pages-site
-          token: ${{ steps.pages-token.outputs.token }}
-          persist-credentials: false
-
-      - name: Download packages
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          path: release
-          merge-multiple: true
-
-      - name: Publish private and public prereleases
-        env:
-          PRIVATE_TOKEN: ${{ github.token }}
-          PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          RELEASE_SHA: ${{ github.sha }}
-          APP_SLUG: ${{ steps.pages-token.outputs.app-slug }}
-        run: |
-          set -euo pipefail
-          notes="Automated signed development build from BPlayer commit \`$RELEASE_SHA\`.
-
-          Android and Windows use stable self-signed development identities.
-          iOS and macOS use ad-hoc signatures and are not App Store or Developer
-          ID distributions. Verify each package against the SHA-256 value on
-          the download page."
-
-          python3 release-source/.github/scripts/release_artifacts.py check release/*.zip release/*.apk release/*.aab release/*.ipa
-
-          GH_TOKEN="$PRIVATE_TOKEN" gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$RELEASE_SHA" \
-            --title "BPlayer $VERSION" \
-            --notes "$notes" \
-            --draft \
-            --prerelease \
-            --latest=false
-          GH_TOKEN="$PAGES_TOKEN" gh release create "$TAG" \
-            --repo "$PAGES_REPOSITORY" \
-            --target main \
-            --title "BPlayer $VERSION" \
-            --notes "$notes" \
-            --draft \
-            --prerelease \
-            --latest=false
-
-          cleanup_releases() {
-            local status=$?
-            trap - ERR
-            set +e
-            GH_TOKEN="$PRIVATE_TOKEN" gh release delete "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --cleanup-tag \
-              --yes
-            GH_TOKEN="$PAGES_TOKEN" gh release delete "$TAG" \
-              --repo "$PAGES_REPOSITORY" \
-              --cleanup-tag \
-              --yes
-            exit "$status"
-          }
-          trap cleanup_releases ERR
-
-          GH_TOKEN="$PRIVATE_TOKEN" gh release upload "$TAG" release/* \
-            --repo "$GITHUB_REPOSITORY"
-          GH_TOKEN="$PAGES_TOKEN" gh release upload "$TAG" release/* \
-            --repo "$PAGES_REPOSITORY"
-
-          asset_stream="$RUNNER_TEMP/bplayer-assets.jsonl"
-          : > "$asset_stream"
-          add_asset() {
-            local name="$1"
-            local platform="$2"
-            local architecture="$3"
-            local file="$4"
-            local signing="$5"
-            local install_notes="$6"
-            local bytes
-            local sha256
-            bytes="$(stat -c '%s' "release/$file")"
-            sha256="$(sha256sum "release/$file" | cut -d ' ' -f 1)"
-            jq -cn \
-              --arg name "$name" \
-              --arg platform "$platform" \
-              --arg architecture "$architecture" \
-              --arg file "$file" \
-              --arg url "https://github.com/$PAGES_REPOSITORY/releases/download/$TAG/$file" \
-              --argjson bytes "$bytes" \
-              --arg sha256 "$sha256" \
-              --arg signing "$signing" \
-              --arg installNotes "$install_notes" \
-              '{
-                name: $name,
-                platform: $platform,
-                architecture: $architecture,
-                file: $file,
-                url: $url,
-                bytes: $bytes,
-                sha256: $sha256,
-                signing: $signing,
-                installNotes: $installNotes
-              }' >> "$asset_stream"
-          }
-          add_asset \
-            "Android APK" \
-            "android" \
-            "universal" \
-            "BPlayer-$VERSION-android-selfsigned.apk" \
-            "self-signed" \
-            "Installable self-signed development APK. Future BPlayer upgrades must use the same signing identity."
-          add_asset \
-            "Android App Bundle" \
-            "android" \
-            "universal" \
-            "BPlayer-$VERSION-android-selfsigned.aab" \
-            "self-signed" \
-            "Signed publishing bundle for authorized testing or store preparation; it is not directly installable."
-          add_asset \
-            "iOS application archive" \
-            "ios" \
-            "arm64" \
-            "BPlayer-$VERSION-ios-adhoc-signed.ipa" \
-            "ad-hoc" \
-            "Ad-hoc signed development archive. It still requires authorized signing and provisioning before installation on an iPhone or iPad."
-          add_asset \
-            "macOS application" \
-            "macos" \
-            "universal" \
-            "BPlayer-$VERSION-macos-adhoc-signed.zip" \
-            "ad-hoc" \
-            "Ad-hoc signed but not notarized. Follow macOS and organization security policy before use."
-          add_asset \
-            "Windows application" \
-            "windows" \
-            "x64" \
-            "BPlayer-$VERSION-windows-x64-selfsigned.zip" \
-            "self-signed" \
-            "Extract the complete ZIP and keep every file together. The executable has a stable self-signed Authenticode development signature."
-
-          published_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-          manifest="pages-site/releases/bplayer/latest/manifest.json"
-          jq -s \
-            --arg version "$VERSION" \
-            --arg publishedAt "$published_at" \
-            '{
-              schemaVersion: 1,
-              appId: "bplayer",
-              release: {
-                version: $version,
-                channel: "preview",
-                publishedAt: $publishedAt,
-                notes: [
-                  "Cross-platform development packages built from one pinned BPlayer source revision.",
-                  "Release assets are mirrored publicly while the application source remains private.",
-                  "Android and Windows are self-signed; iOS and macOS are ad-hoc signed development builds."
-                ],
-                assets: .
-              }
-            }' "$asset_stream" > "$manifest"
-          node pages-site/scripts/validate-apps.mjs
-
-          bot_id="$(GH_TOKEN="$PAGES_TOKEN" gh api \
-            "/users/$APP_SLUG%5Bbot%5D" --jq .id)"
-          git -C pages-site config user.name "$APP_SLUG[bot]"
-          git -C pages-site config user.email \
-            "$bot_id+$APP_SLUG[bot]@users.noreply.github.com"
-          git -C pages-site add releases/bplayer/latest/manifest.json
-          git -C pages-site diff --cached --quiet && {
-            echo "The public BPlayer manifest did not change." >&2
-            exit 1
-          }
-          git -C pages-site commit \
-            -m "Publish BPlayer $VERSION" \
-            -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
-
-          GH_TOKEN="$PAGES_TOKEN" gh release edit "$TAG" \
-            --repo "$PAGES_REPOSITORY" \
-            --draft=false \
-            --prerelease \
-            --latest=false
-          GH_TOKEN="$PRIVATE_TOKEN" gh release edit "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --draft=false \
-            --prerelease \
-            --latest=false
-
-          GH_TOKEN="$PAGES_TOKEN" gh auth setup-git
-          GH_TOKEN="$PAGES_TOKEN" git -C pages-site push origin HEAD:main
-          trap - ERR
-
-      - name: Retain only the published automated release
-        env:
-          PRIVATE_TOKEN: ${{ github.token }}
-          PAGES_TOKEN: ${{ steps.pages-token.outputs.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: python3 release-source/.github/scripts/release_retention.py

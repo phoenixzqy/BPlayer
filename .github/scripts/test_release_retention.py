@@ -2,7 +2,6 @@ import contextlib
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import call, patch
@@ -130,18 +129,6 @@ class ReleaseRetentionTest(unittest.TestCase):
             self.assertEqual(release_retention.main(), 1)
         self.assertIn("Release retention failed: lookup failed", errors.getvalue())
         self.assertEqual(prune.call_count, 1)
-
-
-class ReleaseRetentionWorkflowTest(unittest.TestCase):
-    def test_cleanup_runs_after_publication_with_the_published_tag(self):
-        workflow = (Path(__file__).parents[1] / "workflows/release.yml").read_text()
-        cleanup = workflow[workflow.index("      - name: Retain "):]
-        self.assertIn("TAG: ${{ needs.prepare.outputs.tag }}", cleanup)
-        self.assertIn("release_retention.py", cleanup)
-        self.assertLess(
-            workflow.index("git -C pages-site push origin HEAD:main"),
-            workflow.index("release_retention.py"),
-        )
 
 
 if __name__ == "__main__":
