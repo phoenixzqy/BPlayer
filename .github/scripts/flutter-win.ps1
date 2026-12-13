@@ -93,7 +93,7 @@ while ($pending.Count -gt 0) {
     }
 }
 if (Test-Path -LiteralPath $manifest) {
-    $previous = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    $previous = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($relative in $previous) {
         $target = [IO.Path]::GetFullPath((Join-Path $stage $relative))
         if (-not $target.StartsWith("$stage\", [StringComparison]::OrdinalIgnoreCase)) {
@@ -104,7 +104,7 @@ if (Test-Path -LiteralPath $manifest) {
         }
     }
 }
-ConvertTo-Json -InputObject @($files.ToArray()) | Set-Content -LiteralPath $manifest
+ConvertTo-Json -InputObject @($files.ToArray()) | Set-Content -LiteralPath $manifest -Encoding UTF8
 Write-Output "Windows build workspace: $stage"
 
 function Invoke-Format {
