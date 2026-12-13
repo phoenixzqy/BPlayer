@@ -69,9 +69,9 @@ expose it to another account or automatically assign unowned legacy data.
 
 ## Development policy
 
-- Hosted CI is temporarily manual-only and disabled on GitHub. Install and use
-  the full local pre-push gate described in `docs/local-validation.md`; retain
-  change-scoped checks while iterating. Release remains enabled and unchanged.
+- GitHub Actions runs CI for pull requests into `main`, pushes to `main`, and
+  merge queue checks. Use change-scoped local checks while iterating; no local
+  CI hook is required. Release runs separately and remains manual.
 - Optimize for low startup time, smooth scrolling, bounded memory, low idle CPU,
   and interruption-free audio before adding visual complexity.
 - Keep expensive parsing, database work, networking, image processing, and
