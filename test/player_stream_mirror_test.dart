@@ -101,7 +101,12 @@ class _Fixture {
           await cancelled;
         }
         final status = statuses[path] ?? 206;
-        return (available: status == 206, httpStatus: status);
+        return status == 206
+            ? const StreamProbeResult.passed()
+            : StreamProbeResult.failed(
+                StreamProbeFailure.responseStatus,
+                httpStatus: status,
+              );
       },
     );
     addTearDown(() async {

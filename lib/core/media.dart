@@ -3,7 +3,28 @@ import 'contracts.dart';
 
 enum MediaMode { audio, video }
 
-typedef StreamProbeResult = ({bool available, int? httpStatus});
+enum StreamProbeFailure {
+  responseStatus,
+  invalidRange,
+  invalidBody,
+  timeout,
+  tls,
+  socket,
+  httpProtocol,
+  transport,
+  cancelled,
+}
+
+class StreamProbeResult {
+  const StreamProbeResult.passed() : httpStatus = 206, failure = null;
+  const StreamProbeResult.failed(StreamProbeFailure reason, {this.httpStatus})
+    : failure = reason;
+
+  final int? httpStatus;
+  final StreamProbeFailure? failure;
+  bool get available => failure == null;
+}
+
 typedef StreamProbe =
     Future<StreamProbeResult> Function(
       String uri,

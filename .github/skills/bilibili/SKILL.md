@@ -148,6 +148,10 @@ Import rules:
   Typed authentication, entitlement, and risk-control failures are not retryable.
 - Preserve required request headers and HTTP range behavior without logging
   cookies or signed URLs.
+- A custom `HttpClient.connectionFactory` must return a certificate-verified
+  `SecureSocket` for HTTPS; Dart does not upgrade a direct custom socket.
+  Keep the TLS wire regression test on the production transport, not the
+  plain-HTTP playback fixture.
 - Select only representations returned for the current account.
 - Write downloads to a bounded temporary file, validate the completed asset,
   then atomically publish it to app-private storage.

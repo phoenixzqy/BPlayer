@@ -32,9 +32,11 @@ Future<StreamProbeResult> probeStreamRange(
   Future<void> cancelled,
 ) async {
   int? status;
+  StreamProbeResult failed(StreamProbeFailure failure) =>
+      StreamProbeResult.failed(failure, httpStatus: status);
   try {
     return await Future.any([
-      cancelled.then((_) => (available: false, httpStatus: status)),
+      cancelled.then((_) => failed(StreamProbeFailure.cancelled)),
       (() async {
         final request = await client.getUrl(uri);
         request.followRedirects = false;
@@ -42,8 +44,10 @@ Future<StreamProbeResult> probeStreamRange(
         request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
         final response = await request.close();
         status = response.statusCode;
+        if (status != HttpStatus.partialContent) {
+          return failed(StreamProbeFailure.responseStatus);
+        }
         final valid =
-            status == HttpStatus.partialContent &&
             RegExp(r'^bytes 0-0/[1-9]\d*$').hasMatch(
               response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
             ) &&
@@ -52,20 +56,28 @@ Future<StreamProbeResult> probeStreamRange(
                 'identity';
         if (!valid ||
             (response.contentLength >= 0 && response.contentLength != 1)) {
-          return (available: false, httpStatus: status);
+          return failed(StreamProbeFailure.invalidRange);
         }
         var received = 0;
         await for (final chunk in response) {
           received += chunk.length;
           if (received > 1) break;
         }
-        return (available: received == 1, httpStatus: status);
+        return received == 1
+            ? const StreamProbeResult.passed()
+            : failed(StreamProbeFailure.invalidBody);
       })().timeout(_timeout),
     ]);
-  } on IOException {
-    return (available: false, httpStatus: status);
   } on TimeoutException {
-    return (available: false, httpStatus: status);
+    return failed(StreamProbeFailure.timeout);
+  } on TlsException {
+    return failed(StreamProbeFailure.tls);
+  } on SocketException {
+    return failed(StreamProbeFailure.socket);
+  } on HttpException {
+    return failed(StreamProbeFailure.httpProtocol);
+  } on IOException {
+    return failed(StreamProbeFailure.transport);
   } finally {
     client.close(force: true);
   }

@@ -52,6 +52,8 @@ class DiagnosticEvent {
     this.sourceChanged,
     this.cdnHostChanged,
     this.byteOffset,
+    this.probeFailure,
+    this.probeElapsed,
   });
   final DiagnosticOperation operation;
   final DiagnosticPhase phase;
@@ -71,6 +73,8 @@ class DiagnosticEvent {
   final bool? sourceChanged;
   final bool? cdnHostChanged;
   final int? byteOffset;
+  final StreamProbeFailure? probeFailure;
+  final Duration? probeElapsed;
 
   Map<String, Object> toJson(DateTime time) => {
     'time': time.toUtc().toIso8601String(),
@@ -93,6 +97,8 @@ class DiagnosticEvent {
     'sourceChanged': ?sourceChanged,
     'cdnHostChanged': ?cdnHostChanged,
     'byteOffset': ?byteOffset,
+    if (probeFailure != null) 'probeFailure': probeFailure!.name,
+    if (probeElapsed != null) 'probeElapsedMs': probeElapsed!.inMilliseconds,
   };
 }
 

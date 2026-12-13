@@ -148,6 +148,15 @@ class LocalDiagnostics implements DiagnosticStore {
           case 'sourceChanged':
           case 'cdnHostChanged':
             if (entry.value is! bool) return false;
+          case 'probeFailure':
+            if (!StreamProbeFailure.values.any(
+              (failure) => failure.name == entry.value,
+            )) {
+              return false;
+            }
+          case 'probeElapsedMs':
+            final elapsed = entry.value;
+            if (elapsed is! int || elapsed < 0) return false;
           case 'httpStatus':
           case 'providerCode':
           case 'attempt':

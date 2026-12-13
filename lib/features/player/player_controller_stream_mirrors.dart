@@ -12,6 +12,7 @@ extension _PlayerControllerStreamMirrorOperations on PlayerController {
       final source = await mirrors.next((uri) async {
         _checkOpen(generation);
         if (pauseGeneration != _pauseGeneration) throw const _OpenCancelled();
+        final elapsed = diagnostics == null ? null : (Stopwatch()..start());
         final result = await _streamProbe!(uri, mirrors.headers, cancel.future);
         _checkOpen(generation);
         if (pauseGeneration != _pauseGeneration) throw const _OpenCancelled();
@@ -32,6 +33,8 @@ extension _PlayerControllerStreamMirrorOperations on PlayerController {
             position: position.value,
             mediaMode: _mediaMode,
             stage: DiagnosticStage.probe,
+            probeFailure: result.failure,
+            probeElapsed: elapsed?.elapsed,
           ),
         );
         if (reason == MessageKey.loginRequired ||

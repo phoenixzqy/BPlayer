@@ -48,9 +48,15 @@ HttpClient downloadHttpClient(
         allowLoopbackHttp &&
         uri.scheme == 'http' &&
         {'127.0.0.1', '::1'}.contains(uri.host);
-    final task = await Socket.startConnect(uri.host, uri.port);
+    final task = await (uri.scheme == 'https'
+        ? SecureSocket.startConnect(uri.host, uri.port)
+        : Socket.startConnect(uri.host, uri.port));
     return ConnectionTask.fromSocket(
       task.socket.then((socket) {
+        if (uri.scheme == 'https' && socket is! SecureSocket) {
+          socket.destroy();
+          throw const HandshakeException('HTTPS transport requires TLS.');
+        }
         if (!loopbackFixture && !publicDownloadAddress(socket.remoteAddress)) {
           socket.destroy();
           throw const AppFailure.localized(MessageKey.invalidAuthorization);
