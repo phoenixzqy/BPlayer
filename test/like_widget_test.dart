@@ -61,11 +61,10 @@ void main() {
       await services.library.load();
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
-      expect(find.text('YOUR ALBUMS · 0'), findsOneWidget);
+      expect(find.text('YOUR ALBUMS · 0'), findsNothing);
       expect(
         find.text(
-          'Your library is ready for its first chapter. '
-          'Import your own audio or choose the demo above.',
+          'Find something to listen to in Discover and add it to your library.',
         ),
         findsOneWidget,
       );

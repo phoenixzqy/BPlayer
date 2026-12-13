@@ -259,7 +259,7 @@ void main() {
       );
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pump();
-      expect(find.text('A little space to listen.'), findsOneWidget);
+      expect(find.text('New album'), findsOneWidget);
       for (var i = 0; i < 10 && requests == 0; i++) {
         await tester.pump(const Duration(milliseconds: 10));
       }

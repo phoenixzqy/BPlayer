@@ -64,7 +64,7 @@ void main() {
     'production composition cannot import or resolve bundled demos',
     () async {
       final repository = MemoryLibrary();
-      final library = LibraryController(repository, FakePicker());
+      final library = LibraryController(repository);
       final resolver = LocalFirstResolver(repository, FakeResolver());
       expect(library.canUseDemo, isFalse);
       await expectLater(library.openDemo(), throwsA(isA<AppFailure>()));

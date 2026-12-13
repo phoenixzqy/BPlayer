@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:bplayer/core/album_source.dart';
 import 'package:bplayer/core/catalog.dart';
 import 'package:bplayer/core/models.dart';
@@ -14,6 +15,7 @@ import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'favorite_creators_test.dart' show FavoriteFixture;
 import 'source_sync_test.dart'
     show SyncCatalog, chapter, imported, baseline, source;
@@ -61,7 +63,7 @@ void main() {
       final repo = SyncMemoryLibrary();
       final original = imported([chapter(1), chapter(2)]);
       await repo.saveAlbum(original);
-      final library = LibraryController(repo, FakePicker());
+      final library = LibraryController(repo);
       final player = PlayerController(FakeEngine(), FakeResolver(), repo);
       final downloads = DownloadController(
         repo,
@@ -91,7 +93,6 @@ void main() {
               library: library,
               player: player,
               downloads: downloads,
-              onDiscover: () {},
             ),
           ),
           locale: locale,
@@ -177,7 +178,7 @@ void main() {
           final b = chapter(2);
           final album = imported([a, b]);
           await repo.saveAlbum(album);
-          final controller = LibraryController(repo, FakePicker());
+          final controller = LibraryController(repo);
           addTearDown(controller.dispose);
           final preview = SourceSyncPreview(
             album,
@@ -219,7 +220,7 @@ void main() {
       final repo = SyncMemoryLibrary();
       final album = imported([chapter(1), chapter(2)]);
       await repo.saveAlbum(album);
-      final controller = LibraryController(repo, FakePicker());
+      final controller = LibraryController(repo);
       addTearDown(controller.dispose);
       await controller.load();
       controller.select(album);
@@ -269,7 +270,7 @@ void main() {
       );
       final discovery = DiscoveryController(live: catalog);
       final repository = SyncMemoryLibrary();
-      final library = LibraryController(repository, FakePicker());
+      final library = LibraryController(repository);
       addTearDown(discovery.dispose);
       addTearDown(library.dispose);
       await discovery.import('source');

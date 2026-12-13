@@ -18,14 +18,12 @@ class LibraryView extends StatelessWidget {
     required this.library,
     required this.player,
     required this.downloads,
-    required this.onDiscover,
     this.onAlbumOpened,
     this.onBackFromAlbum,
   });
   final LibraryController library;
   final PlayerController player;
   final DownloadController downloads;
-  final VoidCallback onDiscover;
   final VoidCallback? onAlbumOpened;
   final VoidCallback? onBackFromAlbum;
   @override
@@ -46,64 +44,41 @@ class LibraryView extends StatelessWidget {
         key: const PageStorageKey('library-albums'),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (MediaQuery.sizeOf(context).width < 1040)
-                    TideTitle(
-                      context.l10n.libraryHeading,
-                      subtitle: context.l10n.librarySubtitle,
-                    )
-                  else ...[
-                    Text(
-                      context.l10n.libraryHeading,
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(context.l10n.librarySubtitle),
-                  ],
-                  const SizedBox(height: 24),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+                  Row(
+                    spacing: 12,
                     children: [
-                      FilledButton.icon(
-                        onPressed: () => perform(context, () async {
-                          final before = library.selected;
-                          await library.importFiles(
-                            title: context.l10n.localListening,
-                          );
-                          if (library.selected != before) onAlbumOpened?.call();
-                        }),
-                        icon: const Icon(Icons.audio_file_outlined),
-                        label: Text(context.l10n.importAudio),
+                      Expanded(
+                        child: Text(
+                          context.l10n.library,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: onDiscover,
-                        icon: const Icon(Icons.add_link),
-                        label: Text(context.l10n.discover),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final name = await askName(
-                            context,
-                            context.l10n.createAlbum,
-                          );
-                          if (name != null && context.mounted) {
-                            await perform(context, () async {
-                              await library.create(
-                                name.trim().isEmpty
-                                    ? context.l10n.untitledAlbum
-                                    : name,
-                              );
-                              onAlbumOpened?.call();
-                            });
-                          }
-                        },
-                        icon: const Icon(Icons.add),
-                        label: Text(context.l10n.newAlbum),
+                      Flexible(
+                        child: FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final name = await askName(
+                              context,
+                              context.l10n.createAlbum,
+                            );
+                            if (name != null && context.mounted) {
+                              await perform(context, () async {
+                                await library.create(
+                                  name.trim().isEmpty
+                                      ? context.l10n.untitledAlbum
+                                      : name,
+                                );
+                                onAlbumOpened?.call();
+                              });
+                            }
+                          },
+                          icon: const Icon(Icons.add),
+                          label: Text(context.l10n.newAlbum),
+                        ),
                       ),
                     ],
                   ),
@@ -143,11 +118,6 @@ class LibraryView extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 28),
-                  Text(
-                    context.l10n.yourAlbums(library.regularAlbumCount),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
                 ],
               ),
             ),
@@ -155,7 +125,7 @@ class LibraryView extends StatelessWidget {
           if (!library.hasRegularAlbums)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: TideNotice(context.l10n.emptyLibrary),
               ),
             ),

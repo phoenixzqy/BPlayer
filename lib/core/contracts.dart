@@ -47,7 +47,3 @@ abstract interface class AudioEngine {
   Future<void> setRate(double rate);
   Future<void> dispose();
 }
-
-abstract interface class LocalAudioPicker {
-  Future<List<Track>> pick();
-}

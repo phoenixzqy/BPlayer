@@ -54,7 +54,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final downloads = _ProgressDownloadController();
         addTearDown(downloads.dispose);
-        final library = LibraryController(MemoryLibrary(), FakePicker());
+        final library = LibraryController(MemoryLibrary());
         addTearDown(library.dispose);
         const denied = Track(
           id: 'denied',
@@ -146,7 +146,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       final downloads = _ProgressDownloadController();
       addTearDown(downloads.dispose);
-      final library = LibraryController(MemoryLibrary(), FakePicker());
+      final library = LibraryController(MemoryLibrary());
       addTearDown(library.dispose);
 
       await tester.pumpWidget(
@@ -199,7 +199,7 @@ void main() {
       FakeResolver(),
       Directory('.scratch/widget-bulk-downloads'),
     );
-    final library = LibraryController(repository, FakePicker());
+    final library = LibraryController(repository);
     addTearDown(downloads.dispose);
     addTearDown(library.dispose);
     const tracks = [
@@ -267,7 +267,7 @@ void main() {
       FakeResolver(),
       Directory('.scratch/widget-clear-downloads'),
     );
-    final library = LibraryController(repository, FakePicker());
+    final library = LibraryController(repository);
     addTearDown(downloads.dispose);
     addTearDown(library.dispose);
     const track = Track(

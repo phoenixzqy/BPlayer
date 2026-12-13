@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:bplayer/core/following.dart';
 import 'package:bplayer/features/discovery/discovery_hub.dart';
 import 'package:bplayer/app/bplayer_app.dart';
+import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/features/following/following_controller.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
@@ -49,7 +50,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations,
+        tester
+            .widget<TideBottomNavigation>(find.byType(TideBottomNavigation))
+            .destinations,
         hasLength(5),
       );
       await tester.tap(find.text('Following'));

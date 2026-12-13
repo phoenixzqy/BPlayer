@@ -1,12 +1,13 @@
 # BPlayer user guide
 
-## Local media and albums
+## Albums
 
-After verifying a Bilibili account, use **Import audio or video** to create an
-album from media you own or are authorized to use. Production keeps library,
-player, settings, and backup navigation behind this account gate. Local imports
-reference the selected files, so moving or deleting an original file makes that
-chapter unavailable.
+After verifying a Bilibili account, use **Discover** to add supported content to
+your library. Production keeps library, player, settings, and backup navigation
+behind this account gate. New local file imports are no longer supported.
+Existing local chapters still play from their original files or saved offline
+copies. Moving or deleting an original leaves the chapter unavailable if it
+has no offline copy.
 
 Albums are editable local snapshots. You can rename albums, reorder or remove
 chapters, merge chapters without duplicating source identities, add bookmarks,
@@ -39,7 +40,7 @@ workspace and backups; logout keeps them but another account cannot see them.
 These hearts never send likes to Bilibili. Liking does not interrupt playback
 or change another album's resume position.
 
-For supported local audio, a chapter's **Save offline** action copies the file
+For supported legacy local audio, a chapter's **Save offline** action copies the file
 into BPlayer's app-private storage. **Offline** shows saved and pending items and
 lets you remove copies. Local video remains referenced in place: audio extraction
 and offline video copies are not currently supported.

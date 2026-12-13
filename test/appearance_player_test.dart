@@ -1,5 +1,8 @@
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
+import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
+
 import 'dart:async';
+
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/media.dart';
@@ -11,6 +14,7 @@ import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/app_fixture.dart';
 import 'support/fakes.dart';
 import 'support/video_fakes.dart';
@@ -309,7 +313,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.byType(CarPlayerView), findsOneWidget);
-        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.byType(TideBottomNavigation), findsNothing);
         expect(find.byType(TideNavigationRail), findsNothing);
         expect(find.byType(Slider), findsOneWidget);
         expect(find.byType(Scrollable), findsOneWidget);

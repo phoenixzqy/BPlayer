@@ -25,7 +25,7 @@ Future<void> main() async {
     FakeResolver(),
     Directory('/DEMO'),
   );
-  final library = LibraryController(downloads.repository, FakePicker());
+  final library = LibraryController(downloads.repository);
   const tracks = [
     Track(
       id: 'fixture-a',

@@ -71,11 +71,7 @@ void main() {
   test(
     'opening demo never mistakes liked chapters for its regular album',
     () async {
-      final library = LibraryController(
-        MemoryLibrary(),
-        FakePicker(),
-        DemoCatalog(),
-      );
+      final library = LibraryController(MemoryLibrary(), DemoCatalog());
       addTearDown(library.dispose);
       await library.load();
       await library.toggleLike(DemoCatalog.tracks.first);
@@ -89,7 +85,7 @@ void main() {
     'permanent album is created, pinned and protected, even when empty',
     () async {
       final repo = MemoryLibrary();
-      final library = LibraryController(repo, FakePicker());
+      final library = LibraryController(repo);
       addTearDown(library.dispose);
       await library.load();
       expect(library.albums.single.id, Album.likeId);
@@ -113,7 +109,7 @@ void main() {
   );
 
   test('hearts and bulk merge deduplicate exact audio identities', () async {
-    final library = LibraryController(MemoryLibrary(), FakePicker());
+    final library = LibraryController(MemoryLibrary());
     addTearDown(library.dispose);
     await library.load();
     await library.toggleLike(audio);
@@ -137,7 +133,7 @@ void main() {
     'failed and overlapping writes never publish a lost or false like',
     () async {
       final repo = ControlledLibrary();
-      final library = LibraryController(repo, FakePicker());
+      final library = LibraryController(repo);
       addTearDown(library.dispose);
       await library.load();
       repo.saving = Completer<void>();
@@ -160,7 +156,7 @@ void main() {
   );
 
   test('500 audio and 200 regular album limits leave room for like', () async {
-    final library = LibraryController(MemoryLibrary(), FakePicker());
+    final library = LibraryController(MemoryLibrary());
     addTearDown(library.dispose);
     await library.load();
     final tracks = List.generate(
@@ -206,7 +202,7 @@ void main() {
       expect(summary.page, isNull);
       final catalog = AudioCatalog();
       final repo = MemoryLibrary();
-      final library = LibraryController(repo, FakePicker(), null, catalog);
+      final library = LibraryController(repo, null, catalog);
       await library.load();
       await library.toggleLike(summary);
       expect(library.likeAlbum.tracks, [audio]);
@@ -243,12 +239,7 @@ void main() {
     'unnumbered summary never aliases one liked multipart chapter',
     () async {
       final catalog = AudioCatalog()..tracks = [audio, second];
-      final library = LibraryController(
-        MemoryLibrary(),
-        FakePicker(),
-        null,
-        catalog,
-      );
+      final library = LibraryController(MemoryLibrary(), null, catalog);
       addTearDown(library.dispose);
       await library.load();
       await library.toggleLike(audio);
@@ -266,12 +257,7 @@ void main() {
     'unnumbered summary reveals then reverses an existing unique like',
     () async {
       final catalog = AudioCatalog();
-      final library = LibraryController(
-        MemoryLibrary(),
-        FakePicker(),
-        null,
-        catalog,
-      );
+      final library = LibraryController(MemoryLibrary(), null, catalog);
       addTearDown(library.dispose);
       await library.load();
       await library.toggleLike(audio);
@@ -294,7 +280,7 @@ void main() {
         databaseFactoryFfi,
         '${directory.path}/library.sqlite',
       );
-      final library = LibraryController(repo, FakePicker());
+      final library = LibraryController(repo);
       addTearDown(() async {
         library.dispose();
         await repo.close();
@@ -332,7 +318,7 @@ void main() {
       expect(library.albums, hasLength(2));
       expect(library.albums.first.id, Album.likeId);
       expect(library.likeAlbum.tracks, isEmpty);
-      final other = LibraryController(MemoryLibrary(), FakePicker());
+      final other = LibraryController(MemoryLibrary());
       await other.load();
       expect(other.likeAlbum.tracks, isEmpty);
       other.dispose();

@@ -43,7 +43,7 @@ void main() {
       );
       final engine = SnapshotEngine();
       final player = PlayerController(engine, FakeResolver(), repository);
-      final library = LibraryController(repository, FakePicker());
+      final library = LibraryController(repository);
       library.onSourceSyncApplied = player.retainAlbumSnapshot;
       addTearDown(() async {
         library.dispose();

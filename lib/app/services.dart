@@ -184,7 +184,6 @@ class AppServices {
     );
     final library = LibraryController(
       repository,
-      FileAudioPicker(),
       demoCatalog,
       catalog,
       artwork,

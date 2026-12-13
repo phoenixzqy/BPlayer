@@ -1,4 +1,6 @@
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
+import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
+
 import 'dart:async';
 
 import 'package:bplayer/app/account_app.dart';
@@ -292,7 +294,7 @@ void main() {
       expect(find.text('Sign in to BPlayer'), findsNothing);
       expect(find.text('Library'), findsNothing);
       expect(find.byType(TideNavigationRail), findsNothing);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(TideBottomNavigation), findsNothing);
       gateway.accountId = '1';
       gateway.validation!.complete(LoginState.signedIn);
       gateway.validation = null;
@@ -302,7 +304,7 @@ void main() {
       expect(find.text('Sign in to BPlayer'), findsNothing);
       workspace.complete(fixture(session: session, ownsSession: false));
       await tester.pumpAndSettle();
-      expect(find.text('A little space to listen.'), findsOneWidget);
+      expect(find.text('New album'), findsOneWidget);
       final context = tester.element(find.byType(Scaffold).first);
       unawaited(
         Navigator.of(context).push<void>(
@@ -320,7 +322,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Private account route'), findsNothing);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(TideBottomNavigation), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(runtime.close);

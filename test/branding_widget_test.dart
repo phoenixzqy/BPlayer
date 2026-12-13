@@ -1,5 +1,7 @@
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/app/player_theme.dart';
+import 'package:bplayer/features/session/session_controller.dart';
+import 'package:bplayer/features/session/session_view.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:bplayer/shared/widgets/brand_mark.dart';
 import 'package:flutter/material.dart';
@@ -59,7 +61,7 @@ void main() {
     }
   }
 
-  testWidgets('all selected marks have responsive application placements', (
+  testWidgets('settings has only the app bar mark across layouts', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -82,7 +84,7 @@ void main() {
       tester
           .widgetList<BrandMark>(find.byType(BrandMark))
           .map((w) => w.variant),
-      containsAll([BrandVariant.symbol, BrandVariant.lockup]),
+      [BrandVariant.symbol],
     );
     for (final size in [
       const Size(700, 900),
@@ -97,9 +99,46 @@ void main() {
       tester
           .widgetList<BrandMark>(find.byType(BrandMark))
           .map((w) => w.variant),
-      containsAll([BrandVariant.symbol, BrandVariant.lockup]),
+      [BrandVariant.symbol],
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(services.close);
+  });
+
+  testWidgets('signed-in actions share a row at compact large text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final services = fixture();
+    services.session.state = LoginState.signedIn;
+    addTearDown(services.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: playerTheme(Brightness.dark),
+        home: Scaffold(body: SessionView(session: services.session)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final qr = find.text('New login QR');
+    final check = find.text('Check saved session');
+    final logout = find.text('Log out locally');
+    await tester.scrollUntilVisible(check, 120);
+    expect(tester.getCenter(check).dy, tester.getCenter(logout).dy);
+    expect(
+      tester.getBottomRight(check).dx,
+      lessThan(tester.getTopLeft(logout).dx),
+    );
+    expect(tester.getBottomRight(qr).dy, lessThan(tester.getTopLeft(check).dy));
+    expect(find.textContaining('Scan a QR code'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

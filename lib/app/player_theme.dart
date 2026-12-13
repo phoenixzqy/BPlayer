@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../shared/widgets/player_surfaces.dart';
 import 'still_current_colors.dart';
 
@@ -52,13 +53,7 @@ ThemeData _buildTheme(Brightness brightness, bool highContrast) {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: rounded,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: scheme.surfaceContainerLow,
-      indicatorColor: scheme.secondaryContainer,
-      height: 64,
-      labelTextStyle: WidgetStatePropertyAll(base.textTheme.labelSmall),
+      margin: const EdgeInsets.symmetric(vertical: 4),
     ),
     listTileTheme: ListTileThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

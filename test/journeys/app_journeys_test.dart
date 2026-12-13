@@ -2,6 +2,8 @@
 library;
 
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
+import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
+
 import 'dart:io';
 
 import 'package:bplayer/app/bplayer_app.dart';
@@ -264,7 +266,7 @@ void main() {
       '$viewport player: transport, seek, speed, sleep, bookmarks, queue and resize without reopening audio',
       (tester) async {
         final j = await Journey.launch(tester, size);
-        await j.importLocal();
+        await j.openLegacyAlbum();
         await j.playAlbum();
         await j.openPlayer();
         await j.tap(find.byTooltip(j.l10n.forward));
@@ -359,7 +361,7 @@ void main() {
       '$viewport history: playback survives restart, album resume and timeline clear preserve library',
       (tester) async {
         final j = await Journey.launch(tester, size);
-        await j.importLocal();
+        await j.openLegacyAlbum();
         await j.playAlbum();
         await j.openPlayer();
         await j.tap(find.byTooltip(j.l10n.nextChapter));
@@ -425,7 +427,7 @@ void main() {
       '$viewport offline: selected downloads, restart, missing original playback and confirmed removal',
       (tester) async {
         final j = await Journey.launch(tester, size);
-        await j.importLocal();
+        await j.openLegacyAlbum();
         await j.tap(find.text(j.l10n.bulkOperations));
         await j.tap(find.byType(Checkbox).at(0));
         await j.tap(find.byType(Checkbox).at(1));
@@ -441,14 +443,12 @@ void main() {
         );
         expect(j.services.downloads.items.keys, ['local-1', 'local-2']);
         await j.navigate(j.l10n.offline);
-        await j.tap(_in(DownloadView, find.text(j.l10n.localListening)));
+        await j.tap(_in(DownloadView, find.text(Journey.legacyAlbumTitle)));
         expect(find.text('Local chapter 3'), findsNothing);
-        await tester.runAsync(
-          () => File(j.picker.tracks.first.source).delete(),
-        );
+        await tester.runAsync(() => File(j.legacyTracks.first.source).delete());
         await j.restart();
         await j.navigate(j.l10n.offline);
-        await j.tap(_in(DownloadView, find.text(j.l10n.localListening)));
+        await j.tap(_in(DownloadView, find.text(Journey.legacyAlbumTitle)));
         await j.tap(_in(DownloadView, find.text('Local chapter 1')));
         await j.until(
           () => j.services.player.isPlaying,
@@ -457,7 +457,7 @@ void main() {
         expect(j.services.player.playbackLocation, PlaybackLocation.offline);
         expect(j.engine.opened!.uri, contains('offline'));
         await j.navigate(j.l10n.library);
-        await j.tap(find.text(j.l10n.localListening).first);
+        await j.tap(find.text(Journey.legacyAlbumTitle).first);
         await j.tap(find.text('Local chapter 3'));
         await j.until(
           () => j.services.player.current?.id == 'local-3',
@@ -465,7 +465,7 @@ void main() {
         );
         await j.navigate(j.l10n.offline);
         if (find.text('Local chapter 1').evaluate().isEmpty) {
-          await j.tap(_in(DownloadView, find.text(j.l10n.localListening)));
+          await j.tap(_in(DownloadView, find.text(Journey.legacyAlbumTitle)));
         }
         await j.tap(find.byTooltip(j.l10n.removeDownload).first);
         await j.tap(find.text(j.l10n.cancel));
@@ -497,8 +497,8 @@ void main() {
       '$viewport recovery: missing audio fails visibly, then selected download retry and playback succeed',
       (tester) async {
         final j = await Journey.launch(tester, size);
-        await j.importLocal();
-        final source = File(j.picker.tracks.first.source);
+        await j.openLegacyAlbum();
+        final source = File(j.legacyTracks.first.source);
         final hidden = await tester.runAsync(
           () => source.rename('${source.path}.held'),
         );
@@ -524,7 +524,7 @@ void main() {
           DownloadState.ready,
         );
         await j.navigate(j.l10n.offline);
-        await j.tap(_in(DownloadView, find.text(j.l10n.localListening)));
+        await j.tap(_in(DownloadView, find.text(Journey.legacyAlbumTitle)));
         expect(
           _in(DownloadView, find.text(j.l10n.localFileMissing)),
           findsOneWidget,
@@ -569,7 +569,7 @@ void main() {
         j.gateway.nextPoll = LoginState.signedIn;
         await j.login();
         expect(j.gateway.challenges, 2);
-        await j.importLocal();
+        await j.openLegacyAlbum();
         await _rename(j, 'Account one album');
         await j.playAlbum();
         final firstEngine = j.engine;
@@ -585,7 +585,7 @@ void main() {
           'logout closes workspace and audio',
         );
         expect(find.text('Account one album'), findsNothing);
-        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.byType(TideBottomNavigation), findsNothing);
         expect(find.byType(TideNavigationRail), findsNothing);
         j.gateway.nextAccount = '2';
         await j.login();
@@ -612,7 +612,7 @@ void main() {
       '$viewport settings: theme and language apply across pages and survive restart',
       (tester) async {
         final j = await Journey.launch(tester, size);
-        await j.importLocal();
+        await j.openLegacyAlbum();
         await j.navigate(j.l10n.settings);
         await j.tap(find.byType(DropdownButtonFormField<AppBrightness>));
         await j.tap(find.text(j.l10n.themeDark).last);
@@ -736,7 +736,7 @@ void main() {
       '$viewport backup: export, cancelled restore, schedule/cancel and restore on restart',
       (tester) async {
         final j = await Journey.launch(tester, size);
-        await j.importLocal();
+        await j.openLegacyAlbum();
         await _rename(j, 'Before backup');
         await j.navigate(j.l10n.settings);
         await j.tap(find.text(j.l10n.backupHeading));

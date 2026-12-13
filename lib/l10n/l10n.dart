@@ -47,7 +47,6 @@ extension LocalizedContext on BuildContext {
     MessageKey.historyMoreFailed => l10n.historyMoreFailed,
     MessageKey.historyUpdateFailed => l10n.historyUpdateFailed,
     MessageKey.untitledAlbum => l10n.untitledAlbum,
-    MessageKey.localListening => l10n.localListening,
     MessageKey.demoAlbum => l10n.demoAlbum,
     MessageKey.operationFailed => l10n.operationFailed,
     MessageKey.providerUnavailable => l10n.providerUnavailable,

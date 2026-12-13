@@ -123,7 +123,7 @@ void main() {
       ) async {
         final catalog = _Catalog();
         final discovery = DiscoveryController(live: catalog)..setMode(mode);
-        final library = LibraryController(MemoryLibrary(), FakePicker());
+        final library = LibraryController(MemoryLibrary());
         addTearDown(discovery.dispose);
         addTearDown(library.dispose);
         await discovery.search('reader');
@@ -229,7 +229,7 @@ void main() {
   ) async {
     final catalog = _Catalog();
     final discovery = DiscoveryController(live: catalog);
-    final library = LibraryController(MemoryLibrary(), FakePicker());
+    final library = LibraryController(MemoryLibrary());
     addTearDown(discovery.dispose);
     addTearDown(library.dispose);
     await discovery.search('reader');

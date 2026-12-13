@@ -11,14 +11,12 @@ import '../../core/catalog_request.dart';
 
 class LibraryController extends ChangeNotifier {
   LibraryController(
-    this.repository,
-    this.picker, [
+    this.repository, [
     this.demo,
     this.sourceCatalog,
     this.artwork,
   ]);
   final LibraryRepository repository;
-  final LocalAudioPicker picker;
   final Catalog? demo;
   final SourcePreviewCatalog? sourceCatalog;
   final AlbumArtworkStore? artwork;
@@ -120,8 +118,7 @@ class LibraryController extends ChangeNotifier {
                     _liked.contains(_likeIdentity(_resolvedSummaryLike!.track))
               : _likedPages.contains('${track.source}:${track.page}')));
   Album get likeAlbum => albums.firstWhere((album) => album.isLike);
-  int get regularAlbumCount => albums.where((album) => !album.isLike).length;
-  bool get hasRegularAlbums => regularAlbumCount > 0;
+  bool get hasRegularAlbums => albums.any((album) => !album.isLike);
   Album? selected;
   Future<void> load() async {
     final loaded = await repository.loadAlbums();
@@ -371,14 +368,6 @@ class LibraryController extends ChangeNotifier {
         );
       }),
     );
-  }
-
-  Future<void> importFiles({String? title}) async {
-    final tracks = await picker.pick();
-    if (_disposed) throw const AppFailure.localized(MessageKey.sessionExpired);
-    if (tracks.isNotEmpty) {
-      await create(title ?? MessageKey.localListening.diagnostic, tracks);
-    }
   }
 
   Future<void> openDemo({String? title}) async {

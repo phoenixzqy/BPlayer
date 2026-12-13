@@ -62,7 +62,7 @@ void main() {
     final services = fixture(session: controller);
     await tester.pumpWidget(BPlayerApp(services: services));
     await tester.pump();
-    expect(find.text('A little space to listen.'), findsOneWidget);
+    expect(find.text('New album'), findsOneWidget);
     expect(gateway.checks, 1);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
