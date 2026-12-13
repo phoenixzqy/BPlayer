@@ -4,6 +4,7 @@ import 'package:bplayer/core/diagnostics.dart';
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/player/player_controller.dart';
+import 'package:bplayer/features/player/stream_mirror_cursor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
@@ -50,6 +51,7 @@ class _Resolver implements ModePlaybackResolver {
 class _Engine extends FakeVideoEngine {
   final attempts = <String>[];
   String? reject;
+  bool rejectVideoLegs = false;
 
   @override
   Future<void> open(
@@ -58,7 +60,13 @@ class _Engine extends FakeVideoEngine {
   }) async {
     attempts.add(Uri.parse(source.uri).path.substring(1));
     await super.open(source, initialPosition: initialPosition);
-    if (attempts.last == reject) errorController.add('HTTP error 403');
+    if (attempts.last == reject ||
+        (rejectVideoLegs &&
+            source.externalAudioUri != null &&
+            (source.externalAudioUri == _url('audio') ||
+                source.uri != _url('base')))) {
+      errorController.add('HTTP error 403');
+    }
   }
 }
 
@@ -113,6 +121,75 @@ class _Fixture {
 }
 
 void main() {
+  test(
+    'video retains a usable leg when native opens reject different legs',
+    () async {
+      final cursor = StreamMirrorCursor(
+        PlaybackSource(
+          _url('video-0'),
+          externalAudioUri: _url('audio-0'),
+          streamMirrors: StreamMirrors(
+            primary: [_url('video-1')],
+            externalAudio: [_url('audio-1')],
+          ),
+        ),
+      );
+      final probes = <String>[];
+      PlaybackSource? working;
+      while (cursor.hasRemaining) {
+        final source = await cursor.next((uri) async {
+          probes.add(uri);
+          return true;
+        });
+        if (source == null) break;
+        if (source.uri == _url('video-0') &&
+            source.externalAudioUri == _url('audio-1')) {
+          working = source;
+          break;
+        }
+      }
+      expect(working, isNotNull);
+      expect(probes.toSet().length, probes.length);
+    },
+  );
+
+  test(
+    'video exhausts each usable pair once without repeating probes',
+    () async {
+      final cursor = StreamMirrorCursor(
+        PlaybackSource(
+          _url('video-0'),
+          externalAudioUri: _url('audio-0'),
+          streamMirrors: StreamMirrors(
+            primary: [_url('video-bad'), _url('video-1')],
+            externalAudio: [_url('audio-bad'), _url('audio-1')],
+          ),
+        ),
+      );
+      final probes = <String>[];
+      final pairs = <(String, String?)>[];
+      while (cursor.hasRemaining) {
+        final source = await cursor.next((uri) async {
+          probes.add(uri);
+          return !uri.endsWith('-bad');
+        });
+        if (source != null) pairs.add((source.uri, source.externalAudioUri));
+      }
+      expect(pairs, [
+        (_url('video-0'), _url('audio-0')),
+        (_url('video-0'), _url('audio-1')),
+        (_url('video-1'), _url('audio-0')),
+        (_url('video-1'), _url('audio-1')),
+      ]);
+      expect(probes.length, 6);
+      expect(probes.toSet().length, probes.length);
+      expect(
+        await cursor.next((_) async => fail('exhausted cursor probed')),
+        isNull,
+      );
+    },
+  );
+
   test('probe base first; a healthy open does not probe backups', () async {
     final fixture = _Fixture();
     await fixture.player.start([_track], 0);
@@ -187,6 +264,23 @@ void main() {
     expect(fixture.engine.opened!.uri, _url('backup-1'));
     expect(fixture.engine.opened!.externalAudioUri, _url('audio-backup'));
   });
+
+  testWidgets(
+    'native audio failure retains working video and resume position',
+    (tester) async {
+      final fixture = _Fixture();
+      await fixture.player.start([_track], 0);
+      const middle = Duration(minutes: 30);
+      fixture.engine.positionController.add(middle);
+      fixture.engine.rejectVideoLegs = true;
+      await fixture.player.setMediaMode(MediaMode.video);
+      expect(fixture.engine.opened!.uri, _url('base'));
+      expect(fixture.engine.opened!.externalAudioUri, _url('audio-backup'));
+      expect(fixture.engine.sought, middle);
+      expect(fixture.resolver.calls, 2);
+      expect(fixture.player.isPlaying, isTrue);
+    },
+  );
 
   test('risk-control stops without touching the rest of the list', () async {
     final fixture = _Fixture();
