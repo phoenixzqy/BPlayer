@@ -1,3 +1,4 @@
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'dart:async';
 
 import 'package:bplayer/app/account_app.dart';
@@ -290,7 +291,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('Sign in to BPlayer'), findsNothing);
       expect(find.text('Library'), findsNothing);
-      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byType(TideNavigationRail), findsNothing);
       expect(find.byType(NavigationBar), findsNothing);
       gateway.accountId = '1';
       gateway.validation!.complete(LoginState.signedIn);

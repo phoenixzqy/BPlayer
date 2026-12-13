@@ -15,7 +15,6 @@ class SettingsController extends ChangeNotifier {
   Completer<void>? _saveDone;
   bool get saving => _saving;
   AppearancePreferences _appearance = const AppearancePreferences();
-  AppPalette get palette => _appearance.palette;
   AppBrightness get brightness => _appearance.brightness;
   ThemeMode get themeMode => switch (brightness) {
     AppBrightness.system => ThemeMode.system,
@@ -34,22 +33,12 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setAppearance({
-    AppPalette? palette,
-    AppBrightness? brightness,
-  }) async {
+  Future<void> setBrightness(AppBrightness brightness) async {
     if (_closed) {
       throw const AppFailure.localized(MessageKey.settingsSaveFailed);
     }
-    if (_saving) return;
-    final next = AppearancePreferences(
-      palette: palette ?? _appearance.palette,
-      brightness: brightness ?? _appearance.brightness,
-    );
-    if (next.palette == _appearance.palette &&
-        next.brightness == _appearance.brightness) {
-      return;
-    }
+    if (_saving || brightness == _appearance.brightness) return;
+    final next = AppearancePreferences(brightness: brightness);
     _saving = true;
     _saveDone = Completer<void>();
     notifyListeners();

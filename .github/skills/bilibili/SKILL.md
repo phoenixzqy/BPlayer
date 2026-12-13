@@ -84,10 +84,13 @@ depends on it.
   and [collections](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/video/collection.md)
   documentation were checked on 2026-09-22; an authorized read-only Windows
   live probe was checked on 2026-09-20.
-  Retain only the current page, label local filtering scope, cancel stale work,
-  and clear following/creator data when authentication scope changes.
-- Explicit local creator favorites are separate from those ephemeral following
-  pages. Persist only deliberately starred creator identities/display metadata,
+  The following endpoint exposes no keyword parameter (community contract
+  checked 2026-12-13). Filter the bounded set of loaded pages locally. Keep
+  cached pages in the verified account's workspace, show them before refreshing,
+  and throttle automatic entry refreshes to five minutes. Cancel stale work
+  and clear in-memory following/creator data when authentication scope changes.
+- Explicit local creator favorites are separate from the following cache.
+  Persist deliberately starred creator identities/display metadata,
   cap the list at 200, and keep these device-local bookmarks in the verified
   account's workspace. They survive logout but appear only after signing back
   into that account. Starring never calls follow/unfollow APIs.

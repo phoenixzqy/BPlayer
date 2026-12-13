@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
+import '../../shared/widgets/tide_surface.dart';
 import 'diagnostics_controller.dart';
 
 class DiagnosticsView extends StatefulWidget {
@@ -107,11 +108,16 @@ class _DiagnosticsViewState extends State<DiagnosticsView> {
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     const SizedBox(height: 12),
-                    SelectableText(
-                      controller.preview,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+                    TidePanel(
+                      radius: 16,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: SelectableText(
+                          controller.preview,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(fontFamily: 'monospace'),
+                        ),
+                      ),
                     ),
                   ],
                 ],

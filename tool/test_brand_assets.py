@@ -1,39 +1,38 @@
-"""Validate the checked-in raster branding without access to the source sheet."""
+"""Check that Flutter bundles only the selected transparent artwork."""
 
 import unittest
-from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
+
+from .prepare_brand import BRANDING, PALETTES, render
 
 
 class BrandAssetsTest(unittest.TestCase):
-    def test_transparent_bounded_assets(self):
-        root = Path(__file__).resolve().parent.parent / "assets" / "branding"
-        names = ["wordmark-tv", "wordmark-stacked", "wordmark-play",
-                 "symbol", "icon-master"]
-        total = 0
-        for name in names:
-            with self.subTest(asset=name):
-                path = root / f"{name}.png"
-                total += path.stat().st_size
-                with Image.open(path) as image:
-                    self.assertEqual(image.mode, "RGBA")
-                    self.assertLessEqual(max(image.size), 1024)
-                    alpha = image.getchannel("A")
-                    self.assertEqual(alpha.getextrema(), (0, 255))
-                    bounds = alpha.getbbox()
-                    self.assertIsNotNone(bounds)
-                    self.assertGreaterEqual(bounds[0], 7)
-                    self.assertGreaterEqual(bounds[1], 7)
-                    self.assertLessEqual(bounds[2], image.width - 7)
-                    self.assertLessEqual(bounds[3], image.height - 7)
-                    if name == "icon-master":
-                        self.assertEqual(image.size, (1024, 1024))
-                        self.assertEqual(bounds, (48, 48, 976, 976))
-                        self.assertEqual(image.getpixel((512, 512))[3], 255)
-                    if name in ("wordmark-tv", "wordmark-play"):
-                        self.assertGreater(image.width / image.height, 2)
-        self.assertLess(total, 1024 * 1024)
+    def test_only_undertow_rasters_and_vector_remain(self):
+        names = {path.name for path in BRANDING.iterdir() if path.suffix in {".png", ".svg"}}
+        self.assertEqual(names, {"undertow.svg", *(
+            f"undertow-{variant}-{tone}.png"
+            for variant in ("symbol", "lockup") for tone in PALETTES
+        )})
+
+    def test_transparent_assets_match_vector_and_theme(self):
+        total_bytes = 0
+        for tone, colors in PALETTES.items():
+            for variant, width in (("symbol", 512), ("lockup", 616)):
+                with self.subTest(tone=tone, variant=variant):
+                    path = BRANDING / f"undertow-{variant}-{tone}.png"
+                    total_bytes += path.stat().st_size
+                    wordmark = colors["onSurface"] if variant == "lockup" else None
+                    expected = render(width, colors["primary"], colors["tertiary"],
+                                      wordmark=wordmark)
+                    with Image.open(path) as image:
+                        self.assertEqual(image.mode, "RGBA")
+                        self.assertEqual(image.size, expected.size)
+                        self.assertIsNone(ImageChops.difference(image, expected).getbbox(alpha_only=False))
+                        self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
+                        if variant == "symbol":
+                            self.assertEqual(image.getpixel((256, 328))[3], 0)
+        self.assertLess(total_bytes, 128 * 1024)
 
 
 if __name__ == "__main__":

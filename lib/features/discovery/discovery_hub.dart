@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/artwork.dart';
 import '../../core/following.dart';
@@ -20,6 +22,7 @@ class DiscoveryHub extends StatefulWidget {
     this.onNavigationChanged,
     this.following,
     this.initialFollowing = false,
+    this.active = true,
   });
   final DiscoveryController discovery;
   final LibraryController library;
@@ -29,6 +32,7 @@ class DiscoveryHub extends StatefulWidget {
   final PlayerController? player;
   final VoidCallback? onNavigationChanged;
   final bool initialFollowing;
+  final bool active;
   @override
   State<DiscoveryHub> createState() => DiscoveryHubState();
 }
@@ -38,6 +42,33 @@ class DiscoveryHubState extends State<DiscoveryHub> {
   bool _previewing = false;
   bool _returnToFollowingAfterPreview = false;
   bool _returnToSearchAfterCreator = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _activateFollowing();
+  }
+
+  @override
+  void didUpdateWidget(DiscoveryHub oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active && widget.active) _activateFollowing();
+  }
+
+  void _activateFollowing() {
+    if (!widget.active || !_following) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final following = widget.following;
+      if (!mounted || !widget.active || !_following || following == null) {
+        return;
+      }
+      if (following.selected != null) {
+        unawaited(following.activateCreator());
+      } else if (!following.favoritesOnly) {
+        unawaited(following.activate());
+      }
+    });
+  }
 
   bool get canGoBack =>
       widget.discovery.preview.isNotEmpty ||
@@ -64,6 +95,7 @@ class DiscoveryHubState extends State<DiscoveryHub> {
           _returnToSearchAfterCreator = false;
         });
       }
+      if (_following) unawaited(widget.following?.activate());
       widget.onNavigationChanged?.call();
       return;
     }
@@ -110,6 +142,7 @@ class DiscoveryHubState extends State<DiscoveryHub> {
   Widget build(BuildContext context) {
     final following = widget.following;
     final search = DiscoveryView(
+      active: widget.active && !_following,
       discovery: widget.discovery,
       library: widget.library,
       player: widget.player,
@@ -131,6 +164,7 @@ class DiscoveryHubState extends State<DiscoveryHub> {
               children: [
                 ChoiceChip(
                   key: const ValueKey('discovery-search-tab'),
+                  showCheckmark: false,
                   label: Text(context.l10n.searchAndImport),
                   selected: !_following,
                   onSelected: (_) {
@@ -140,10 +174,13 @@ class DiscoveryHubState extends State<DiscoveryHub> {
                 ),
                 ChoiceChip(
                   key: const ValueKey('discovery-following-tab'),
+                  showCheckmark: false,
                   label: Text(context.l10n.followingHeading),
                   selected: _following,
                   onSelected: (_) {
+                    if (_following && following.selected == null) return;
                     setState(() => _following = true);
+                    unawaited(following.activate());
                     widget.onNavigationChanged?.call();
                   },
                 ),
@@ -158,6 +195,7 @@ class DiscoveryHubState extends State<DiscoveryHub> {
               search,
               FollowingView(
                 controller: following,
+                active: widget.active && _following,
                 onAccount: widget.onAccount,
                 previewBusy: _previewing,
                 onVideo: (item) =>

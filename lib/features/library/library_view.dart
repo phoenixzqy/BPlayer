@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/tide_surface.dart';
 import '../downloads/download_controller.dart';
 import '../player/player_controller.dart';
 import 'library_controller.dart';
@@ -50,12 +51,19 @@ class LibraryView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    context.l10n.libraryHeading,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(context.l10n.librarySubtitle),
+                  if (MediaQuery.sizeOf(context).width < 1040)
+                    TideTitle(
+                      context.l10n.libraryHeading,
+                      subtitle: context.l10n.librarySubtitle,
+                    )
+                  else ...[
+                    Text(
+                      context.l10n.libraryHeading,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(context.l10n.librarySubtitle),
+                  ],
                   const SizedBox(height: 24),
                   Wrap(
                     spacing: 10,
@@ -148,7 +156,7 @@ class LibraryView extends StatelessWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(context.l10n.emptyLibrary),
+                child: TideNotice(context.l10n.emptyLibrary),
               ),
             ),
           SliverList.builder(
@@ -273,7 +281,8 @@ class _AlbumViewState extends State<AlbumView> {
       final compactLargeText =
           MediaQuery.sizeOf(context).width < 600 &&
           MediaQuery.textScalerOf(context).scale(1) >= 1.8;
-      return Column(
+      final header = Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (library.syncingSource)
             LinearProgressIndicator(
@@ -438,8 +447,14 @@ class _AlbumViewState extends State<AlbumView> {
               ],
             ),
           ),
-          if (album.tracks.isEmpty)
-            Expanded(
+        ],
+      );
+      if (album.tracks.isEmpty) {
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: header),
+            SliverFillRemaining(
+              hasScrollBody: false,
               child: EmptyState(
                 icon: Icons.library_music,
                 title: context.l10n.emptyAlbum,
@@ -451,106 +466,102 @@ class _AlbumViewState extends State<AlbumView> {
                     : context.l10n.emptyAlbumHelp,
               ),
             ),
-          if (album.tracks.isNotEmpty)
-            Expanded(
-              child: ReorderableListView.builder(
-                header:
-                    player.albumId == album.id && player.retainingAlbumSnapshot
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Text(context.l10n.sourceSyncPlayingSnapshot),
-                      )
-                    : null,
-                itemCount: album.tracks.length,
-                buildDefaultDragHandles: false,
-                onReorderItem: (oldIndex, newIndex) =>
-                    perform(context, () async {
-                      final tracks = [...album.tracks];
-                      tracks.insert(newIndex, tracks.removeAt(oldIndex));
-                      await library.update(album.copyWith(tracks: tracks));
-                    }),
-                itemBuilder: (context, index) {
-                  final track = album.tracks[index];
-                  return TrackTile(
-                    key: ValueKey(track.id),
-                    track: track,
-                    actionsBelow: MediaQuery.sizeOf(context).width < 600,
-                    onPlay: _bulkMode || player.loading
-                        ? null
-                        : () => perform(
-                            context,
-                            () => player.startAlbum(album, at: index),
-                          ),
-                    bulkSelected: _bulkMode
-                        ? _selected.contains(track.id)
-                        : null,
-                    onBulkSelected: _bulkMode
-                        ? (selected) => _setSelected(track.id, selected)
-                        : null,
-                    trailing: _bulkMode
-                        ? null
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              LikeButton(library: library, track: track),
-                              PopupMenuButton<String>(
-                                tooltip: context.l10n.chapterOptions,
-                                onSelected: (value) =>
-                                    perform(context, () async {
-                                      if (value == 'save') {
-                                        await downloads.save(track);
-                                      } else {
-                                        await library.update(
-                                          album.copyWith(
-                                            tracks: album.tracks
-                                                .where((t) => t.id != track.id)
-                                                .toList(),
-                                          ),
-                                        );
-                                      }
-                                    }),
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 'save',
-                                    enabled:
-                                        track.kind != SourceKind.local ||
-                                        downloads.canSaveAudio(track),
-                                    child: Text(
-                                      track.kind == SourceKind.local &&
-                                              !downloads.canSaveAudio(track)
-                                          ? context
-                                                .l10n
-                                                .localAudioExtractionUnavailable
-                                          : track.kind == SourceKind.bilibili
-                                          ? downloads.canSaveAudio(track)
-                                                ? context.l10n.saveAudioOffline
-                                                : context.l10n.offlineRights
-                                          : context.l10n.saveOffline,
-                                    ),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'remove',
-                                    child: Text(context.l10n.removeFromAlbum),
-                                  ),
-                                ],
-                              ),
-                              ReorderableDragStartListener(
-                                index: index,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Icon(
-                                    Icons.drag_handle,
-                                    semanticLabel: context.l10n.reorderChapter,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                  );
-                },
+          ],
+        );
+      }
+      return ReorderableListView.builder(
+        header: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            header,
+            if (player.albumId == album.id && player.retainingAlbumSnapshot)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(context.l10n.sourceSyncPlayingSnapshot),
               ),
-            ),
-        ],
+          ],
+        ),
+        itemCount: album.tracks.length,
+        buildDefaultDragHandles: false,
+        onReorderItem: (oldIndex, newIndex) => perform(context, () async {
+          final tracks = [...album.tracks];
+          tracks.insert(newIndex, tracks.removeAt(oldIndex));
+          await library.update(album.copyWith(tracks: tracks));
+        }),
+        itemBuilder: (context, index) {
+          final track = album.tracks[index];
+          return TrackTile(
+            key: ValueKey(track.id),
+            track: track,
+            actionsBelow: MediaQuery.sizeOf(context).width < 600,
+            onPlay: _bulkMode || player.loading
+                ? null
+                : () => perform(
+                    context,
+                    () => player.startAlbum(album, at: index),
+                  ),
+            bulkSelected: _bulkMode ? _selected.contains(track.id) : null,
+            onBulkSelected: _bulkMode
+                ? (selected) => _setSelected(track.id, selected)
+                : null,
+            trailing: _bulkMode
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LikeButton(library: library, track: track),
+                      PopupMenuButton<String>(
+                        tooltip: context.l10n.chapterOptions,
+                        onSelected: (value) => perform(context, () async {
+                          if (value == 'save') {
+                            await downloads.save(track);
+                          } else {
+                            await library.update(
+                              album.copyWith(
+                                tracks: album.tracks
+                                    .where((t) => t.id != track.id)
+                                    .toList(),
+                              ),
+                            );
+                          }
+                        }),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'save',
+                            enabled:
+                                track.kind != SourceKind.local ||
+                                downloads.canSaveAudio(track),
+                            child: Text(
+                              track.kind == SourceKind.local &&
+                                      !downloads.canSaveAudio(track)
+                                  ? context.l10n.localAudioExtractionUnavailable
+                                  : track.kind == SourceKind.bilibili
+                                  ? downloads.canSaveAudio(track)
+                                        ? context.l10n.saveAudioOffline
+                                        : context.l10n.offlineRights
+                                  : context.l10n.saveOffline,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text(context.l10n.removeFromAlbum),
+                          ),
+                        ],
+                      ),
+                      ReorderableDragStartListener(
+                        index: index,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Icon(
+                            Icons.drag_handle,
+                            semanticLabel: context.l10n.reorderChapter,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          );
+        },
       );
     },
   );

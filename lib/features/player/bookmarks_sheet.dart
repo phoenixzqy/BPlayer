@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/tide_surface.dart';
 
 class BookmarksSheet extends StatefulWidget {
   const BookmarksSheet({
@@ -53,16 +54,20 @@ class _BookmarksSheetState extends State<BookmarksSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(title: Text(context.l10n.bookmarks)),
+        ListTile(
+          leading: const Icon(Icons.bookmarks_outlined),
+          title: Text(
+            context.l10n.bookmarks,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                context.message(_error!),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+            child: TideNotice(
+              context.message(_error!),
+              error: true,
+              compact: true,
             ),
           ),
         Flexible(
@@ -72,7 +77,10 @@ class _BookmarksSheetState extends State<BookmarksSheet> {
             itemCount: _bookmarks.isEmpty ? 1 : _bookmarks.length,
             itemBuilder: (context, index) {
               if (_bookmarks.isEmpty) {
-                return ListTile(title: Text(context.l10n.noBookmarks));
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: TideNotice(context.l10n.noBookmarks),
+                );
               }
               final bookmark = _bookmarks[index];
               return ListTile(

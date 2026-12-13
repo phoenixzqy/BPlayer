@@ -16,6 +16,8 @@ import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
 import '../shared/widgets/content_width.dart';
 import '../shared/widgets/brand_mark.dart';
+import '../shared/widgets/tide_navigation_rail.dart';
+import '../shared/widgets/tide_surface.dart';
 import '../l10n/l10n.dart';
 import 'services.dart';
 import 'player_theme.dart';
@@ -31,14 +33,12 @@ enum AppDestination {
 }
 
 const browsingDestinations = [
-  AppDestination.discover,
   AppDestination.library,
+  AppDestination.discover,
   AppDestination.offline,
   AppDestination.history,
   AppDestination.settings,
 ];
-
-const _desktopHeaderBottomSpacing = 12.0;
 
 class BPlayerApp extends StatelessWidget {
   const BPlayerApp({
@@ -60,18 +60,10 @@ class BPlayerApp extends StatelessWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       debugShowCheckedModeBanner: false,
       themeMode: themeMode ?? services.settings.themeMode,
-      theme: playerTheme(services.settings.palette, Brightness.light),
-      darkTheme: playerTheme(services.settings.palette, Brightness.dark),
-      highContrastTheme: playerTheme(
-        services.settings.palette,
-        Brightness.light,
-        highContrast: true,
-      ),
-      highContrastDarkTheme: playerTheme(
-        services.settings.palette,
-        Brightness.dark,
-        highContrast: true,
-      ),
+      theme: playerTheme(Brightness.light),
+      darkTheme: playerTheme(Brightness.dark),
+      highContrastTheme: playerTheme(Brightness.light, highContrast: true),
+      highContrastDarkTheme: playerTheme(Brightness.dark, highContrast: true),
       builder: (context, child) {
         final artwork = services.artwork;
         if (artwork == null || ArtworkScope.maybeOf(context) != null) {
@@ -340,14 +332,47 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             }
             final compact = constraints.maxWidth < 600;
             final expanded = constraints.maxWidth >= 1040;
-            final playerRailWidth = (constraints.maxWidth * 0.24).clamp(
-              350.0,
-              480.0,
-            );
             final immersive = queueVisible || (playerVisible && !expanded);
+            final workspaceWidth = expanded && !immersive
+                ? constraints.maxWidth.clamp(0.0, 1488.0)
+                : constraints.maxWidth;
+            final workspaceInset = (constraints.maxWidth - workspaceWidth) / 2;
+            final playerRailWidth = (workspaceWidth * 0.24).clamp(350.0, 480.0);
+            final listeningFirst =
+                expanded &&
+                section == AppDestination.library &&
+                services.library.selected == null;
+            final playerPane = SizedBox(
+              key: const ValueKey('listening-pane'),
+              width: listeningFirst
+                  ? (workspaceWidth * .44).clamp(440.0, 640.0)
+                  : playerRailWidth,
+              child: TidePanel(
+                child: PlayerView(
+                  key: _playerViewKey,
+                  library: services.library,
+                  allowVideo: !_carAudioPending,
+                  player: services.player,
+                  onQueue: openQueue,
+                  showcase: listeningFirst,
+                ),
+              ),
+            );
             final contents = <Widget>[
+              LibraryView(
+                library: services.library,
+                player: services.player,
+                downloads: services.downloads,
+                onDiscover: () => navigate(AppDestination.discover),
+                onAlbumOpened: _albumOpened,
+                onBackFromAlbum: _browseBack,
+              ),
               DiscoveryHub(
                 key: _discoveryKey,
+                active:
+                    section == AppDestination.discover &&
+                    !playerVisible &&
+                    !immersive,
                 discovery: services.discovery,
                 library: services.library,
                 player: services.player,
@@ -358,16 +383,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 },
                 following: services.following,
               ),
-              LibraryView(
-                library: services.library,
-                player: services.player,
-                downloads: services.downloads,
-                onDiscover: () => navigate(AppDestination.discover),
-                onAlbumOpened: _albumOpened,
-                onBackFromAlbum: _browseBack,
-              ),
               DownloadView(
                 downloads: services.downloads,
+                active:
+                    section == AppDestination.offline &&
+                    !playerVisible &&
+                    !immersive,
                 library: services.library,
                 cache: services.cache,
                 player: services.player,
@@ -387,45 +408,47 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               },
               child: ColoredBox(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: SizedBox(
-                  width: double.infinity,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: workspaceInset),
                   child: Scaffold(
                     appBar: AppBar(
-                      bottom: compact || playerVisible
+                      flexibleSpace: compact || immersive
                           ? null
-                          : const PreferredSize(
-                              preferredSize: Size.fromHeight(
-                                _desktopHeaderBottomSpacing,
+                          : const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 2.5,
                               ),
-                              child: SizedBox(
-                                key: ValueKey('desktop-header-bottom'),
-                                height: _desktopHeaderBottomSpacing,
-                                child: Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: Divider(height: 1, thickness: 1),
-                                ),
+                              child: TidePanel(
+                                key: ValueKey('desktop-header-panel'),
+                                radius: 18,
+                                child: SizedBox.expand(),
                               ),
                             ),
+                      titleSpacing: compact ? 16 : 32,
+                      actionsPadding: EdgeInsetsDirectional.only(
+                        end: compact || immersive ? 16 : 32,
+                      ),
                       title: playerVisible
                           ? Text(
                               queueVisible
                                   ? context.l10n.queueHeading
                                   : context.l10n.nowPlaying,
                             )
-                          : compact
-                          ? Row(
+                          : Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const ExcludeSemantics(
                                   child: BrandMark(width: 32),
                                 ),
                                 const SizedBox(width: 10),
-                                Text(context.l10n.appTitle),
+                                Flexible(
+                                  child: Text(
+                                    context.l10n.appTitle,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
-                            )
-                          : const BrandMark(
-                              variant: BrandVariant.television,
-                              width: 132,
                             ),
                       leading: playerVisible
                           ? IconButton(
@@ -441,7 +464,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             )
                           : null,
                       actions: [
-                        if (!queueVisible && (playerVisible || expanded))
+                        if (!queueVisible)
                           IconButton(
                             key: const ValueKey('open-queue-toolbar'),
                             tooltip: context.l10n.openQueue,
@@ -453,9 +476,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                           onPressed: () => changeCarMode(true),
                           icon: const Icon(Icons.directions_car_outlined),
                         ),
-                        if (!compact && !immersive)
+                        if (expanded && !immersive)
                           Padding(
-                            padding: const EdgeInsets.only(right: 20),
+                            padding: const EdgeInsetsDirectional.only(start: 8),
                             child: Center(
                               child: Text(
                                 context.l10n.tagline,
@@ -466,115 +489,148 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       ],
                     ),
                     body: SafeArea(
-                      child: Row(
-                        children: [
-                          if (!compact && !immersive)
-                            NavigationRail(
-                              scrollable: constraints.maxHeight < 600,
-                              selectedIndex: browsingDestinations.indexOf(
-                                section,
-                              ),
-                              onDestinationSelected: (index) =>
-                                  navigate(browsingDestinations[index]),
-                              labelType: NavigationRailLabelType.all,
-                              destinations: [
-                                for (final destination in browsingDestinations)
-                                  NavigationRailDestination(
-                                    icon: Icon(icon(destination)),
-                                    label: Text(label(context, destination)),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 10 : 16,
+                          8,
+                          compact ? 10 : 16,
+                          8,
+                        ),
+                        child: Row(
+                          children: [
+                            if (!compact && !immersive) ...[
+                              TidePanel(
+                                radius: 18,
+                                child: TideNavigationRail(
+                                  selectedIndex: browsingDestinations.indexOf(
+                                    section,
                                   ),
-                              ],
-                            ),
-                          if (!compact && !immersive)
-                            const VerticalDivider(width: 1),
-                          Expanded(
-                            key: const ValueKey('main-content'),
-                            child: ContentWidth(
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        Visibility(
-                                          visible: !immersive,
-                                          maintainState: true,
-                                          child: IndexedStack(
-                                            index: browsingDestinations.indexOf(
-                                              section,
+                                  onDestinationSelected: (index) =>
+                                      navigate(browsingDestinations[index]),
+                                  destinations: [
+                                    for (final destination
+                                        in browsingDestinations)
+                                      NavigationRailDestination(
+                                        icon: Icon(icon(destination)),
+                                        label: Text(
+                                          label(context, destination),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ],
+                            if (listeningFirst && !queueVisible) ...[
+                              playerPane,
+                              const SizedBox(width: 12),
+                            ],
+                            Expanded(
+                              key: const ValueKey('main-content'),
+                              child: ContentWidth(
+                                maxWidth: expanded && !immersive
+                                    ? double.infinity
+                                    : 1000,
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: TidePanel(
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Visibility(
+                                              visible: !immersive,
+                                              maintainState: true,
+                                              child: IndexedStack(
+                                                index: browsingDestinations
+                                                    .indexOf(section),
+                                                children: contents,
+                                              ),
                                             ),
-                                            children: contents,
+                                            if (queueVisible)
+                                              ListenableBuilder(
+                                                listenable: services.player,
+                                                builder: (context, _) =>
+                                                    PlayerQueue(
+                                                      tracks:
+                                                          services.player.queue,
+                                                      currentIndex:
+                                                          services.player.index,
+                                                      enabled: !services
+                                                          .player
+                                                          .loading,
+                                                      onSelect: (index) =>
+                                                          perform(
+                                                            context,
+                                                            () => services
+                                                                .player
+                                                                .selectChapter(
+                                                                  index,
+                                                                ),
+                                                          ),
+                                                    ),
+                                              )
+                                            else if (playerVisible && !expanded)
+                                              PlayerView(
+                                                key: _playerViewKey,
+                                                library: services.library,
+                                                allowVideo: !_carAudioPending,
+                                                player: services.player,
+                                                onQueue: openQueue,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (!expanded && !playerVisible)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: MiniPlayer(
+                                          library: services.library,
+                                          player: services.player,
+                                          onExpand: () => setState(
+                                            () => playerVisible = true,
                                           ),
                                         ),
-                                        if (queueVisible)
-                                          ListenableBuilder(
-                                            listenable: services.player,
-                                            builder: (context, _) =>
-                                                PlayerQueue(
-                                                  tracks: services.player.queue,
-                                                  currentIndex:
-                                                      services.player.index,
-                                                  enabled:
-                                                      !services.player.loading,
-                                                  onSelect: (index) => perform(
-                                                    context,
-                                                    () => services.player
-                                                        .selectChapter(index),
-                                                  ),
-                                                ),
-                                          )
-                                        else if (playerVisible && !expanded)
-                                          PlayerView(
-                                            key: _playerViewKey,
-                                            library: services.library,
-                                            allowVideo: !_carAudioPending,
-                                            player: services.player,
-                                            onQueue: openQueue,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (!expanded && !playerVisible)
-                                    MiniPlayer(
-                                      library: services.library,
-                                      player: services.player,
-                                      onExpand: () =>
-                                          setState(() => playerVisible = true),
-                                    ),
-                                ],
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          if (expanded && !queueVisible) ...[
-                            const VerticalDivider(width: 1),
-                            SizedBox(
-                              width: playerRailWidth,
-                              child: PlayerView(
-                                key: _playerViewKey,
-                                library: services.library,
-                                allowVideo: !_carAudioPending,
-                                player: services.player,
-                                onQueue: openQueue,
-                              ),
-                            ),
+                            if (expanded &&
+                                !listeningFirst &&
+                                !queueVisible) ...[
+                              const SizedBox(width: 12),
+                              playerPane,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                     bottomNavigationBar: compact && !immersive
-                        ? NavigationBar(
-                            selectedIndex: browsingDestinations.indexOf(
-                              section,
-                            ),
-                            onDestinationSelected: (index) =>
-                                navigate(browsingDestinations[index]),
-                            destinations: [
-                              for (final destination in browsingDestinations)
-                                NavigationDestination(
-                                  icon: Icon(icon(destination)),
-                                  label: label(context, destination),
+                        ? SafeArea(
+                            top: false,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                              child: TidePanel(
+                                radius: 18,
+                                child: NavigationBar(
+                                  selectedIndex: browsingDestinations.indexOf(
+                                    section,
+                                  ),
+                                  onDestinationSelected: (index) =>
+                                      navigate(browsingDestinations[index]),
+                                  destinations: [
+                                    for (final destination
+                                        in browsingDestinations)
+                                      NavigationDestination(
+                                        icon: Icon(icon(destination)),
+                                        label: label(context, destination),
+                                      ),
+                                  ],
                                 ),
-                            ],
+                              ),
+                            ),
                           )
                         : null,
                   ),

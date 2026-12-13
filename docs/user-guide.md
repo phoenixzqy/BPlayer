@@ -86,18 +86,24 @@ Double-tap the left or right side to seek backward or forward 15 seconds.
 
 ## Followed creators and local favorites
 
+In **Discover**, submit a keyword, BV ID, or full supported Bilibili URL with
+the search icon or Enter. Keywords open **Videos** by default. **Collections**
+shows the public collections linked to matching videos. BPlayer keeps loaded
+result pages for each keyword and tab for five minutes.
+
 Open **Discover -> Following** to page through the signed-in Bilibili account's
 following list. Select a creator to browse videos or playlists, then preview or
 import selected chapters into a local album. Public creator pages linked from
 search remain available while signed out, and Back restores the previous search
 position.
 
-Following pages retain only their current bounded page: 50 creators, 30 videos,
-or up to 20 seasons plus 20 series. The name filter searches the currently loaded
-following page, not the full account. Refresh is explicit. BPlayer never changes
-following relationships unless you choose **Follow** or confirm **Unfollow**.
-Logout, account changes, and session revalidation clear account-scoped browsing
-data.
+Following shows the saved list immediately when available. It checks the first
+page in the background on entry, at most once every five minutes. Scroll to
+load and cache more creators, or use the sync icon to refresh immediately. The
+name filter searches all creators cached for the signed-in account; Bilibili's
+following endpoint does not accept a keyword. Switching accounts hides the old
+account's list. BPlayer never changes following relationships unless you choose
+**Follow** or confirm **Unfollow**.
 
 Use the **Unfollow** button beside a creator in the following list to unfollow
 without opening their page. Confirm the creator's name in the dialog. A
@@ -153,8 +159,8 @@ automatically.
 
 ## Cache and offline storage
 
-**Offline -> Cache & storage** measures artwork memory, incomplete downloads, and
-saved audio separately. **Clear cache** evicts artwork and removes incomplete
+**Offline** measures artwork memory, incomplete downloads, and saved audio on
+entry. **Clear cache** evicts artwork and removes incomplete
 download files and recovery records after confirmation. It does not remove saved
 audio, albums, local favorites, history, credentials, or original imported
 files.
@@ -171,11 +177,11 @@ not bypass provider restrictions.
 
 ## Appearance, navigation, and car mode
 
-**Settings -> Appearance** provides green or pink/blue color inspirations with
-system, light, and dark brightness. These are accessible Material color schemes,
-not official Spotify or Bilibili interfaces or endorsements.
+**Settings -> Appearance** lets you use the system brightness or choose light
+or dark for Still Current. Existing brightness preferences are kept; saved
+selections for the retired color palettes are no longer used.
 
-Navigation is Discover, Library, Offline, History, then Settings in compact and
+Navigation is Library, Discover, Offline, History, then Settings in compact and
 desktop layouts. BPlayer starts in Library. Compact layouts use an immersive
 player page and a separate full-length queue; desktop uses bounded browsing,
 player, and queue panes. Resizing preserves playback navigation and the active

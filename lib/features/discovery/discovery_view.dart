@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../shared/widgets/tide_surface.dart';
+
 import 'package:intl/intl.dart';
 
 import '../../core/artwork.dart';
@@ -8,7 +11,7 @@ import '../../core/media.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
-import '../../shared/widgets/page_navigation_button.dart';
+import '../../shared/widgets/scroll_pagination.dart';
 import '../library/library_controller.dart';
 import '../library/like_button.dart';
 import '../player/player_controller.dart';
@@ -24,6 +27,7 @@ class DiscoveryView extends StatefulWidget {
     this.onBack,
     this.onPreviewOpened,
     this.onCreator,
+    this.active = true,
   });
   final DiscoveryController discovery;
   final LibraryController library;
@@ -32,18 +36,17 @@ class DiscoveryView extends StatefulWidget {
   final VoidCallback? onBack;
   final VoidCallback? onPreviewOpened;
   final ValueChanged<FollowedCreator>? onCreator;
+  final bool active;
   @override
   State<DiscoveryView> createState() => _DiscoveryViewState();
 }
 
 class _DiscoveryViewState extends State<DiscoveryView> {
-  final query = TextEditingController();
-  final creator = TextEditingController();
+  late final query = TextEditingController(text: widget.discovery.query);
   final scroll = ScrollController();
   @override
   void dispose() {
     query.dispose();
-    creator.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -59,6 +62,21 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     await widget.discovery.import(source, cover: cover, title: title);
     if (widget.discovery.preview.isNotEmpty) {
       widget.onPreviewOpened?.call();
+    }
+  }
+
+  Future<void> _submit() async {
+    final value = query.text.trim();
+    if (value.isEmpty || widget.discovery.busy) return;
+    if (scroll.hasClients) scroll.jumpTo(0);
+    if (RegExp(r'^BV[0-9A-Za-z]{10}(?:\b|$)').hasMatch(value) ||
+        RegExp(
+          r'https?://\S*(?:bilibili\.com|b23\.tv)/',
+          caseSensitive: false,
+        ).hasMatch(value)) {
+      await _openPreview(value);
+    } else {
+      await widget.discovery.submit(value);
     }
   }
 
@@ -156,14 +174,8 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     builder: (context, _) {
       final controller = widget.discovery;
       final collections = controller.mode == DiscoveryMode.collections
-          ? controller.visibleCollections
-          : controller.relatedCollections;
-      void search({bool more = false}) => controller.search(
-        controller.mode == DiscoveryMode.collections
-            ? creator.text
-            : query.text,
-        more: more,
-      );
+          ? controller.collectionResults
+          : const <CatalogCollection>[];
       if (controller.preview.isNotEmpty) {
         final previewTrack =
             controller.selectedTracks.firstOrNull ?? controller.preview.first;
@@ -182,33 +194,17 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                       label: Text(context.l10n.backToSearchResults),
                     ),
                     const SizedBox(height: 12),
-                    AlbumArtwork(cover: controller.previewCover, size: 80),
-                    if (controller.previewTitle != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        controller.previewTitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                    ],
+                    Row(
+                      children: [
+                        AlbumArtwork(cover: controller.previewCover, size: 76),
+                        if (controller.previewTitle != null) ...[
+                          const SizedBox(width: 14),
+                          Expanded(child: TideTitle(controller.previewTitle!)),
+                        ],
+                      ],
+                    ),
                     const SizedBox(height: 12),
-                    Text(context.l10n.previewPlaybackNotice),
-                    const SizedBox(height: 8),
                     _previewButtons(previewTrack, includeLike: false),
-                    if (previewTrack.creatorId case final creatorId?) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        key: const ValueKey('preview-view-creator'),
-                        onPressed: () => _openCreator(
-                          creatorId,
-                          previewTrack.author,
-                          avatar: previewTrack.cover,
-                        ),
-                        icon: const Icon(Icons.person_outline),
-                        label: Text(context.l10n.viewCreator),
-                      ),
-                    ],
                     const SizedBox(height: 12),
                     Text(
                       context.l10n.selectedChapters(controller.selected.length),
@@ -312,180 +308,97 @@ class _DiscoveryViewState extends State<DiscoveryView> {
           ],
         );
       }
-      return CustomScrollView(
+      final controls = Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (controller.canUseDemo) ...[
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(value: true, label: Text(context.l10n.demo)),
+                  ButtonSegment(
+                    value: false,
+                    label: Text(context.l10n.bilibiliLive),
+                  ),
+                ],
+                selected: {controller.useDemo},
+                onSelectionChanged: controller.busy
+                    ? null
+                    : (values) => controller.provider(values.first),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: query,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                labelText: context.l10n.searchSource,
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  tooltip: context.l10n.search,
+                  onPressed: controller.busy ? null : _submit,
+                  icon: const Icon(Icons.search),
+                ),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            if (controller.query.isNotEmpty &&
+                controller.canBrowseCollections) ...[
+              const SizedBox(height: 12),
+              SegmentedButton<DiscoveryMode>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: DiscoveryMode.videos,
+                    label: Text(context.l10n.videoSearch),
+                  ),
+                  ButtonSegment(
+                    value: DiscoveryMode.collections,
+                    label: Text(context.l10n.collectionSearch),
+                  ),
+                ],
+                selected: {controller.mode},
+                onSelectionChanged: controller.busy
+                    ? null
+                    : (selection) {
+                        if (scroll.hasClients) scroll.jumpTo(0);
+                        controller.selectResults(selection.first);
+                      },
+              ),
+            ],
+          ],
+        ),
+      );
+      final results = CustomScrollView(
         key: const PageStorageKey('discovery-search'),
         controller: scroll,
+        primary: false,
+        physics: controller.hasMore
+            ? const AlwaysScrollableScrollPhysics()
+            : null,
         slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.discoveryHeading,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 16),
-                  if (controller.canUseDemo)
-                    SegmentedButton<bool>(
-                      segments: [
-                        ButtonSegment(
-                          value: true,
-                          label: Text(context.l10n.demo),
-                          icon: const Icon(Icons.science_outlined),
-                        ),
-                        ButtonSegment(
-                          value: false,
-                          label: Text(context.l10n.bilibiliLive),
-                          icon: const Icon(Icons.public),
-                        ),
-                      ],
-                      selected: {controller.useDemo},
-                      onSelectionChanged: controller.busy
-                          ? null
-                          : (v) => controller.provider(v.first),
-                    ),
-                  const SizedBox(height: 12),
-                  Text(
-                    controller.useDemo
-                        ? context.l10n.demoNotice
-                        : context.l10n.liveNotice,
-                  ),
-                  const SizedBox(height: 20),
-                  if (controller.canBrowseCollections) ...[
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final mode in DiscoveryMode.values)
-                          ChoiceChip(
-                            label: Text(
-                              mode == DiscoveryMode.videos
-                                  ? context.l10n.videoSearch
-                                  : context.l10n.creatorCollections,
-                            ),
-                            selected: controller.mode == mode,
-                            onSelected: controller.busy
-                                ? null
-                                : (_) => controller.setMode(mode),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (controller.canFindRelatedCollections) ...[
-                    Text(context.l10n.relatedCollectionsHelp),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: controller.busy || !controller.hasRelatedVideos
-                          ? null
-                          : controller.findRelatedCollections,
-                      icon: const Icon(Icons.video_library_outlined),
-                      label: Text(context.l10n.findRelatedCollections),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (controller.mode == DiscoveryMode.collections) ...[
-                    Text(context.l10n.creatorCollectionsHelp),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: creator,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.creatorInput,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onSubmitted: (_) => search(),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: context.l10n.filterLoadedCollections,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onChanged: controller.setFilter,
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: controller.busy ? null : search,
-                      icon: const Icon(Icons.playlist_play),
-                      label: Text(context.l10n.browseCollections),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-                  TextField(
-                    controller: query,
-                    decoration: InputDecoration(
-                      labelText: controller.mode == DiscoveryMode.videos
-                          ? context.l10n.searchSource
-                          : context.l10n.collectionSourceInput,
-                      hintText: context.l10n.searchHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onSubmitted: (v) => controller.mode == DiscoveryMode.videos
-                        ? controller.search(v)
-                        : _openPreview(v),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      if (controller.mode == DiscoveryMode.videos)
-                        FilledButton.icon(
-                          onPressed: controller.busy
-                              ? null
-                              : () => controller.search(query.text),
-                          icon: const Icon(Icons.search),
-                          label: Text(context.l10n.search),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: controller.busy
-                            ? null
-                            : () => _openPreview(query.text),
-                        icon: const Icon(Icons.playlist_add),
-                        label: Text(context.l10n.previewSource),
-                      ),
+          if ((controller.busy && !controller.loadingMore) ||
+              (controller.errorMessage != null && controller.pageError == null))
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (controller.busy) ...[
+                      const SizedBox(height: 12),
+                      const LinearProgressIndicator(),
                     ],
-                  ),
-                  if (controller.busy)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 16),
-                      child: LinearProgressIndicator(),
-                    ),
-                  if (controller.errorMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Text(
-                        context.message(controller.errorMessage!),
+                    if (controller.errorMessage case final error?) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        context.message(error),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (controller.mode == DiscoveryMode.videos &&
-              controller.relatedChecked > 0)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.l10n.relatedCollectionsChecked(
-                        controller.relatedChecked,
-                      ),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (collections.isEmpty)
-                      Text(context.l10n.noRelatedCollections),
+                    ],
                   ],
                 ),
               ),
@@ -589,27 +502,51 @@ class _DiscoveryViewState extends State<DiscoveryView> {
           ),
           if (controller.searched &&
               !controller.busy &&
+              controller.errorMessage == null &&
               controller.results.isEmpty &&
               collections.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  controller.mode == DiscoveryMode.collections
+                  controller.hasMore
+                      ? context.l10n.scrollForMoreResults
+                      : controller.mode == DiscoveryMode.collections
                       ? context.l10n.noLoadedCollections
                       : context.l10n.noSearchResults,
                 ),
               ),
             ),
-          if (controller.hasMore)
+          if (controller.pageError case final error?)
             SliverToBoxAdapter(
-              child: PageNavigationButton(
-                outlined: false,
-                onPressed: controller.busy ? null : () => search(more: true),
-                child: Text(context.l10n.loadNextPage),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: TideNotice(context.message(error), error: true),
               ),
             ),
+          if (controller.loadingMore || controller.pageError != null)
+            PaginationFooter(
+              loading: controller.loadingMore,
+              onRetry: () => controller.search(controller.query, more: true),
+            ),
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
+        ],
+      );
+      return Column(
+        children: [
+          controls,
+          Expanded(
+            child: ScrollPagination(
+              onLoad:
+                  widget.active &&
+                      !controller.busy &&
+                      controller.hasMore &&
+                      controller.errorMessage == null
+                  ? () => controller.search(controller.query, more: true)
+                  : null,
+              child: results,
+            ),
+          ),
         ],
       );
     },

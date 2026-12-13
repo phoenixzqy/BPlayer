@@ -8,6 +8,20 @@ export 'catalog_request.dart';
 const followingPageSize = 50;
 const creatorVideoPageSize = 30;
 const favoriteCreatorLimit = 200;
+const followingCacheLimit = 5000;
+
+typedef FollowingSnapshot = ({
+  List<FollowedCreator> creators,
+  int page,
+  int total,
+  DateTime syncedAt,
+});
+
+abstract interface class FollowingCache {
+  String get accountId;
+  Future<FollowingSnapshot?> read();
+  Future<void> write(FollowingSnapshot snapshot);
+}
 
 /// Explicit device-local bookmarks, independent of account-scoped following pages.
 abstract interface class FavoriteCreatorRepository {

@@ -19,12 +19,14 @@ class DownloadView extends StatefulWidget {
     this.cache,
     this.player,
     this.initialAlbumId,
+    this.active = true,
   });
   final DownloadController downloads;
   final LibraryController library;
   final CacheController? cache;
   final PlayerController? player;
   final String? initialAlbumId;
+  final bool active;
 
   @override
   State<DownloadView> createState() => _DownloadViewState();
@@ -39,6 +41,26 @@ class _DownloadViewState extends State<DownloadView> {
   void initState() {
     super.initState();
     _selectedSection = widget.initialAlbumId;
+    _measureOnEntry();
+  }
+
+  @override
+  void didUpdateWidget(DownloadView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((!oldWidget.active && widget.active) ||
+        oldWidget.cache != widget.cache) {
+      _measureOnEntry();
+    }
+  }
+
+  void _measureOnEntry() {
+    if (!widget.active || widget.cache == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final cache = widget.cache;
+      if (mounted && widget.active && cache != null && !cache.busy) {
+        unawaited(perform(context, cache.refresh));
+      }
+    });
   }
 
   Future<void> _remove(BuildContext context, String id) async {
@@ -320,49 +342,39 @@ class _DownloadViewState extends State<DownloadView> {
     slivers: [
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                context.l10n.offlineHeading,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 8),
-              if (widget.downloads.batchInProgress) _batchProgress(context),
-              if (!widget.downloads.batchInProgress)
-                Text(context.l10n.offlineDescription),
-              const SizedBox(height: 8),
-              Text(
-                context.l10n.downloadStorageUsed(_megabytes(items)),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: 4),
-              OutlinedButton.icon(
-                onPressed: items.isEmpty || widget.downloads.busy
+              CachePanel(
+                controller: widget.cache,
+                savedBytes: items.fold(0, (total, item) => total + item.bytes),
+                onClearDownloads: items.isEmpty || widget.downloads.busy
                     ? null
                     : () => _clearAll(context, items),
-                icon: const Icon(Icons.delete_sweep_outlined),
-                label: Text(context.l10n.clearAllDownloads),
               ),
+              if (widget.downloads.batchInProgress) ...[
+                const SizedBox(height: 12),
+                _batchProgress(context),
+              ],
               if (widget.downloads.transferring)
                 TextButton.icon(
                   onPressed: widget.downloads.cancel,
                   icon: const Icon(Icons.cancel_outlined),
                   label: Text(context.l10n.cancelTransfer),
                 ),
-              if (widget.cache != null) CachePanel(controller: widget.cache!),
             ],
           ),
         ),
       ),
       if (items.isEmpty)
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: EmptyState(
-            icon: Icons.offline_pin_outlined,
-            title: context.l10n.offlineEmpty,
-            message: context.l10n.offlineEmptyHelp,
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: Text(
+              context.l10n.offlineEmpty,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ),
       SliverList.builder(

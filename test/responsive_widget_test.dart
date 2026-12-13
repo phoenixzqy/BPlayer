@@ -1,3 +1,4 @@
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'dart:async';
 
 import 'package:bplayer/app/bplayer_app.dart';
@@ -183,20 +184,22 @@ void main() {
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
       final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-      expect(bar.selectedIndex, 1);
+      expect(bar.selectedIndex, 0);
       expect(
         bar.destinations.cast<NavigationDestination>().map((d) => d.label),
-        ['Discover', 'Library', 'Offline', 'History', 'Settings'],
+        ['Library', 'Discover', 'Offline', 'History', 'Settings'],
       );
       await tester.tap(find.text('Settings').last);
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(1280, 800);
       await tester.pumpAndSettle();
-      final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      final rail = tester.widget<TideNavigationRail>(
+        find.byType(TideNavigationRail),
+      );
       expect(rail.selectedIndex, 4);
       expect(rail.destinations.map((d) => (d.label as Text).data), [
-        'Discover',
         'Library',
+        'Discover',
         'Offline',
         'History',
         'Settings',
@@ -270,9 +273,7 @@ void main() {
     await tester.runAsync(services.close);
     account.dispose();
   });
-  testWidgets('ultrawide shell fills the window with bounded content panes', (
-    tester,
-  ) async {
+  testWidgets('ultrawide shell centers its bounded workspace', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -284,17 +285,20 @@ void main() {
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
       final shell = tester.getRect(find.byType(Scaffold).first);
-      expect(shell.width, width);
+      expect(shell.width, lessThanOrEqualTo(1500));
       expect(shell.center.dx, closeTo(width / 2, 0.1));
       expect(
         tester.getSize(find.byType(LibraryView)).width,
         lessThanOrEqualTo(1000),
       );
-      final rail = tester.getRect(find.byType(NavigationRail));
+      final rail = tester.getRect(find.byType(TideNavigationRail));
       final player = tester.getRect(find.byType(PlayerView));
       expect(rail.left, greaterThanOrEqualTo(shell.left));
       expect(player.right, lessThanOrEqualTo(shell.right));
-      expect(player.width, (width * 0.24).clamp(350.0, 480.0));
+      expect(player.width, greaterThanOrEqualTo(440));
+      expect(player.width, lessThanOrEqualTo(640));
+      expect(player.left - rail.right, 12);
+      expect(tester.getRect(find.byType(LibraryView)).left - player.right, 12);
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
@@ -426,8 +430,8 @@ void main() {
       await tester.pumpAndSettle();
       final heading = switch (destination) {
         AppDestination.library => 'A little space to listen.',
-        AppDestination.discover => 'Find your next chapter',
-        AppDestination.offline => 'Keep a chapter close',
+        AppDestination.discover => 'Search or paste a source',
+        AppDestination.offline => 'Storage',
         AppDestination.settings => 'Make yourself at home',
         AppDestination.history => 'Listening history',
         AppDestination.player => 'Now playing',
@@ -438,6 +442,33 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(services.close);
     }
+  });
+  testWidgets('desktop header centers branding and actions on the same line', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = fixture();
+    await tester.pumpWidget(BPlayerApp(services: services));
+    await tester.pumpAndSettle();
+    final panel = tester.getRect(
+      find.byKey(const ValueKey('desktop-header-panel')),
+    );
+    final brand = tester.getCenter(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(BrandMark),
+      ),
+    );
+    final action = tester.getCenter(
+      find.byKey(const ValueKey('open-queue-toolbar')),
+    );
+    expect(brand.dy, closeTo(panel.center.dy, .5));
+    expect(action.dy, closeTo(panel.center.dy, .5));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(services.close);
   });
   testWidgets('a 500-chapter album builds only visible rows', (tester) async {
     final services = fixture();
@@ -489,26 +520,20 @@ void main() {
             matching: find.byType(BrandMark),
           );
           expect(brand, findsOneWidget);
+          expect(tester.widget<BrandMark>(brand).variant, BrandVariant.symbol);
+          final appBar = tester.getRect(find.byType(AppBar));
+          final leftInset = tester.getRect(brand).left - appBar.left;
+          final trailing = size.width >= 1040
+              ? find.text('LISTEN, SIMPLY')
+              : find.byTooltip('Enter simple car mode');
           expect(
-            tester.widget<BrandMark>(brand).variant,
-            size.width < 600 ? BrandVariant.symbol : BrandVariant.television,
+            appBar.right - tester.getRect(trailing).right,
+            closeTo(leftInset, 1),
           );
-          final desktopHeaderBottom = find.byKey(
-            const ValueKey('desktop-header-bottom'),
+          expect(
+            find.byType(size.width < 600 ? NavigationBar : TideNavigationRail),
+            findsOneWidget,
           );
-          if (size.width < 600) {
-            expect(desktopHeaderBottom, findsNothing);
-          } else {
-            expect(desktopHeaderBottom, findsOneWidget);
-            expect(tester.getSize(desktopHeaderBottom).height, 12);
-            expect(
-              find.descendant(
-                of: desktopHeaderBottom,
-                matching: find.byType(Divider),
-              ),
-              findsOneWidget,
-            );
-          }
           expect(tester.takeException(), isNull);
           await services.library.create(
             '我的有声书 · A very long English audiobook title',
@@ -537,7 +562,7 @@ void main() {
           expect(tester.takeException(), isNull);
           if (size.width < 1040) {
             expect(find.byType(NavigationBar), findsNothing);
-            expect(find.byType(NavigationRail), findsNothing);
+            expect(find.byType(TideNavigationRail), findsNothing);
             await tester.tap(find.byTooltip('Close player'));
             await tester.pumpAndSettle();
           }

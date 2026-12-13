@@ -6,6 +6,7 @@ import '../../core/history.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/scroll_pagination.dart';
 import '../player/playback_mode_button.dart';
 import 'history_controller.dart';
 
@@ -74,7 +75,7 @@ class _HistoryViewState extends State<HistoryView> {
       listenable: Listenable.merge([history, history.player]),
       builder: (context, _) {
         final count = _albums ? history.albums.length : history.timeline.length;
-        return CustomScrollView(
+        final list = CustomScrollView(
           key: PageStorageKey(_albums ? 'album-history' : 'timeline-history'),
           slivers: [
             SliverPadding(
@@ -122,8 +123,10 @@ class _HistoryViewState extends State<HistoryView> {
                         ),
                       ],
                     ),
-                    if (history.loading) const LinearProgressIndicator(),
-                    if (history.errorMessage != null)
+                    if (history.loading && !history.loadingMore)
+                      const LinearProgressIndicator(),
+                    if (history.errorMessage != null &&
+                        (_albums || !history.pageFailed))
                       Text(
                         context.message(history.errorMessage!),
                         style: TextStyle(
@@ -146,18 +149,36 @@ class _HistoryViewState extends State<HistoryView> {
                   ? _albumCard(history, history.albums[index])
                   : _timelineCard(history, history.timeline[index]),
             ),
-            if (!_albums && history.hasMore)
+            if (!_albums && history.pageFailed)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: OutlinedButton(
-                    onPressed: history.loading ? null : history.loadMore,
-                    child: Text(context.l10n.loadMore),
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    context.message(history.errorMessage!),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               ),
+            if (!_albums && (history.loadingMore || history.pageFailed))
+              PaginationFooter(
+                loading: history.loadingMore,
+                onRetry: history.loadMore,
+              ),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],
+        );
+        return ScrollPagination(
+          key: ValueKey(_albums),
+          onLoad:
+              !_albums &&
+                  history.hasMore &&
+                  !history.loading &&
+                  history.errorMessage == null
+              ? history.loadMore
+              : null,
+          child: list,
         );
       },
     );

@@ -1,3 +1,4 @@
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -359,7 +360,7 @@ class Journey {
   Future<void> navigate(String label) => tap(
     find.descendant(
       of: find.byWidgetPredicate(
-        (widget) => widget is NavigationBar || widget is NavigationRail,
+        (widget) => widget is NavigationBar || widget is TideNavigationRail,
       ),
       matching: find.text(label),
     ),

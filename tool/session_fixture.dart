@@ -25,7 +25,7 @@ void main() {
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: playerTheme(settings.palette, Brightness.light),
+        theme: playerTheme(Brightness.light),
         home: Banner(
           message: 'DEMO',
           location: BannerLocation.topEnd,

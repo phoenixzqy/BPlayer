@@ -99,22 +99,14 @@ Future<void> _pump(WidgetTester tester, Widget child, Size size) async {
   await tester.pumpAndSettle();
 }
 
-Future<ScrollPosition> _clickPage(WidgetTester tester, String label) async {
-  final scrollable = find.byType(Scrollable).first;
-  await tester.scrollUntilVisible(
-    find.text(label),
-    600,
-    scrollable: scrollable,
+ScrollPosition _approachEnd(WidgetTester tester) {
+  final scrollable = find.descendant(
+    of: find.byType(CustomScrollView),
+    matching: find.byType(Scrollable),
   );
-  await tester.pumpAndSettle();
   final position = tester.state<ScrollableState>(scrollable).position;
+  position.jumpTo(position.maxScrollExtent - 40);
   expect(position.pixels, greaterThan(0));
-  await tester.tap(find.text(label));
-  await tester.pump();
-  expect(position.pixels, position.minScrollExtent);
-  await tester.pumpAndSettle();
-  expect(position.pixels, position.minScrollExtent);
-  expect(tester.takeException(), isNull);
   return position;
 }
 
@@ -126,7 +118,9 @@ void main() {
     const Size(1280, 800),
   ]) {
     for (final mode in DiscoveryMode.values) {
-      testWidgets('$mode next page returns to top at $size', (tester) async {
+      testWidgets('$mode appends a page without jumping at $size', (
+        tester,
+      ) async {
         final catalog = _Catalog();
         final discovery = DiscoveryController(live: catalog)..setMode(mode);
         final library = LibraryController(MemoryLibrary(), FakePicker());
@@ -142,23 +136,24 @@ void main() {
           ),
           size,
         );
-        final position = await _clickPage(tester, 'Load next page');
+        final position = _approachEnd(tester);
+        final offset = position.pixels;
+        await tester.pumpAndSettle();
+        expect(position.pixels, offset);
         expect(
           mode == DiscoveryMode.videos
               ? catalog.searchPages
               : catalog.discoveryCollectionPages,
           [1, 2],
         );
-        // Ordinary rebuilds and filtering retain the user's scroll position.
         position.jumpTo(100);
-        discovery.setFilter('');
         await tester.pumpAndSettle();
         expect(position.pixels, 100);
       });
     }
 
-    for (final surface in ['following', 'videos', 'collections']) {
-      testWidgets('$surface next/previous return to top at $size', (
+    for (final surface in ['videos', 'collections']) {
+      testWidgets('creator $surface appends without jumping at $size', (
         tester,
       ) async {
         final catalog = _Catalog();
@@ -170,15 +165,11 @@ void main() {
         );
         addTearDown(controller.dispose);
         addTearDown(account.dispose);
-        if (surface == 'following') {
-          await controller.loadFollowing();
-        } else {
-          await controller.openCreator(
-            const FollowedCreator(id: '42', name: 'Reader'),
-          );
-          if (surface == 'collections') {
-            await controller.setContent(CreatorContent.collections);
-          }
+        await controller.openCreator(
+          const FollowedCreator(id: '42', name: 'Reader'),
+        );
+        if (surface == 'collections') {
+          await controller.setContent(CreatorContent.collections);
         }
         await _pump(
           tester,
@@ -190,25 +181,50 @@ void main() {
           ),
           size,
         );
-        await _clickPage(tester, 'Load next page');
+        final position = _approachEnd(tester);
+        final offset = position.pixels;
+        await tester.pumpAndSettle();
+        expect(position.pixels, offset);
+        expect(controller.creatorPage, 2);
         expect(
-          surface == 'following'
-              ? controller.followingPage
-              : controller.creatorPage,
-          2,
-        );
-        await _clickPage(tester, 'Previous page');
-        expect(
-          surface == 'following'
-              ? controller.followingPage
-              : controller.creatorPage,
-          1,
+          surface == 'videos' ? catalog.videoPages : catalog.collectionPages,
+          [('42', 1), ('42', 2)],
         );
       });
     }
   }
 
-  testWidgets('next page resets immediately even when loading fails', (
+  testWidgets('approaching the end of Following appends the next page', (
+    tester,
+  ) async {
+    final catalog = _Catalog();
+    final account = FixtureAccount();
+    final controller = FollowingController(
+      following: catalog,
+      creators: catalog,
+      account: account,
+    );
+    addTearDown(account.dispose);
+    addTearDown(controller.dispose);
+    await controller.loadFollowing();
+    await _pump(
+      tester,
+      FollowingView(
+        controller: controller,
+        onAccount: () {},
+        onVideo: (_) {},
+        onCollection: (_) {},
+      ),
+      const Size(390, 844),
+    );
+    final position = _approachEnd(tester);
+    await tester.pumpAndSettle();
+    expect(controller.followingPage, 2);
+    expect(controller.followed, hasLength(100));
+    expect(position.pixels, greaterThan(0));
+  });
+
+  testWidgets('failed page preserves position and requires an explicit retry', (
     tester,
   ) async {
     final catalog = _Catalog();
@@ -224,25 +240,25 @@ void main() {
     );
     catalog.pending = Completer<void>();
     catalog.fail = true;
-    await tester.scrollUntilVisible(
-      find.text('Load next page'),
-      600,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    final position = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position;
-    expect(position.pixels, greaterThan(0));
-    await tester.tap(find.text('Load next page'));
+    final position = _approachEnd(tester);
+    final offset = position.pixels;
     await tester.pump();
     expect(discovery.busy, isTrue);
-    expect(position.pixels, 0);
+    expect(position.pixels, offset);
     catalog.pending!.complete();
     await tester.pumpAndSettle();
     expect(discovery.errorMessage, isNotNull);
     expect(discovery.results, hasLength(30));
-    expect(position.pixels, 0);
+    expect(position.pixels, offset);
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(catalog.searchPages, [1, 2]);
+    catalog.fail = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(catalog.searchPages, [1, 2, 2]);
+    expect(discovery.results, hasLength(60));
+    expect(position.pixels, greaterThan(0));
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.takeException(), isNull);
   });

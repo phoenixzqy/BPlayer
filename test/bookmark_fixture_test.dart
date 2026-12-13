@@ -128,7 +128,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(deleted?.id, expectedId);
-        expect(visibleRow, findsOneWidget);
+        expect(find.byKey(ValueKey(expectedId)), findsOneWidget);
         expect(
           find.text('The operation failed. Please try again.').hitTestable(),
           findsOneWidget,

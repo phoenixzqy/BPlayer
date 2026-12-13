@@ -34,6 +34,7 @@ import '../infrastructure/bilibili/bilibili_catalog.dart';
 import '../infrastructure/bilibili/bilibili_creator_catalog.dart';
 import '../infrastructure/bilibili/bilibili_creator_relation_catalog.dart';
 import '../infrastructure/bilibili/bilibili_following_catalog.dart';
+import '../infrastructure/storage/file_following_cache.dart';
 import '../infrastructure/bilibili/bilibili_session.dart';
 import '../infrastructure/bilibili/wbi_signer.dart';
 import '../infrastructure/artwork/bilibili_artwork.dart';
@@ -288,6 +289,15 @@ class AppServices {
         relations: BilibiliCreatorRelationCatalog(api),
         account: session,
         favorites: repository,
+        cache: owner == null
+            ? null
+            : FileFollowingCache(
+                File(p.join(directory.path, 'following-cache.json')),
+                accountId: owner,
+              ),
+        cacheAuthorized: owner == null
+            ? null
+            : () => session.accountId == owner,
       ),
       repository: repository,
       http: dio,

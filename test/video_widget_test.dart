@@ -1,6 +1,5 @@
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/models.dart';
-import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/app/player_theme.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
@@ -34,9 +33,9 @@ Widget videoApp(
 );
 
 void main() {
-  for (final palette in AppPalette.values) {
+  for (final highContrast in [false, true]) {
     for (final brightness in Brightness.values) {
-      testWidgets('fullscreen keeps $palette $brightness appearance', (
+      testWidgets('fullscreen keeps $brightness appearance ($highContrast)', (
         tester,
       ) async {
         final player = PlayerController(
@@ -47,7 +46,7 @@ void main() {
         );
         await player.start([videoTrack], 0);
         await player.setMediaMode(MediaMode.video);
-        final theme = playerTheme(palette, brightness, highContrast: true);
+        final theme = playerTheme(brightness, highContrast: highContrast);
         await tester.pumpWidget(videoApp(player, theme: theme));
         await tester.pumpAndSettle();
         await tester.ensureVisible(
@@ -152,6 +151,67 @@ void main() {
       );
     }
   }
+
+  testWidgets('fullscreen volume has room for precise adjustment', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 575);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final engine = FakeVideoEngine();
+    final player = PlayerController(
+      engine,
+      FakeModeResolver(),
+      MemoryLibrary(),
+      videoOutput: FakeVideoOutput(),
+    );
+    await player.start([videoTrack], 0);
+    await player.setMediaMode(MediaMode.video);
+    await tester.pumpWidget(videoApp(player));
+    await tester.pumpAndSettle();
+    final fullscreen = find.byKey(const ValueKey('video-fullscreen'));
+    await tester.ensureVisible(fullscreen);
+    await tester.tap(fullscreen);
+    await tester.pumpAndSettle();
+
+    final slider = find.byKey(const ValueKey('video-volume-slider'));
+    final volume = find.byKey(
+      const ValueKey('video-fullscreen-volume-controls'),
+    );
+    final top = find.byKey(const ValueKey('video-fullscreen-top-controls'));
+    final bottom = find.byKey(
+      const ValueKey('video-fullscreen-bottom-controls'),
+    );
+    for (final size in const [
+      Size(1280, 575),
+      Size(844, 390),
+      Size(390, 844),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final bounds = tester.getRect(slider);
+      expect(bounds.height, greaterThanOrEqualTo(120));
+      expect(
+        tester.getRect(volume).top,
+        greaterThanOrEqualTo(tester.getRect(top).bottom),
+      );
+      expect(bounds.bottom, lessThanOrEqualTo(tester.getRect(bottom).top));
+      await tester.tapAt(Offset(bounds.center.dx, bounds.center.dy + 12));
+      await tester.pumpAndSettle();
+      final lowerVolume = engine.volume;
+      await tester.tapAt(Offset(bounds.center.dx, bounds.center.dy - 12));
+      await tester.pumpAndSettle();
+      expect(lowerVolume, inExclusiveRange(0.2, 0.5));
+      expect(engine.volume, inExclusiveRange(0.5, 0.8));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(player.shutdown);
+    player.dispose();
+  });
 
   testWidgets(
     'fullscreen controls hide after five seconds and a tap reveals them',

@@ -110,10 +110,8 @@ void main() {
           find.text(l10n.offlineAlbumSummary(2, 1024 / 1024 / 1024)),
           findsOneWidget,
         );
-        expect(
-          find.text(l10n.downloadStorageUsed(1024 / 1024 / 1024)),
-          findsOneWidget,
-        );
+        expect(find.text(l10n.cacheOffline), findsOneWidget);
+        expect(find.text(l10n.cacheBytes('0.00')), findsOneWidget);
         expect(find.text(l10n.downloadBatchProgress(30, 100)), findsOneWidget);
         expect(
           tester
@@ -297,7 +295,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Downloaded audio uses 2.0 MB'), findsOneWidget);
+    expect(find.text('2.00 MB'), findsOneWidget);
     await tester.tap(find.text('Clear all downloads'));
     await tester.pumpAndSettle();
     expect(

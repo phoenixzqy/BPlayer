@@ -79,20 +79,23 @@ class _PlayerQueueState extends State<PlayerQueue> {
       : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.l10n.upNext(widget.tracks.length),
-                    style: Theme.of(context).textTheme.labelLarge,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      context.l10n.upNext(widget.tracks.length),
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: context.l10n.locateCurrentChapter,
-                  onPressed: _locate,
-                  icon: const Icon(Icons.my_location),
-                ),
-              ],
+                  IconButton(
+                    tooltip: context.l10n.locateCurrentChapter,
+                    onPressed: _locate,
+                    icon: const Icon(Icons.my_location),
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: Scrollbar(

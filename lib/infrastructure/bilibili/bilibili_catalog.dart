@@ -7,7 +7,6 @@ import '../../core/downloads.dart';
 import '../../core/media.dart';
 import 'package:dio/dio.dart' show CancelToken;
 import 'bilibili_api.dart';
-import 'bilibili_creator_catalog.dart';
 import 'wbi_signer.dart';
 import 'catalog_request.dart';
 import 'bilibili_media.dart';
@@ -18,7 +17,6 @@ class BilibiliCatalog
         PlaybackResolver,
         ModePlaybackResolver,
         AuthorizedAudioDownloadResolver,
-        CollectionCatalog,
         RelatedCollectionCatalog,
         CancellableSourcePreviewCatalog {
   BilibiliCatalog(this.api, this.signer);
@@ -121,13 +119,6 @@ class BilibiliCatalog
           : null,
     );
   }
-
-  @override
-  Future<CollectionPage> collections(String creator, {int page = 1}) =>
-      BilibiliCreatorCatalog(
-        api,
-        signer,
-      ).creatorCollections(creator, page: page);
 
   @override
   Future<SearchPage> search(String query, {int page = 1}) async {

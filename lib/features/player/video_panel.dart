@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/media.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import 'fullscreen_volume.dart';
 import 'player_controller.dart';
 import 'seek_control.dart';
 import 'video_controls_visibility.dart';
@@ -57,9 +58,11 @@ class VideoPanel extends StatefulWidget {
     super.key,
     required this.player,
     this.initiallyFullscreen = false,
+    this.compactPictureHeight,
   });
   final PlayerController player;
   final bool initiallyFullscreen;
+  final double? compactPictureHeight;
   @override
   State<VideoPanel> createState() => _VideoPanelState();
 }
@@ -121,32 +124,45 @@ class _VideoPanelState extends State<VideoPanel> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.player.videoFullscreen,
-    builder: (context, fullscreen, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) => SizedBox(
-            height: (constraints.maxWidth * 9 / 16).clamp(0.0, 360.0),
-            child: fullscreen
-                ? Center(child: Text(context.l10n.videoFullscreenActive))
-                : _VideoPicture(player: widget.player, fit: BoxFit.contain),
+    builder: (context, fullscreen, _) {
+      final fullscreenButton = IconButton(
+        key: const ValueKey('video-fullscreen'),
+        tooltip: context.l10n.videoFullscreen,
+        onPressed: fullscreen ? null : () => perform(context, _fullscreen),
+        icon: const Icon(Icons.fullscreen),
+      );
+      final seekHint = Text(
+        context.l10n.videoSeekHint,
+        style: Theme.of(context).textTheme.bodySmall,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) => SizedBox(
+              height: (constraints.maxWidth * 9 / 16).clamp(
+                0.0,
+                widget.compactPictureHeight ?? 360.0,
+              ),
+              child: fullscreen
+                  ? Center(child: Text(context.l10n.videoFullscreenActive))
+                  : _VideoPicture(player: widget.player, fit: BoxFit.contain),
+            ),
           ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: IconButton(
-            key: const ValueKey('video-fullscreen'),
-            tooltip: context.l10n.videoFullscreen,
-            onPressed: fullscreen ? null : () => perform(context, _fullscreen),
-            icon: const Icon(Icons.fullscreen),
-          ),
-        ),
-        Text(
-          context.l10n.videoSeekHint,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    ),
+          if (widget.compactPictureHeight != null)
+            Row(
+              children: [
+                Expanded(child: seekHint),
+                fullscreenButton,
+              ],
+            )
+          else ...[
+            Align(alignment: Alignment.centerRight, child: fullscreenButton),
+            seekHint,
+          ],
+        ],
+      );
+    },
   );
 }
 
@@ -225,7 +241,6 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   bool _locked = false;
   bool _fill = false;
   bool _leaving = false;
-  double? _volumePreview;
   late ThemeData _fullscreenTheme;
 
   @override
@@ -340,9 +355,6 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   Widget _controls(BuildContext context, BoxConstraints constraints) {
     final player = widget.player;
     final compactLandscape = constraints.maxWidth > constraints.maxHeight;
-    final volumeHeight = compactLandscape
-        ? 64.0
-        : (constraints.maxHeight * 0.24).clamp(120.0, 180.0);
     final highContrast = MediaQuery.highContrastOf(context);
     final border = highContrast
         ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 2)
@@ -501,79 +513,117 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
           key: const ValueKey('video-fullscreen-controls'),
           fit: StackFit.expand,
           children: [
-            SafeArea(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: DecoratedBox(
-                  key: const ValueKey('video-fullscreen-top-controls'),
-                  decoration: BoxDecoration(
-                    color: highContrast ? Colors.black : Colors.black87,
-                    border: border,
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ordered(
-                        1,
-                        IconButton(
-                          key: const ValueKey('video-exit-fullscreen'),
-                          focusNode: _exitFullscreenFocusNode,
-                          tooltip: context.l10n.videoExitFullscreen,
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.fullscreen_exit),
-                        ),
-                      ),
-                      ordered(
-                        2,
-                        IconButton(
-                          key: const ValueKey('video-rotation-lock'),
-                          tooltip: !player.videoOutput!.supportsRotationLock
-                              ? context.l10n.videoRotationMobileOnly
-                              : _locked
-                              ? context.l10n.videoUnlockRotation
-                              : context.l10n.videoLockRotation,
-                          onPressed: player.videoOutput!.supportsRotationLock
-                              ? () => perform(context, _rotation)
-                              : null,
-                          icon: Icon(
-                            _locked
-                                ? Icons.screen_lock_rotation
-                                : Icons.screen_rotation,
+            Column(
+              children: [
+                SafeArea(
+                  bottom: false,
+                  child: DecoratedBox(
+                    key: const ValueKey('video-fullscreen-top-controls'),
+                    decoration: BoxDecoration(
+                      color: highContrast ? Colors.black : Colors.black87,
+                      border: border,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ordered(
+                          1,
+                          IconButton(
+                            key: const ValueKey('video-exit-fullscreen'),
+                            focusNode: _exitFullscreenFocusNode,
+                            tooltip: context.l10n.videoExitFullscreen,
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.fullscreen_exit),
                           ),
                         ),
-                      ),
-                      ordered(
-                        3,
-                        IconButton(
-                          key: const ValueKey('video-fit-fill'),
-                          tooltip: _fill
-                              ? context.l10n.videoFit
-                              : context.l10n.videoFill,
-                          onPressed: () => setState(() => _fill = !_fill),
-                          icon: Icon(
-                            _fill ? Icons.fit_screen : Icons.crop_free,
+                        ordered(
+                          2,
+                          IconButton(
+                            key: const ValueKey('video-rotation-lock'),
+                            tooltip: !player.videoOutput!.supportsRotationLock
+                                ? context.l10n.videoRotationMobileOnly
+                                : _locked
+                                ? context.l10n.videoUnlockRotation
+                                : context.l10n.videoLockRotation,
+                            onPressed: player.videoOutput!.supportsRotationLock
+                                ? () => perform(context, _rotation)
+                                : null,
+                            icon: Icon(
+                              _locked
+                                  ? Icons.screen_lock_rotation
+                                  : Icons.screen_rotation,
+                            ),
                           ),
                         ),
-                      ),
-                      ordered(
-                        4,
-                        IconButton(
-                          key: const ValueKey('video-to-audio'),
-                          tooltip: context.l10n.videoAudioMode,
-                          onPressed: player.loading
-                              ? null
-                              : () => perform(
-                                  context,
-                                  () => player.setMediaMode(MediaMode.audio),
-                                ),
-                          icon: const Icon(Icons.headphones),
+                        ordered(
+                          3,
+                          IconButton(
+                            key: const ValueKey('video-fit-fill'),
+                            tooltip: _fill
+                                ? context.l10n.videoFit
+                                : context.l10n.videoFill,
+                            onPressed: () => setState(() => _fill = !_fill),
+                            icon: Icon(
+                              _fill ? Icons.fit_screen : Icons.crop_free,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                        ordered(
+                          4,
+                          IconButton(
+                            key: const ValueKey('video-to-audio'),
+                            tooltip: context.l10n.videoAudioMode,
+                            onPressed: player.loading
+                                ? null
+                                : () => perform(
+                                    context,
+                                    () => player.setMediaMode(MediaMode.audio),
+                                  ),
+                            icon: const Icon(Icons.headphones),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+                Expanded(
+                  child: SafeArea(
+                    top: false,
+                    bottom: false,
+                    minimum: const EdgeInsets.only(right: 8),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: LayoutBuilder(
+                        builder: (context, available) => FullscreenVolume(
+                          player: player,
+                          availableHeight: available.maxHeight,
+                          preferredTrackHeight: constraints.maxHeight * .33,
+                          border: border,
+                          highContrast: highContrast,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: DecoratedBox(
+                    key: const ValueKey('video-fullscreen-bottom-controls'),
+                    decoration: BoxDecoration(
+                      border: border,
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: highContrast
+                            ? const [Colors.black87, Colors.black]
+                            : const [Color(0xB3000000), Colors.black87],
+                      ),
+                    ),
+                    child: bottomContent,
+                  ),
+                ),
+              ],
             ),
             Center(
               child: ordered(
@@ -593,92 +643,6 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                         ? context.l10n.pause
                         : context.l10n.play,
                   ),
-                ),
-              ),
-            ),
-            SafeArea(
-              minimum: const EdgeInsets.only(right: 8),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: DecoratedBox(
-                  key: const ValueKey('video-fullscreen-volume-controls'),
-                  decoration: BoxDecoration(
-                    color: highContrast ? Colors.black : Colors.black87,
-                    border: border,
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ordered(
-                        6,
-                        IconButton(
-                          key: const ValueKey('video-volume-mute'),
-                          tooltip: player.volume == 0
-                              ? context.l10n.videoUnmute
-                              : context.l10n.videoMute,
-                          onPressed: () => perform(context, player.toggleMute),
-                          icon: Icon(
-                            player.volume == 0
-                                ? Icons.volume_off
-                                : Icons.volume_up,
-                          ),
-                        ),
-                      ),
-                      ordered(
-                        7,
-                        Semantics(
-                          label: context.l10n.videoVolume,
-                          child: SizedBox(
-                            key: const ValueKey('video-volume-slider'),
-                            width: 48,
-                            height: volumeHeight,
-                            child: RotatedBox(
-                              quarterTurns: 3,
-                              child: Slider(
-                                value: _volumePreview ?? player.volume,
-                                semanticFormatterCallback: (value) => context
-                                    .l10n
-                                    .videoVolumeValue((value * 100).round()),
-                                onChanged: (value) =>
-                                    setState(() => _volumePreview = value),
-                                onChangeEnd: (value) =>
-                                    perform(context, () async {
-                                      try {
-                                        await player.setVolume(value);
-                                      } finally {
-                                        if (mounted) {
-                                          setState(() => _volumePreview = null);
-                                        }
-                                      }
-                                    }),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SafeArea(
-              top: false,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: DecoratedBox(
-                  key: const ValueKey('video-fullscreen-bottom-controls'),
-                  decoration: BoxDecoration(
-                    border: border,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: highContrast
-                          ? const [Colors.black87, Colors.black]
-                          : const [Color(0xB3000000), Colors.black87],
-                    ),
-                  ),
-                  child: bottomContent,
                 ),
               ),
             ),

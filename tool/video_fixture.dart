@@ -4,7 +4,6 @@ import 'package:bplayer/app/player_theme.dart';
 import 'package:bplayer/core/contracts.dart';
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/models.dart';
-import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/infrastructure/playback/media_kit_engine.dart';
@@ -96,7 +95,7 @@ class _VideoFixtureState extends State<_VideoFixture> {
     locale: Locale(Platform.environment['BPLAYER_FIXTURE_LOCALE'] ?? 'en'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    theme: playerTheme(AppPalette.spotify, Brightness.dark),
+    theme: playerTheme(Brightness.dark),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         textScaler: TextScaler.linear(

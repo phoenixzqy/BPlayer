@@ -1,6 +1,7 @@
 @Tags(['journey'])
 library;
 
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'dart:io';
 
 import 'package:bplayer/app/bplayer_app.dart';
@@ -19,6 +20,7 @@ import 'package:bplayer/features/player/player_queue.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/session/session_view.dart';
 import 'package:bplayer/shared/widgets/common.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,7 +37,7 @@ Finder _in(Type type, Finder target) =>
 Future<void> _preview(Journey j) async {
   await j.navigate(j.l10n.discover);
   await j.tester.enterText(_field(j.l10n.searchSource), 'BV1xx411c7mD');
-  await j.tap(find.text(j.l10n.previewSource));
+  await j.tap(find.byTooltip(j.l10n.search));
   expect(find.text(j.l10n.backToSearchResults), findsOneWidget);
 }
 
@@ -60,25 +62,30 @@ void main() {
         await j.navigate(j.l10n.discover);
         final query = _field(j.l10n.searchSource);
         await tester.enterText(query, 'nothing');
-        await j.tap(find.widgetWithText(FilledButton, j.l10n.search));
+        await j.tap(find.byTooltip(j.l10n.search));
         expect(j.services.discovery.searched, isTrue);
         expect(j.services.discovery.results, isEmpty);
         expect(find.byType(TrackTile), findsNothing);
 
         j.catalog.searchFailures = 1;
         await tester.enterText(query, 'quiet stories');
-        await j.tap(find.widgetWithText(FilledButton, j.l10n.search));
+        await j.tap(find.byTooltip(j.l10n.search));
         expect(j.services.discovery.errorMessage, isNotNull);
         expect(find.text(j.l10n.providerUnavailable), findsOneWidget);
-        await j.tap(find.widgetWithText(FilledButton, j.l10n.search));
+        await j.tap(find.byTooltip(j.l10n.search));
         expect(find.text(j.l10n.providerUnavailable), findsNothing);
         expect(find.text(journeyChapters.first.title), findsOneWidget);
-        await j.reveal(
-          find.text(j.l10n.loadNextPage),
-          _in(DiscoveryView, find.byType(Scrollable)).first,
-          150,
+        final results = find.byKey(const PageStorageKey('discovery-search'));
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getCenter(results),
+            scrollDelta: const Offset(0, 160),
+          ),
         );
-        await j.tap(find.text(j.l10n.loadNextPage));
+        await j.until(
+          () => j.services.discovery.results.length == 2,
+          'next search page after scrolling',
+        );
         expect(j.catalog.searches, [
           ('nothing', 1),
           ('quiet stories', 1),
@@ -87,9 +94,17 @@ void main() {
         ]);
         expect(j.services.discovery.results, hasLength(2));
 
-        await j.tap(
-          find.byKey(ValueKey('preview-audio-${journeyChapters.first.id}')),
+        final preview = find.byKey(
+          ValueKey('preview-audio-${journeyChapters.first.id}'),
         );
+        final resultsScroll = find.descendant(
+          of: results,
+          matching: find.byType(Scrollable),
+        );
+        tester.state<ScrollableState>(resultsScroll).position.jumpTo(0);
+        await j.settle();
+        await j.reveal(preview, resultsScroll, 150);
+        await j.tap(preview);
         await j.until(
           () => j.services.player.isPlaying,
           'discovery preview playback',
@@ -287,17 +302,17 @@ void main() {
           () => j.engine.sought == markedPosition,
           'bookmark jumps to saved position',
         );
-        await j.tap(find.text(j.l10n.speedLabel(1)));
+        await j.tap(find.byTooltip(j.l10n.playbackSpeed));
         await j.tap(find.text('1.5×'));
         await j.until(
           () => j.engine.rate == 1.5,
           'speed reaches native boundary',
         );
-        await j.tap(find.text(j.l10n.sleepTimer));
+        await j.tap(find.byTooltip(j.l10n.sleepTimer));
         await j.tap(find.text(j.l10n.minutes(5)));
         expect(j.services.player.sleepUntil, isNotNull);
         await j.tap(
-          find.text(j.l10n.sleepUntil(j.services.player.sleepUntil!)),
+          find.byTooltip(j.l10n.sleepUntil(j.services.player.sleepUntil!)),
         );
         await j.tap(find.text(j.l10n.off));
         expect(j.services.player.sleepUntil, isNull);
@@ -571,7 +586,7 @@ void main() {
         );
         expect(find.text('Account one album'), findsNothing);
         expect(find.byType(NavigationBar), findsNothing);
-        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(TideNavigationRail), findsNothing);
         j.gateway.nextAccount = '2';
         await j.login();
         expect(j.regularAlbums, isEmpty);
@@ -599,12 +614,6 @@ void main() {
         final j = await Journey.launch(tester, size);
         await j.importLocal();
         await j.navigate(j.l10n.settings);
-        await j.tap(find.byType(DropdownButtonFormField<AppPalette>));
-        await j.tap(find.text(j.l10n.themeBilibili).last);
-        await j.until(
-          () => j.services.settings.palette == AppPalette.bilibili,
-          'palette persisted',
-        );
         await j.tap(find.byType(DropdownButtonFormField<AppBrightness>));
         await j.tap(find.text(j.l10n.themeDark).last);
         await j.until(
@@ -632,14 +641,13 @@ void main() {
         expect(j.regularAlbums.single.title, 'My local listening');
         await j.restart();
         expect(j.services.settings.locale.languageCode, 'zh');
-        expect(j.services.settings.palette, AppPalette.bilibili);
         expect(j.services.settings.brightness, AppBrightness.dark);
         expect(
           Theme.of(tester.element(find.byType(AppShell))).brightness,
           Brightness.dark,
         );
         await j.navigate(j.l10n.offline);
-        expect(find.text(j.l10n.offlineHeading), findsOneWidget);
+        expect(find.text(j.l10n.storageHeading), findsOneWidget);
         await j.navigate(j.l10n.settings);
         await j.tap(find.byType(DropdownButtonFormField<String>));
         await j.tap(find.text(j.l10n.english).last);
@@ -657,12 +665,15 @@ void main() {
     );
 
     testWidgets(
-      '$viewport following and playlists: sync, favorite, creator preview/import and collection filter',
+      '$viewport following and search collections: sync, favorite and creator import',
       (tester) async {
         final j = await Journey.launch(tester, size);
         await j.navigate(j.l10n.discover);
         await j.tap(find.byKey(const ValueKey('discovery-following-tab')));
-        await j.tap(find.text(j.l10n.syncFollowing));
+        await j.until(
+          () => j.services.following!.followingLoaded,
+          'initial sync',
+        );
         expect(j.creators.followingPages, [1]);
         await j.tap(find.text('Reader 1 · 原创有声读物'));
         await j.tap(find.byTooltip(j.l10n.favoriteAdd));
@@ -695,9 +706,9 @@ void main() {
         await j.tap(find.text(j.l10n.backToSearchResults));
         expect(j.services.following!.selected?.id, '1');
         await j.tap(find.byKey(const ValueKey('discovery-search-tab')));
-        await j.tap(find.text(j.l10n.creatorCollections));
-        await tester.enterText(_field(j.l10n.creatorInput), '1');
-        await j.tap(find.text(j.l10n.browseCollections));
+        await tester.enterText(_field(j.l10n.searchSource), '1');
+        await j.tap(find.byTooltip(j.l10n.search));
+        await j.tap(find.text(j.l10n.collectionSearch));
         expect(j.catalog.collectionQueries, ['1']);
         final playlist = find.text('Journey playlist');
         await tester.scrollUntilVisible(
@@ -708,18 +719,7 @@ void main() {
         await j.tap(playlist);
         expect(j.catalog.previews.last, contains('/lists/42'));
         await j.tap(find.text(j.l10n.backToSearchResults));
-        await tester.enterText(
-          _field(j.l10n.filterLoadedCollections),
-          'missing',
-        );
-        await tester.pumpAndSettle();
-        expect(playlist, findsNothing);
-        await tester.enterText(
-          _field(j.l10n.filterLoadedCollections),
-          'Journey',
-        );
-        await tester.pumpAndSettle();
-        expect(j.services.discovery.visibleCollections, hasLength(1));
+        expect(j.services.discovery.collectionResults, hasLength(1));
         await j.restart();
         await j.navigate(j.l10n.discover);
         await j.tap(find.byKey(const ValueKey('discovery-following-tab')));

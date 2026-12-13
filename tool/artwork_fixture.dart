@@ -178,7 +178,9 @@ Future<ArtworkFixture> createArtworkFixture({
     await discovery.search('42');
   } else if (surface == 'videos' || surface == 'related') {
     await discovery.search('original narration');
-    if (surface == 'related') await discovery.findRelatedCollections();
+    if (surface == 'related') {
+      await discovery.selectResults(DiscoveryMode.collections);
+    }
   } else if (surface == 'import') {
     await discovery.import(catalog.items.first.source);
   }

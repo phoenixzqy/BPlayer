@@ -34,7 +34,7 @@ class SessionView extends StatelessWidget {
       children: [
         Row(
           children: [
-            const BrandMark(variant: BrandVariant.stacked, width: 92),
+            const BrandMark(variant: BrandVariant.lockup, width: 108),
             const SizedBox(width: 16),
             Expanded(
               child: Text(
@@ -120,34 +120,6 @@ class SessionView extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<AppPalette>(
-                  key: ValueKey(settings!.palette),
-                  initialValue: settings!.palette,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.themePalette,
-                  ),
-                  items: [
-                    for (final palette in AppPalette.values)
-                      DropdownMenuItem(
-                        value: palette,
-                        child: Text(
-                          palette == AppPalette.spotify
-                              ? context.l10n.themeSpotify
-                              : context.l10n.themeBilibili,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: settings!.saving
-                      ? null
-                      : (value) => perform(
-                          context,
-                          () => settings!.setAppearance(palette: value),
-                        ),
-                ),
-                const SizedBox(height: 16),
                 DropdownButtonFormField<AppBrightness>(
                   key: ValueKey(settings!.brightness),
                   initialValue: settings!.brightness,
@@ -168,13 +140,15 @@ class SessionView extends StatelessWidget {
                   ],
                   onChanged: settings!.saving
                       ? null
-                      : (value) => perform(
-                          context,
-                          () => settings!.setAppearance(brightness: value),
-                        ),
+                      : (value) {
+                          if (value != null) {
+                            perform(
+                              context,
+                              () => settings!.setBrightness(value),
+                            );
+                          }
+                        },
                 ),
-                const SizedBox(height: 12),
-                Text(context.l10n.themeNotice),
                 const SizedBox(height: 24),
                 Text(
                   context.l10n.carMode,

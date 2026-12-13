@@ -161,7 +161,10 @@ void main() {
       final owner = detail['owner'];
       final mid = owner is Map ? owner['mid'] : null;
       if (mid is! int) throw StateError('No public creator identity.');
-      final collections = await catalog.collections('$mid');
+      final collections = await BilibiliCreatorCatalog(
+        api,
+        signer,
+      ).creatorCollections('$mid');
       evidence['creatorCollections'] = collections.collections.length;
       final related = await catalog.relatedCollection(longTrack);
       evidence['relatedCollection'] = related != null;

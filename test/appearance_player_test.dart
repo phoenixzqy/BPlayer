@@ -1,3 +1,4 @@
+import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'dart:async';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
@@ -5,6 +6,7 @@ import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/car_player_view.dart';
 import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/features/session/session_view.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -189,13 +191,8 @@ void main() {
           });
           final services = fixture();
           await services.settings.setLanguage(language);
-          await services.settings.setAppearance(
-            palette: language == 'en'
-                ? AppPalette.spotify
-                : AppPalette.bilibili,
-            brightness: language == 'en'
-                ? AppBrightness.dark
-                : AppBrightness.light,
+          await services.settings.setBrightness(
+            language == 'en' ? AppBrightness.dark : AppBrightness.light,
           );
           await services.player.start([
             Track(
@@ -213,9 +210,13 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          final nextChapter = find.widgetWithIcon(
+            IconButton,
+            Icons.skip_next_rounded,
+          );
           await tester.scrollUntilVisible(
-            find.byIcon(Icons.skip_next_rounded),
-            200,
+            nextChapter.hitTestable(),
+            100,
             scrollable: find
                 .descendant(
                   of: find.byType(PlayerView),
@@ -223,10 +224,7 @@ void main() {
                 )
                 .first,
           );
-          expect(
-            find.byIcon(Icons.skip_next_rounded).hitTestable(),
-            findsOneWidget,
-          );
+          expect(nextChapter.hitTestable(), findsOneWidget);
           expect(tester.takeException(), isNull);
           final context = tester.element(find.byType(PlayerView));
           expect(
@@ -257,25 +255,20 @@ void main() {
           );
           await tester.pumpAndSettle();
           await tester.scrollUntilVisible(
-            find.byType(DropdownButtonFormField<AppPalette>).hitTestable(),
+            find.byType(DropdownButtonFormField<AppBrightness>).hitTestable(),
             180,
-            scrollable: find.byType(Scrollable).first,
+            scrollable: find.descendant(
+              of: find.byType(SessionView),
+              matching: find.byType(Scrollable),
+            ),
           );
-          await tester.tap(find.byType(DropdownButtonFormField<AppPalette>));
+          await tester.tap(find.byType(DropdownButtonFormField<AppBrightness>));
           await tester.pumpAndSettle();
-          await tester.tap(
-            find
-                .text(
-                  language == 'en'
-                      ? 'Bilibili-inspired pink & blue'
-                      : 'Spotify 灵感绿',
-                )
-                .last,
-          );
+          await tester.tap(find.text(language == 'en' ? 'Light' : '深色').last);
           await tester.pumpAndSettle();
           expect(
-            services.settings.palette,
-            language == 'en' ? AppPalette.bilibili : AppPalette.spotify,
+            services.settings.brightness,
+            language == 'en' ? AppBrightness.light : AppBrightness.dark,
           );
           expect(services.player.isPlaying, isTrue);
           expect(tester.takeException(), isNull);
@@ -317,7 +310,7 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.byType(CarPlayerView), findsOneWidget);
         expect(find.byType(NavigationBar), findsNothing);
-        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(TideNavigationRail), findsNothing);
         expect(find.byType(Slider), findsOneWidget);
         expect(find.byType(Scrollable), findsOneWidget);
         expect(find.text(longTitle), findsOneWidget);

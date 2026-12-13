@@ -1,26 +1,23 @@
 import 'package:flutter/material.dart';
+
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/tide_surface.dart';
 import 'cache_controller.dart';
 
-class CachePanel extends StatefulWidget {
-  const CachePanel({super.key, required this.controller});
-  final CacheController controller;
+class CachePanel extends StatelessWidget {
+  const CachePanel({
+    super.key,
+    required this.controller,
+    required this.savedBytes,
+    this.onClearDownloads,
+  });
 
-  @override
-  State<CachePanel> createState() => _CachePanelState();
-}
+  final CacheController? controller;
+  final int savedBytes;
+  final VoidCallback? onClearDownloads;
 
-class _CachePanelState extends State<CachePanel> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) perform(context, widget.controller.refresh);
-    });
-  }
-
-  Future<void> _clear() async {
+  Future<void> _clear(BuildContext context, CacheController cache) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -38,10 +35,10 @@ class _CachePanelState extends State<CachePanel> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !context.mounted) return;
     await perform(context, () async {
-      await widget.controller.clear();
-      if (mounted) {
+      await cache.clear();
+      if (context.mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(context.l10n.cacheCleared)));
@@ -51,61 +48,70 @@ class _CachePanelState extends State<CachePanel> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      widget.controller,
-      widget.controller.downloads,
-    ]),
+    listenable: Listenable.merge([controller, controller?.downloads]),
     builder: (context, _) {
-      final controller = widget.controller;
-      final usage = controller.usage;
-      final busy = controller.busy || controller.downloads.busy;
-      String size(int bytes) =>
-          context.l10n.cacheBytes((bytes / (1024 * 1024)).toStringAsFixed(2));
-      return Card(
-        margin: const EdgeInsets.only(top: 16),
+      final cache = controller;
+      final usage = cache?.usage;
+      final busy = cache?.busy ?? false;
+      final theme = Theme.of(context);
+      final l10n = context.l10n;
+      Widget metric(String label, int? bytes) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          const SizedBox(height: 4),
+          Text(
+            bytes == null
+                ? '—'
+                : l10n.cacheBytes((bytes / (1024 * 1024)).toStringAsFixed(2)),
+            style: theme.textTheme.titleLarge,
+          ),
+        ],
+      );
+      return TidePanel(
+        radius: 16,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                context.l10n.cacheHeading,
-                style: Theme.of(context).textTheme.titleLarge,
+              Text(l10n.storageHeading, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 24,
+                runSpacing: 8,
+                children: [
+                  metric(l10n.cacheOffline, usage?.offlineBytes ?? savedBytes),
+                  if (cache != null) ...[
+                    metric(l10n.cacheArtwork, usage?.artworkBytes),
+                    metric(l10n.cacheIncomplete, usage?.incompleteBytes),
+                  ],
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(context.l10n.cacheDescription),
-              if (usage != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  '${context.l10n.cacheArtwork}: ${size(usage.artworkBytes)}',
-                ),
-                Text(
-                  '${context.l10n.cacheIncomplete}: ${size(usage.incompleteBytes)}',
-                ),
-                Text(
-                  '${context.l10n.cacheOffline}: ${size(usage.offlineBytes)}',
-                ),
+              if (busy) ...[
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: busy
-                        ? null
-                        : () => perform(context, controller.refresh),
-                    icon: const Icon(Icons.refresh),
-                    label: Text(context.l10n.cacheRefresh),
+                    onPressed: busy ? null : onClearDownloads,
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                    label: Text(l10n.clearAllDownloads),
                   ),
-                  FilledButton.tonalIcon(
-                    onPressed: busy ? null : _clear,
-                    icon: const Icon(Icons.cleaning_services_outlined),
-                    label: Text(context.l10n.cacheClear),
-                  ),
+                  if (cache != null)
+                    FilledButton.tonalIcon(
+                      onPressed: busy || cache.downloads.busy
+                          ? null
+                          : () => _clear(context, cache),
+                      icon: const Icon(Icons.cleaning_services_outlined),
+                      label: Text(l10n.cacheClear),
+                    ),
                 ],
               ),
-              if (controller.busy) const LinearProgressIndicator(),
             ],
           ),
         ),

@@ -1,0 +1,145 @@
+import 'package:flutter/material.dart';
+
+import 'player_surfaces.dart';
+
+class TidePanel extends StatelessWidget {
+  const TidePanel({super.key, required this.child, this.radius = 24});
+
+  final Widget child;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(
+          color: MediaQuery.highContrastOf(context)
+              ? colors.outline
+              : colors.outlineVariant,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+}
+
+class TideStage extends StatelessWidget {
+  const TideStage({super.key, required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final highContrast = MediaQuery.highContrastOf(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(PlayerStyle.radius),
+      child: ColoredBox(
+        color: const Color(0xff122f2d),
+        child: Stack(
+          children: [
+            if (!highContrast)
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/appearance/still-current.webp',
+                  fit: BoxFit.cover,
+                  excludeFromSemantics: true,
+                  cacheWidth: 800,
+                ),
+              ),
+            if (!highContrast)
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xe5102824), Color(0xaa102824)],
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: padding ?? PlayerStyle.pagePadding,
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(color: Color(0xfff3fff8)),
+                child: child,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class TideTitle extends StatelessWidget {
+  const TideTitle(this.title, {super.key, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) => TideStage(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(color: const Color(0xfff3fff8)),
+        ),
+        if (subtitle != null) ...[const SizedBox(height: 8), Text(subtitle!)],
+      ],
+    ),
+  );
+}
+
+class TideNotice extends StatelessWidget {
+  const TideNotice(
+    this.message, {
+    super.key,
+    this.error = false,
+    this.compact = false,
+  });
+
+  final String message;
+  final bool error;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: error ? colors.errorContainer : colors.secondaryContainer,
+          borderRadius: BorderRadius.circular(PlayerStyle.controlRadius),
+        ),
+        child: Padding(
+          padding: compact
+              ? const EdgeInsets.symmetric(horizontal: 8)
+              : const EdgeInsets.all(14),
+          child: Text(
+            message,
+            style: TextStyle(
+              color: error
+                  ? colors.onErrorContainer
+                  : colors.onSecondaryContainer,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
