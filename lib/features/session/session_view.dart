@@ -34,8 +34,10 @@ class SessionView extends StatelessWidget {
       children: [
         Row(
           children: [
-            const BrandMark(variant: BrandVariant.lockup, width: 108),
-            const SizedBox(width: 16),
+            if (loginOnly) ...[
+              const BrandMark(variant: BrandVariant.lockup, width: 108),
+              const SizedBox(width: 16),
+            ],
             Expanded(
               child: Text(
                 loginOnly
@@ -183,12 +185,13 @@ class SessionView extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  session.statusMessage == null
-                      ? context.l10n.loginHelp
-                      : context.message(session.statusMessage!),
-                ),
+                if (session.statusMessage case final message?) ...[
+                  const SizedBox(height: 12),
+                  Text(context.message(message)),
+                ] else if (!session.signedIn) ...[
+                  const SizedBox(height: 12),
+                  Text(context.l10n.loginHelp),
+                ],
                 if (session.qrUrl != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 20),
@@ -204,23 +207,36 @@ class SessionView extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => perform(context, session.begin),
+                    icon: const Icon(Icons.qr_code),
+                    label: Text(context.l10n.newQr),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  spacing: 8,
                   children: [
-                    FilledButton.icon(
-                      onPressed: () => perform(context, session.begin),
-                      icon: const Icon(Icons.qr_code),
-                      label: Text(context.l10n.newQr),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => perform(context, session.restore),
-                      child: Text(context.l10n.checkSession),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => perform(context, session.restore),
+                        child: Text(
+                          context.l10n.checkSession,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                     if (!loginOnly)
-                      TextButton(
-                        onPressed: () => perform(context, session.logout),
-                        child: Text(context.l10n.logout),
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => perform(context, session.logout),
+                          child: Text(
+                            context.l10n.logout,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       ),
                   ],
                 ),

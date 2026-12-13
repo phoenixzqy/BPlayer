@@ -140,7 +140,7 @@ void main() {
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
           final repository = MemoryLibrary();
-          final library = LibraryController(repository, FakePicker());
+          final library = LibraryController(repository);
           final player = PlayerController(
             FakeEngine(),
             FakeResolver(),

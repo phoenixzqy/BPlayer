@@ -1,47 +1,8 @@
 import 'dart:io';
-import 'package:crypto/crypto.dart';
-import 'dart:convert';
-import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import '../../core/contracts.dart';
 import '../../core/models.dart';
 import '../../core/media.dart';
-
-class FileAudioPicker implements LocalAudioPicker {
-  @override
-  Future<List<Track>> pick() async {
-    final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: [
-        'mp3',
-        'm4a',
-        'wav',
-        'flac',
-        'ogg',
-        'aac',
-        'opus',
-        'mp4',
-        'mkv',
-        'webm',
-        'mov',
-        'avi',
-        'm4v',
-      ],
-    );
-    return result
-        .where((f) => f.path != null)
-        .take(500)
-        .map(
-          (file) => Track(
-            id: 'local:${sha256.convert(utf8.encode(file.path!))}',
-            title: p.basenameWithoutExtension(file.name),
-            kind: SourceKind.local,
-            source: file.path!,
-          ),
-        )
-        .toList();
-  }
-}
 
 class LocalFirstResolver implements PlaybackResolver, ModePlaybackResolver {
   LocalFirstResolver(this.repository, this.remote, {this.demo});

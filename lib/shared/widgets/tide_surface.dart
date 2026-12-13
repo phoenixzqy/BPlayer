@@ -3,25 +3,33 @@ import 'package:flutter/material.dart';
 import 'player_surfaces.dart';
 
 class TidePanel extends StatelessWidget {
-  const TidePanel({super.key, required this.child, this.radius = 24});
+  const TidePanel({
+    super.key,
+    required this.child,
+    this.radius = 24,
+    this.framed = true,
+  });
 
   final Widget child;
   final double radius;
+  final bool framed;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(
-          color: MediaQuery.highContrastOf(context)
-              ? colors.outline
-              : colors.outlineVariant,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
+      color: framed ? colors.surfaceContainerLow : Colors.transparent,
+      shape: framed
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(radius),
+              side: BorderSide(
+                color: MediaQuery.highContrastOf(context)
+                    ? colors.outline
+                    : colors.outlineVariant,
+              ),
+            )
+          : const RoundedRectangleBorder(),
+      clipBehavior: framed ? Clip.antiAlias : Clip.none,
       child: child,
     );
   }

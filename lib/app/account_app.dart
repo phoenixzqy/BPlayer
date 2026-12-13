@@ -111,12 +111,15 @@ class _AccountLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final compact = constraints.maxWidth < 600;
       final welcome = TideTitle(
         context.l10n.tagline,
         subtitle: context.l10n.librarySubtitle,
       );
       return Padding(
-        padding: const EdgeInsets.all(16),
+        padding: compact
+            ? const EdgeInsets.symmetric(vertical: 16)
+            : const EdgeInsets.all(16),
         child: constraints.maxWidth >= 840
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,10 +132,17 @@ class _AccountLayout extends StatelessWidget {
             : Column(
                 children: [
                   if (constraints.maxHeight >= 550) ...[
-                    welcome,
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 16 : 0,
+                      ),
+                      child: welcome,
+                    ),
                     const SizedBox(height: 12),
                   ],
-                  Expanded(child: TidePanel(child: session)),
+                  Expanded(
+                    child: TidePanel(framed: !compact, child: session),
+                  ),
                 ],
               ),
       );

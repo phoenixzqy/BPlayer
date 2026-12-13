@@ -77,11 +77,6 @@ class MemoryLibrary implements LibraryRepository {
   Future<void> close() async {}
 }
 
-class FakePicker implements LocalAudioPicker {
-  @override
-  Future<List<Track>> pick() async => [];
-}
-
 class FakeResolver implements PlaybackResolver {
   @override
   Future<PlaybackSource> resolve(Track track) async =>

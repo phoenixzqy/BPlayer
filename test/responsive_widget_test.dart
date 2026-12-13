@@ -1,5 +1,9 @@
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
+import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
+import 'package:bplayer/shared/widgets/tide_surface.dart';
+
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
@@ -183,12 +187,17 @@ void main() {
       await services.player.start(DemoCatalog.decoderTracks, 0);
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
-      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-      expect(bar.selectedIndex, 0);
-      expect(
-        bar.destinations.cast<NavigationDestination>().map((d) => d.label),
-        ['Library', 'Discover', 'Offline', 'History', 'Settings'],
+      final bar = tester.widget<TideBottomNavigation>(
+        find.byType(TideBottomNavigation),
       );
+      expect(bar.selectedIndex, 0);
+      expect(bar.destinations.map((destination) => destination.label), [
+        'Library',
+        'Discover',
+        'Offline',
+        'History',
+        'Settings',
+      ]);
       await tester.tap(find.text('Settings').last);
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(1280, 800);
@@ -210,6 +219,73 @@ void main() {
       await tester.runAsync(services.close);
     },
   );
+
+  testWidgets('compact pages fill the body without a frame', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = fixture(demoLibrary: false);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+    await tester.pumpWidget(BPlayerApp(services: services));
+    await tester.pumpAndSettle();
+
+    final body = find.byKey(const ValueKey('main-content'));
+    final pageFrame = find
+        .descendant(of: body, matching: find.byType(TidePanel))
+        .first;
+    final footer = find.byType(TideBottomNavigation);
+    for (final name in [
+      'Library',
+      'Discover',
+      'Offline',
+      'History',
+      'Settings',
+    ]) {
+      final label = find.descendant(of: footer, matching: find.text(name));
+      final tile = find
+          .ancestor(of: label, matching: find.byType(Material))
+          .first;
+      final icon = find.descendant(of: tile, matching: find.byType(Icon));
+      final tileRect = tester.getRect(tile);
+      await tester.tapAt(tileRect.bottomRight - const Offset(8, 8));
+      await tester.pumpAndSettle();
+
+      final colors = Theme.of(tester.element(tile)).colorScheme;
+      expect(tester.widget<Material>(tile).color, colors.secondaryContainer);
+      expect(tileRect.contains(tester.getRect(icon).center), isTrue);
+      expect(tileRect.contains(tester.getRect(label).center), isTrue);
+      expect(tileRect.height, greaterThanOrEqualTo(48));
+      expect(tileRect.width, greaterThanOrEqualTo(48));
+      expect(tileRect.top - tester.getTopLeft(footer).dy, 6);
+      expect(
+        tester
+            .getSemantics(label)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      expect(tester.widget<TidePanel>(pageFrame).framed, isFalse);
+      expect(tester.getSize(body).width, 360);
+      expect(tester.takeException(), isNull);
+    }
+
+    tester.view.physicalSize = const Size(700, 900);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TidePanel>(pageFrame).framed, isTrue);
+    expect(footer, findsNothing);
+    expect(
+      tester
+          .widget<TideNavigationRail>(find.byType(TideNavigationRail))
+          .selectedIndex,
+      4,
+    );
+  });
+
   testWidgets('following keeps bounded rows when resizing at 200% text', (
     tester,
   ) async {
@@ -429,7 +505,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final heading = switch (destination) {
-        AppDestination.library => 'A little space to listen.',
+        AppDestination.library => 'New album',
         AppDestination.discover => 'Search or paste a source',
         AppDestination.offline => 'Storage',
         AppDestination.settings => 'Make yourself at home',
@@ -531,7 +607,9 @@ void main() {
             closeTo(leftInset, 1),
           );
           expect(
-            find.byType(size.width < 600 ? NavigationBar : TideNavigationRail),
+            find.byType(
+              size.width < 600 ? TideBottomNavigation : TideNavigationRail,
+            ),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
@@ -561,7 +639,7 @@ void main() {
           expect(find.byTooltip('Next chapter'), findsOneWidget);
           expect(tester.takeException(), isNull);
           if (size.width < 1040) {
-            expect(find.byType(NavigationBar), findsNothing);
+            expect(find.byType(TideBottomNavigation), findsNothing);
             expect(find.byType(TideNavigationRail), findsNothing);
             await tester.tap(find.byTooltip('Close player'));
             await tester.pumpAndSettle();

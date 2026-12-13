@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:bplayer/core/album_source.dart';
 import 'package:bplayer/core/catalog.dart';
 import 'package:bplayer/core/contracts.dart';
@@ -14,6 +15,7 @@ import 'package:bplayer/features/library/source_sync_dialog.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
 import 'package:flutter/material.dart';
+
 import '../test/support/fakes.dart';
 import '../test/support/following_fixture.dart';
 import 'artwork_fixture.dart';
@@ -76,7 +78,7 @@ Future<void> main() async {
   final repo = _Repository();
   await repo.saveAlbum(album);
   final catalog = _Catalog(snapshot);
-  final library = LibraryController(repo, FakePicker(), null, catalog);
+  final library = LibraryController(repo, null, catalog);
   await library.load();
   library.select(album);
   final discovery = DiscoveryController(live: catalog);
@@ -152,7 +154,6 @@ Future<void> main() async {
                         library: library,
                         player: base.services.player,
                         downloads: base.services.downloads,
-                        onDiscover: () {},
                       ),
               );
             },

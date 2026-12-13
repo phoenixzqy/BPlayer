@@ -36,7 +36,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.runAsync(() => firstSettings.setLanguage('zh'));
       await tester.pumpAndSettle();
-      expect(find.text('留一点空间，静静聆听。'), findsOneWidget);
+      expect(find.text('新建专辑'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(first.close);
       final secondSettings = SettingsController(store: FilePreferences(file));
@@ -44,8 +44,8 @@ void main() {
       final second = fixture(settings: secondSettings);
       await tester.pumpWidget(BPlayerApp(services: second));
       await tester.pumpAndSettle();
-      expect(find.text('留一点空间，静静聆听。'), findsOneWidget);
-      expect(find.text('A little space to listen.'), findsNothing);
+      expect(find.text('新建专辑'), findsOneWidget);
+      expect(find.text('New album'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(second.close);
       await tester.runAsync(() => directory.delete(recursive: true));
@@ -114,13 +114,13 @@ void main() {
       final services = fixture();
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
-      expect(find.text('A little space to listen.'), findsOneWidget);
+      expect(find.text('New album'), findsOneWidget);
       final context = tester.element(find.byType(Scaffold).first);
       expect(Localizations.localeOf(context), const Locale('en'));
       expect(MaterialLocalizations.of(context).cancelButtonLabel, 'Cancel');
       await services.settings.setLanguage('zh');
       await tester.pumpAndSettle();
-      expect(find.text('留一点空间，静静聆听。'), findsOneWidget);
+      expect(find.text('新建专辑'), findsOneWidget);
       final chineseContext = tester.element(find.byType(Scaffold).first);
       expect(Localizations.localeOf(chineseContext), const Locale('zh'));
       expect(MaterialLocalizations.of(chineseContext).cancelButtonLabel, '取消');

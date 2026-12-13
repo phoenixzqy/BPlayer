@@ -1,4 +1,5 @@
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
+import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/core/media.dart';
@@ -148,6 +149,7 @@ void main() {
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Imported preview'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
@@ -495,7 +497,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(MiniPlayer));
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(TideBottomNavigation), findsNothing);
       expect(find.byType(Scrollable), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('open-player-queue')).hitTestable(),
@@ -533,7 +535,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Make yourself at home'), findsOneWidget);
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(TideBottomNavigation), findsOneWidget);
       expect((services.player.engine as FakeEngine).opened, same(source));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

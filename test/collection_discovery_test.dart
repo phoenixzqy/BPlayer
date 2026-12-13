@@ -183,7 +183,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final catalog = PagedVideoFixture(firstPageLength: sparse ? 0 : 20);
       final controller = DiscoveryController(live: catalog);
-      final library = LibraryController(MemoryLibrary(), FakePicker());
+      final library = LibraryController(MemoryLibrary());
       addTearDown(controller.dispose);
       addTearDown(library.dispose);
       await controller.search('book');
@@ -342,7 +342,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final controller = DiscoveryController(live: RelatedDiscoveryFixture());
-    final library = LibraryController(MemoryLibrary(), FakePicker());
+    final library = LibraryController(MemoryLibrary());
     addTearDown(controller.dispose);
     addTearDown(library.dispose);
     await controller.search('有声小说');
@@ -389,7 +389,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final controller = DiscoveryController(live: DiscoveryFixture());
-    final library = LibraryController(MemoryLibrary(), FakePicker());
+    final library = LibraryController(MemoryLibrary());
     addTearDown(controller.dispose);
     addTearDown(library.dispose);
     await controller.search('Popular book');
@@ -429,10 +429,10 @@ void main() {
   });
 
   testWidgets(
-    'production library hides demo promotion but retains import controls',
+    'production library offers album creation without local import or demo',
     (tester) async {
       final repository = MemoryLibrary();
-      final library = LibraryController(repository, FakePicker());
+      final library = LibraryController(repository);
       final player = PlayerController(FakeEngine(), FakeResolver(), repository);
       final downloads = DownloadController(
         repository,
@@ -450,7 +450,6 @@ void main() {
               library: library,
               player: player,
               downloads: downloads,
-              onDiscover: () {},
             ),
           ),
         ),
@@ -458,8 +457,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Open demo album'), findsNothing);
       expect(find.text('Try the original audio demo'), findsNothing);
-      expect(find.text('Import audio or video'), findsOneWidget);
-      expect(find.text('Discover'), findsOneWidget);
+      expect(find.text('Import audio or video'), findsNothing);
+      expect(find.textContaining('Your library. Your pace.'), findsNothing);
+      expect(find.textContaining('YOUR ALBUMS'), findsNothing);
+      expect(find.text('Discover'), findsNothing);
       expect(find.text('New album'), findsOneWidget);
     },
   );
@@ -614,7 +615,7 @@ void main() {
     (tester) async {
       final controller = DiscoveryController(live: DiscoveryFixture());
       final repository = MemoryLibrary();
-      final library = LibraryController(repository, FakePicker());
+      final library = LibraryController(repository);
       addTearDown(controller.dispose);
       addTearDown(library.dispose);
       await controller.import('source');
@@ -671,7 +672,7 @@ void main() {
       final catalog = DiscoveryFixture();
       final controller = DiscoveryController(live: catalog)
         ..setMode(DiscoveryMode.collections);
-      final library = LibraryController(MemoryLibrary(), FakePicker());
+      final library = LibraryController(MemoryLibrary());
       addTearDown(controller.dispose);
       addTearDown(library.dispose);
       await controller.search('42');

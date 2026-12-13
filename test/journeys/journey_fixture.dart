@@ -1,4 +1,6 @@
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
+import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -130,12 +132,6 @@ class JourneyGateway implements IdentifiedSessionGateway {
   }
 }
 
-class JourneyPicker implements LocalAudioPicker {
-  List<Track> tracks = [];
-  @override
-  Future<List<Track>> pick() async => tracks;
-}
-
 class JourneyBackupFiles implements BackupFilePicker {
   BackupArtifact? saved;
   @override
@@ -167,7 +163,8 @@ class Journey {
   final JourneyGateway gateway;
   final catalog = JourneyCatalog();
   final creators = FollowingFixtureCatalog(total: 2);
-  final picker = JourneyPicker();
+  final legacyTracks = <Track>[];
+  static const legacyAlbumTitle = 'My local listening';
   final backupFiles = JourneyBackupFiles();
   late AccountRuntime runtime;
   late JourneyEngine engine;
@@ -207,7 +204,7 @@ class Journey {
         final file = await File(
           'assets/audio/chapter-1.wav',
         ).copy('${directory.path}/local-$i.wav');
-        journey.picker.tracks.add(
+        journey.legacyTracks.add(
           Track(
             id: 'local-$i',
             title: 'Local chapter $i',
@@ -244,7 +241,7 @@ class Journey {
       repository,
       videoOutput: videoOutput,
     );
-    final library = LibraryController(repository, picker);
+    final library = LibraryController(repository);
     await library.load();
     await player.restore(library.albums);
     final downloads = DownloadController(
@@ -360,7 +357,8 @@ class Journey {
   Future<void> navigate(String label) => tap(
     find.descendant(
       of: find.byWidgetPredicate(
-        (widget) => widget is NavigationBar || widget is TideNavigationRail,
+        (widget) =>
+            widget is TideBottomNavigation || widget is TideNavigationRail,
       ),
       matching: find.text(label),
     ),
@@ -377,9 +375,19 @@ class Journey {
     await tap(find.widgetWithText(FilledButton, l10n.save));
   }
 
-  Future<void> importLocal() async {
-    await tap(find.text(l10n.importAudio));
-    await until(() => regularAlbums.isNotEmpty, 'local album imported');
+  Future<void> openLegacyAlbum() async {
+    await tester.runAsync(() async {
+      await services.repository.saveAlbum(
+        Album(
+          id: 'legacy-local-album',
+          title: legacyAlbumTitle,
+          tracks: legacyTracks,
+        ),
+      );
+      await services.library.load();
+    });
+    await settle();
+    await tap(find.text(legacyAlbumTitle));
     expect(services.library.selected!.tracks, hasLength(3));
     expect(find.text(l10n.playAlbum), findsOneWidget);
   }

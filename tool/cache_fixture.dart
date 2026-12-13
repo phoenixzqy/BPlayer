@@ -17,7 +17,7 @@ import 'native_capture.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final downloads = _FixtureDownloads();
-  final library = LibraryController(MemoryLibrary(), FakePicker());
+  final library = LibraryController(MemoryLibrary());
   library.albums = const [
     Album(
       id: 'fixture-album',

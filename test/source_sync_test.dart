@@ -11,7 +11,6 @@ import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/infrastructure/persistence/sqlite_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'support/fakes.dart';
 
 const syncBv = 'BV1234567890';
 Track chapter(int cid, {String? title, String author = 'Narrator'}) => Track(
@@ -283,7 +282,7 @@ void main() {
       () async {
         final original = imported([a, b]);
         await repo.saveAlbum(original);
-        final controller = LibraryController(repo, FakePicker());
+        final controller = LibraryController(repo);
         addTearDown(controller.dispose);
         await controller.load();
         final retained = <String>[];
@@ -323,7 +322,7 @@ void main() {
           SourcePreview([a, b], source: source, isComplete: true),
         );
         catalog.pending = Completer<SourcePreview>();
-        final controller = LibraryController(repo, FakePicker(), null, catalog);
+        final controller = LibraryController(repo, null, catalog);
         final loading = controller.previewSourceSync(original);
         controller.dispose();
         expect(catalog.request!.isCancelled, isTrue);
@@ -434,7 +433,7 @@ void main() {
             isComplete: true,
           ),
         );
-        final controller = LibraryController(repo, FakePicker(), null, catalog);
+        final controller = LibraryController(repo, null, catalog);
         addTearDown(controller.dispose);
         await controller.load();
         expect(catalog.requests, isEmpty);
@@ -473,7 +472,7 @@ void main() {
     test('local edits keep provenance and removal tombstones', () async {
       final original = imported([a, b]);
       await repo.saveAlbum(original);
-      final controller = LibraryController(repo, FakePicker());
+      final controller = LibraryController(repo);
       addTearDown(controller.dispose);
       await controller.load();
       await controller.update(original.copyWith(title: 'Local', tracks: [a]));

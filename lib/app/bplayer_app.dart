@@ -16,6 +16,7 @@ import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
 import '../shared/widgets/content_width.dart';
 import '../shared/widgets/brand_mark.dart';
+import '../shared/widgets/tide_bottom_navigation.dart';
 import '../shared/widgets/tide_navigation_rail.dart';
 import '../shared/widgets/tide_surface.dart';
 import '../l10n/l10n.dart';
@@ -363,7 +364,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 library: services.library,
                 player: services.player,
                 downloads: services.downloads,
-                onDiscover: () => navigate(AppDestination.discover),
                 onAlbumOpened: _albumOpened,
                 onBackFromAlbum: _browseBack,
               ),
@@ -491,9 +491,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     body: SafeArea(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
-                          compact ? 10 : 16,
-                          8,
-                          compact ? 10 : 16,
+                          compact ? 0 : 16,
+                          compact ? 0 : 8,
+                          compact ? 0 : 16,
                           8,
                         ),
                         child: Row(
@@ -535,6 +535,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                   children: [
                                     Expanded(
                                       child: TidePanel(
+                                        framed: !compact,
                                         child: Stack(
                                           fit: StackFit.expand,
                                           children: [
@@ -584,7 +585,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                     ),
                                     if (!expanded && !playerVisible)
                                       Padding(
-                                        padding: const EdgeInsets.only(top: 6),
+                                        padding: EdgeInsets.fromLTRB(
+                                          compact ? 10 : 0,
+                                          6,
+                                          compact ? 10 : 0,
+                                          0,
+                                        ),
                                         child: MiniPlayer(
                                           library: services.library,
                                           player: services.player,
@@ -608,29 +614,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       ),
                     ),
                     bottomNavigationBar: compact && !immersive
-                        ? SafeArea(
-                            top: false,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                              child: TidePanel(
-                                radius: 18,
-                                child: NavigationBar(
-                                  selectedIndex: browsingDestinations.indexOf(
-                                    section,
-                                  ),
-                                  onDestinationSelected: (index) =>
-                                      navigate(browsingDestinations[index]),
-                                  destinations: [
-                                    for (final destination
-                                        in browsingDestinations)
-                                      NavigationDestination(
-                                        icon: Icon(icon(destination)),
-                                        label: label(context, destination),
-                                      ),
-                                  ],
-                                ),
-                              ),
+                        ? TideBottomNavigation(
+                            selectedIndex: browsingDestinations.indexOf(
+                              section,
                             ),
+                            onDestinationSelected: (index) =>
+                                navigate(browsingDestinations[index]),
+                            destinations: [
+                              for (final destination in browsingDestinations)
+                                (
+                                  icon: icon(destination),
+                                  label: label(context, destination),
+                                ),
+                            ],
                           )
                         : null,
                   ),

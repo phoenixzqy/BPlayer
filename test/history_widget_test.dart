@@ -27,11 +27,7 @@ class _UnavailableResolver extends FakeResolver {
 }
 
 Future<AppServices> historyServices(HistoryFixture fixture) async {
-  final library = LibraryController(
-    fixture.repository,
-    FakePicker(),
-    DemoCatalog(),
-  );
+  final library = LibraryController(fixture.repository, DemoCatalog());
   await library.load();
   final services = AppServices(
     library: library,
@@ -98,8 +94,8 @@ void main() {
           expect(
             find.text(
               locale == 'en'
-                  ? 'This local file has moved or is unavailable. Import it again.'
-                  : '此本地文件已移动或不可用，请重新导入。',
+                  ? 'This local file has moved or is unavailable.'
+                  : '此本地文件已移动或不可用。',
             ),
             findsOneWidget,
           );

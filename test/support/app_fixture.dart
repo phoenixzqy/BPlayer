@@ -35,11 +35,7 @@ AppServices fixture({
   final repo = repository ?? MemoryLibrary();
   final resolver = playbackResolver ?? FakeResolver();
   return AppServices(
-    library: LibraryController(
-      repo,
-      FakePicker(),
-      demoLibrary ? DemoCatalog() : null,
-    ),
+    library: LibraryController(repo, demoLibrary ? DemoCatalog() : null),
     player: PlayerController(
       engine ?? FakeEngine(),
       resolver,

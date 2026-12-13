@@ -185,7 +185,7 @@ void main() {
         offline,
       );
       final layoutCache = CacheController(layoutDownloads, artwork: artwork);
-      final layoutLibrary = LibraryController(repository, FakePicker());
+      final layoutLibrary = LibraryController(repository);
       addTearDown(layoutCache.dispose);
       addTearDown(layoutDownloads.dispose);
       addTearDown(layoutLibrary.dispose);

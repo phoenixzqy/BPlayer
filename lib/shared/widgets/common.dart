@@ -305,7 +305,7 @@ class AlbumCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
     child: Card(
       child: ListTile(
         contentPadding: const EdgeInsets.all(14),

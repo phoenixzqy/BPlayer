@@ -23,7 +23,7 @@ class _CountingLibrary extends MemoryLibrary {
 void main() {
   test('imported cover and chapters are saved as one album snapshot', () async {
     final repository = _CountingLibrary();
-    final library = LibraryController(repository, FakePicker());
+    final library = LibraryController(repository);
     final cover = CoverUri.parse('https://i0.hdslb.com/bfs/archive/cover.jpg');
     final album = await library.create('A collection', [], cover);
     expect(repository.saves, 1);

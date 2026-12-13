@@ -1,7 +1,7 @@
 # BPlayer
 
 BPlayer is a performance-first, local-first audiobook player built with Flutter.
-It turns local media and supported Bilibili videos, multipart videos, seasons,
+It turns supported Bilibili videos, multipart videos, seasons,
 series, favorites, and individual pages into editable albums that belong to the
 user rather than mirroring a remote queue.
 
@@ -31,10 +31,9 @@ the primary product targets, with Windows and macOS desktop support. See
    bundle. On Windows, keep the executable, DLLs, and `data/` directory together.
 2. Launch BPlayer and verify a Bilibili account using the login page. Production
    keeps all library and playback navigation behind this account gate.
-3. Choose **Import audio or video** for media you own or are authorized to use,
-   then create or open an album and start playback.
-4. For supported local audio, use the chapter menu's **Save offline** action to
-   copy it into app-private storage.
+3. Open **Discover** to search or paste a supported Bilibili link, then add
+   chapters to an album and start playback.
+4. Where available, use **Save offline** to listen without a network connection.
 
 Each verified Bilibili account owns a separate local workspace containing its
 albums, history, preferences, and offline media. Logging out unloads but does not
@@ -64,7 +63,7 @@ Not implemented:
 
 - arbitrary download-URL import or short-link redirects;
 - automatic upstream album refresh or remote queue synchronization;
-- audio extraction or offline copies from imported local video;
+- new imports from local media files, or audio extraction from legacy local video;
 - bypasses for payment, DRM, geographic, account, or provider restrictions;
 - Android Auto, CarPlay, or vehicle-platform certification;
 - a browser player.

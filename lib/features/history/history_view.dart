@@ -190,7 +190,7 @@ class _HistoryViewState extends State<HistoryView> {
     required List<Widget> details,
     required List<Widget> actions,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
     child: Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

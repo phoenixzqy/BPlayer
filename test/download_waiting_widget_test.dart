@@ -28,7 +28,7 @@ void main() {
           FakeResolver(),
           Directory('/DEMO'),
         );
-        final library = LibraryController(downloads.repository, FakePicker());
+        final library = LibraryController(downloads.repository);
         addTearDown(downloads.dispose);
         addTearDown(library.dispose);
         const track = Track(

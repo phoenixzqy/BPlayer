@@ -23,7 +23,7 @@ void main() {
       tester
           .widgetList<BrandMark>(find.byType(BrandMark))
           .map((w) => w.variant),
-      containsAll([BrandVariant.symbol, BrandVariant.lockup]),
+      [BrandVariant.symbol],
     );
     expect(find.byType(Banner), findsOneWidget);
     expect(tester.takeException(), isNull);

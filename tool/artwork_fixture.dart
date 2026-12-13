@@ -162,7 +162,7 @@ Future<ArtworkFixture> createArtworkFixture({
         ? const Duration(minutes: 48)
         : const Duration(seconds: 8),
   );
-  final library = LibraryController(repository, FakePicker());
+  final library = LibraryController(repository);
   await library.load();
   if (surface == 'album') library.select(albums.first);
   final resolver = FakeResolver();

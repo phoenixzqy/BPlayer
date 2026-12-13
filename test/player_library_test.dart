@@ -228,7 +228,7 @@ void main() {
     'album edits are local snapshots and merging preserves order without duplicates',
     () async {
       final repo = MemoryLibrary();
-      final library = LibraryController(repo, FakePicker(), DemoCatalog());
+      final library = LibraryController(repo, DemoCatalog());
       final album = await library.create('Mine', [
         DemoCatalog.decoderTracks.first,
       ]);
@@ -253,13 +253,7 @@ void main() {
     () async {
       final repo = MemoryLibrary();
       final artwork = RecordingAlbumArtworkStore();
-      final library = LibraryController(
-        repo,
-        FakePicker(),
-        null,
-        null,
-        artwork,
-      );
+      final library = LibraryController(repo, null, null, artwork);
       final firstCover = CoverUri.parse(
         'https://i0.hdslb.com/bfs/archive/first.jpg',
       )!;
@@ -302,7 +296,6 @@ void main() {
       final artwork = RecordingAlbumArtworkStore();
       final failedLoad = LibraryController(
         FailingLoadLibrary(),
-        FakePicker(),
         null,
         null,
         artwork,
@@ -318,13 +311,7 @@ void main() {
       final album = Album(id: 'album', title: 'Album', cover: cover);
       await repo.saveAlbum(album);
       artwork.albums[album.id] = cover;
-      final failedDelete = LibraryController(
-        repo,
-        FakePicker(),
-        null,
-        null,
-        artwork,
-      );
+      final failedDelete = LibraryController(repo, null, null, artwork);
       await failedDelete.load();
       await expectLater(failedDelete.remove(album), throwsStateError);
       expect((await repo.loadAlbums()).singleWhere((a) => !a.isLike), album);
@@ -361,7 +348,6 @@ void main() {
       );
       final library = LibraryController(
         repo,
-        FakePicker(),
         null,
         null,
         FailingAlbumArtworkStore(),
@@ -424,7 +410,6 @@ void main() {
       await repo.saveAlbum(album);
       final library = LibraryController(
         repo,
-        FakePicker(),
         null,
         null,
         FailingAlbumArtworkStore(),
@@ -455,13 +440,7 @@ void main() {
       final artwork = QueuedDisposalArtworkStore();
       final blocking = artwork.block();
       await artwork.started.future;
-      final library = LibraryController(
-        MemoryLibrary(),
-        FakePicker(),
-        null,
-        null,
-        artwork,
-      );
+      final library = LibraryController(MemoryLibrary(), null, null, artwork);
 
       await library.load();
       artwork.shutdown();
@@ -501,7 +480,7 @@ void main() {
     'player restore does not autoplay and idle does not start a timer',
     () async {
       final repo = MemoryLibrary();
-      final library = LibraryController(repo, FakePicker(), DemoCatalog());
+      final library = LibraryController(repo, DemoCatalog());
       await library.create('Demo', DemoCatalog.decoderTracks);
       await repo.saveLastTrack('demo:2');
       await repo.savePosition('demo:2', const Duration(seconds: 12));

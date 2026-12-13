@@ -27,7 +27,10 @@ void main() {
     expect(library.left - player.right, 12);
     expect(header.left, rail.left);
     expect(header.right, library.right);
-    final title = find.text('A little space to listen.');
+    final title = find.descendant(
+      of: find.byKey(const ValueKey('main-content')),
+      matching: find.text('Library'),
+    );
     expect(tester.getTopLeft(title).dx - player.right, lessThan(48));
     expect(rail.left, closeTo(2560 - library.right, 1));
     expect(library.right - rail.left, lessThanOrEqualTo(1600));
