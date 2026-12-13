@@ -296,6 +296,36 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
 
+      - name: Provide ZIP extraction for Flutter
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null 2>&1; then
+            exit 0
+          fi
+          if ! command -v pwsh.exe >/dev/null 2>&1; then
+            echo 'Flutter setup requires unzip or PowerShell.' >&2
+            exit 1
+          fi
+          tool_dir="$(mktemp -d "$(cygpath -u "$RUNNER_TEMP")/bplayer-flutter-zip.XXXXXX")"
+          cat > "$tool_dir/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          if [[ $# -ne 5 || $1 != -q || $2 != -o || $4 != -d ]]; then
+            echo 'Expected Flutter setup arguments: unzip -q -o ARCHIVE -d DESTINATION' >&2
+            exit 2
+          fi
+          archive="$(cygpath -aw "$3")"
+          destination="$(cygpath -aw "$5")"
+          BPLAYER_SDK_ARCHIVE="$archive" BPLAYER_SDK_DESTINATION="$destination" \
+            exec pwsh.exe -NoLogo -NoProfile -NonInteractive -Command '
+              $ErrorActionPreference = "Stop"
+              [IO.Compression.ZipFile]::ExtractToDirectory(
+                $env:BPLAYER_SDK_ARCHIVE, $env:BPLAYER_SDK_DESTINATION, $true)
+            '
+          EOF
+          chmod +x "$tool_dir/unzip"
+          cygpath -aw "$tool_dir" >> "$GITHUB_PATH"
+
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
