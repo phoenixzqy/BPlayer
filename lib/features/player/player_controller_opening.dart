@@ -41,6 +41,7 @@ extension _PlayerControllerOpeningOperations on PlayerController {
       _openSequencePlayed = false;
       _diagnosticSource = null;
     }
+    final recovering = retry && _streamRetryAttempts > 0;
     _awaitingRetryProgress = false;
     _previousRetryProgress = null;
     _diagnosticStage = DiagnosticStage.open;
@@ -103,7 +104,7 @@ extension _PlayerControllerOpeningOperations on PlayerController {
             );
       position.value = resume;
       _diagnosticStage = DiagnosticStage.resolve;
-      if (retry) _recordStreamRetry(DiagnosticPhase.retryResolving);
+      if (recovering) _recordStreamRetry(DiagnosticPhase.retryResolving);
       final provider = resolver;
       final source = await _untilClosed(
         provider is ModePlaybackResolver
@@ -116,17 +117,17 @@ extension _PlayerControllerOpeningOperations on PlayerController {
         _ => PlaybackLocation.offline,
       };
       _diagnosticStage = DiagnosticStage.open;
-      _recordResolvedStream(source, retry: retry);
+      _recordResolvedStream(source, retry: recovering);
       await engine.open(source, initialPosition: resume);
       _checkOpen(generation);
-      if (retry) _recordStreamRetry(DiagnosticPhase.retryOpened);
+      if (recovering) _recordStreamRetry(DiagnosticPhase.retryOpened);
       _notify();
       await engine.setRate(rate);
       _checkOpen(generation);
       _loaded = true;
       final played = playAfter && await _playWithFocus(pauseGeneration);
       _checkOpen(generation);
-      _awaitingRetryProgress = retry && played;
+      _awaitingRetryProgress = recovering && played;
       if (!_ephemeral && history == null) {
         await repository.saveLastTrack(track.id);
       }
