@@ -1,9 +1,12 @@
 import 'package:bplayer/core/contracts.dart';
+import 'package:bplayer/core/diagnostics.dart';
+import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
+import 'support/video_fakes.dart';
 
 const _track = Track(
   id: 'remote',
@@ -13,10 +16,14 @@ const _track = Track(
   duration: Duration(hours: 1),
 );
 
-class _Resolver implements PlaybackResolver {
+class _Resolver implements PlaybackResolver, ModePlaybackResolver {
   int calls = 0;
   Object? failure;
   String? source;
+
+  @override
+  Future<PlaybackSource> resolveForMode(Track track, MediaMode mode) =>
+      resolve(track);
 
   @override
   Future<PlaybackSource> resolve(Track track) async {
@@ -24,6 +31,13 @@ class _Resolver implements PlaybackResolver {
     if (failure case final error?) throw error;
     return PlaybackSource(source ?? 'https://example.com/audio/$calls');
   }
+}
+
+class _DiagnosticRecorder implements DiagnosticSink {
+  final events = <DiagnosticEvent>[];
+
+  @override
+  void record(DiagnosticEvent event) => events.add(event);
 }
 
 class _OpeningFailureEngine extends FakeEngine {
@@ -39,6 +53,96 @@ class _OpeningFailureEngine extends FakeEngine {
 }
 
 void main() {
+  for (final recovered in [false, true]) {
+    testWidgets('mode switches do not report recovery after retry=$recovered', (
+      tester,
+    ) async {
+      final engine = FakeVideoEngine();
+      final diagnostics = _DiagnosticRecorder();
+      final player = PlayerController(
+        engine,
+        _Resolver(),
+        MemoryLibrary(),
+        diagnostics: diagnostics,
+      );
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([_track], 0);
+      if (recovered) {
+        engine.errorController.add('HTTP error 403 Forbidden');
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        engine.positionController.add(const Duration(seconds: 1));
+        await tester.pump();
+        engine.positionController.add(const Duration(seconds: 2));
+        await tester.pump();
+        expect(diagnostics.events.last.phase, DiagnosticPhase.recovered);
+      }
+      diagnostics.events.clear();
+      for (final mode in [MediaMode.video, MediaMode.audio]) {
+        await player.setMediaMode(mode);
+        expect(player.mediaMode, mode);
+        expect(engine.active, isTrue);
+        engine.positionController.add(const Duration(seconds: 3));
+        await tester.pump();
+        engine.positionController.add(const Duration(seconds: 4));
+        await tester.pump();
+        expect(diagnostics.events, isEmpty);
+      }
+    });
+  }
+  for (final changed in [false, true]) {
+    testWidgets('retry reports URL changed=$changed and advancing playback', (
+      tester,
+    ) async {
+      final engine = FakeEngine();
+      final resolver = _Resolver()..source = 'https://first.example.com/audio';
+      final diagnostics = _DiagnosticRecorder();
+      final player = PlayerController(
+        engine,
+        resolver,
+        MemoryLibrary(),
+        diagnostics: diagnostics,
+      );
+      addTearDown(() async {
+        await player.shutdown();
+        player.dispose();
+      });
+      await player.start([_track], 0);
+      if (changed) resolver.source = 'https://second.example.com/audio';
+      engine.errorController.add('HTTP error 403 Forbidden');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      final opening = diagnostics.events.singleWhere(
+        (event) => event.phase == DiagnosticPhase.retryOpening,
+      );
+      expect(opening.sourceChanged, changed);
+      expect(opening.cdnHostChanged, changed);
+      expect(diagnostics.events.map((event) => event.phase), [
+        DiagnosticPhase.failure,
+        DiagnosticPhase.retry,
+        DiagnosticPhase.retryResolving,
+        DiagnosticPhase.retryOpening,
+        DiagnosticPhase.retryOpened,
+      ]);
+      engine.positionController.add(const Duration(seconds: 1));
+      await tester.pump();
+      expect(diagnostics.events.last.phase, DiagnosticPhase.retryOpened);
+      engine.positionController.add(const Duration(seconds: 2));
+      await tester.pump();
+      expect(diagnostics.events.last.phase, DiagnosticPhase.recovered);
+      engine.positionController.add(const Duration(seconds: 3));
+      await tester.pump();
+      expect(
+        diagnostics.events.where(
+          (event) => event.phase == DiagnosticPhase.recovered,
+        ),
+        hasLength(1),
+      );
+    });
+  }
   testWidgets('mid-stream recovery waits 2, 4, 8 seconds, then stops', (
     tester,
   ) async {

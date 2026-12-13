@@ -39,7 +39,12 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     if (!retry) {
       _streamRetryAttempts = 0;
       _openSequencePlayed = false;
+      _diagnosticSource = null;
     }
+    final recovering = retry && _streamRetryAttempts > 0;
+    _awaitingRetryProgress = false;
+    _previousRetryProgress = null;
+    _diagnosticStage = DiagnosticStage.open;
     final previousOwner = _historyOwner;
     final pendingSeek = _pendingSeek;
     _healthyStreamSince = null;
@@ -98,6 +103,8 @@ extension _PlayerControllerOpeningOperations on PlayerController {
                   : null,
             );
       position.value = resume;
+      _diagnosticStage = DiagnosticStage.resolve;
+      if (recovering) _recordStreamRetry(DiagnosticPhase.retryResolving);
       final provider = resolver;
       final source = await _untilClosed(
         provider is ModePlaybackResolver
@@ -109,14 +116,18 @@ extension _PlayerControllerOpeningOperations on PlayerController {
         'http' || 'https' => PlaybackLocation.streaming,
         _ => PlaybackLocation.offline,
       };
+      _diagnosticStage = DiagnosticStage.open;
+      _recordResolvedStream(source, retry: recovering);
       await engine.open(source, initialPosition: resume);
       _checkOpen(generation);
+      if (recovering) _recordStreamRetry(DiagnosticPhase.retryOpened);
       _notify();
       await engine.setRate(rate);
       _checkOpen(generation);
       _loaded = true;
       final played = playAfter && await _playWithFocus(pauseGeneration);
       _checkOpen(generation);
+      _awaitingRetryProgress = recovering && played;
       if (!_ephemeral && history == null) {
         await repository.saveLastTrack(track.id);
       }
@@ -135,8 +146,8 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     } catch (e) {
       _loaded = false;
       if (!_openFailed) {
+        _setException(e, MessageKey.playbackFailed, stage: _diagnosticStage);
         _queueStreamRetry(e);
-        _setException(e, MessageKey.playbackFailed);
       }
       _openFailed = true;
     }
@@ -218,6 +229,8 @@ extension _PlayerControllerOpeningOperations on PlayerController {
       return;
     }
     _retryAfterOpen = false;
+    _diagnosticStage = DiagnosticStage.seek;
+    _previousRetryProgress = null;
     try {
       // The engine's native seek can resume itself. Pause first so every resume
       // passes through focus and cancellation checks, including route loss
@@ -232,8 +245,12 @@ extension _PlayerControllerOpeningOperations on PlayerController {
     } catch (value) {
       _loaded = false;
       if (!_openFailed) {
+        _setException(
+          value,
+          MessageKey.playbackFailed,
+          stage: _diagnosticStage,
+        );
         _queueStreamRetry(value);
-        _setException(value, MessageKey.playbackFailed);
       }
       _openFailed = true;
     }

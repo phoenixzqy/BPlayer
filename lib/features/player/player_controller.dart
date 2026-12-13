@@ -204,7 +204,11 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
     error = errorMessage!.message;
   }
 
-  void _setException(Object value, MessageKey fallback) {
+  void _setException(
+    Object value,
+    MessageKey fallback, {
+    DiagnosticStage? stage,
+  }) {
     errorMessage = value is AppFailure
         ? value.presentation
         : AppMessage(fallback);
@@ -218,6 +222,7 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
         providerCode: value is NetworkFailure ? value.providerCode : null,
         position: position.value,
         mediaMode: _mediaMode,
+        stage: stage,
       ),
     );
   }
@@ -234,6 +239,10 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   DateTime? _healthyStreamSince;
   DateTime? _lastHealthyProgress;
   bool _retryAfterOpen = false;
+  bool _awaitingRetryProgress = false;
+  Duration? _previousRetryProgress;
+  ({String uri, String? audio})? _diagnosticSource;
+  DiagnosticStage _diagnosticStage = DiagnosticStage.playback;
   bool _openFailed = false;
   // Queue selection can change before an asynchronous open acquires a position.
   String? _positionTrackId;

@@ -63,23 +63,62 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
         : _engineFailureKey('$failure') == MessageKey.networkFailed;
     if (current?.kind != SourceKind.bilibili || !refreshable) return false;
     if (_retryAfterOpen) return true;
-    if (_streamRetryAttempts >= 3) return false;
+    if (_streamRetryAttempts >= 3) {
+      _recordStreamRetry(DiagnosticPhase.retryExhausted);
+      return false;
+    }
     _streamRetryAttempts++;
-    diagnostics?.record(
-      DiagnosticEvent(
-        DiagnosticOperation.streaming,
-        DiagnosticPhase.retry,
-        reason: MessageKey.networkFailed,
-        attempt: _streamRetryAttempts,
-        position: position.value,
-        delay: Duration(seconds: 1 << _streamRetryAttempts),
-        mediaMode: _mediaMode,
-      ),
+    _recordStreamRetry(
+      DiagnosticPhase.retry,
+      reason: MessageKey.networkFailed,
+      delay: Duration(seconds: 1 << _streamRetryAttempts),
     );
     _healthyStreamSince = null;
     _retryAfterOpen = true;
     return true;
   }
+
+  void _recordStreamRetry(
+    DiagnosticPhase phase, {
+    MessageKey? reason,
+    Duration? delay,
+    bool? sourceChanged,
+    bool? cdnHostChanged,
+  }) {
+    diagnostics?.record(
+      DiagnosticEvent(
+        DiagnosticOperation.streaming,
+        phase,
+        attempt: _streamRetryAttempts,
+        reason: reason,
+        delay: delay,
+        position: position.value,
+        mediaMode: _mediaMode,
+        stage: _diagnosticStage,
+        sourceChanged: sourceChanged,
+        cdnHostChanged: cdnHostChanged,
+      ),
+    );
+  }
+
+  void _recordResolvedStream(PlaybackSource source, {required bool retry}) {
+    if (diagnostics == null) return;
+    final previous = _diagnosticSource;
+    final next = (uri: source.uri, audio: source.externalAudioUri);
+    _diagnosticSource = isStreaming ? next : null;
+    if (!retry) return;
+    _recordStreamRetry(
+      DiagnosticPhase.retryOpening,
+      sourceChanged: previous == null || !isStreaming ? null : previous != next,
+      cdnHostChanged: previous == null || !isStreaming
+          ? null
+          : _sourceHost(previous.uri) != _sourceHost(next.uri) ||
+                _sourceHost(previous.audio) != _sourceHost(next.audio),
+    );
+  }
+
+  String? _sourceHost(String? uri) =>
+      uri == null ? null : Uri.tryParse(uri)?.host;
 
   void _cancelStreamRetry() {
     _streamRetryTimer?.cancel();
@@ -93,13 +132,19 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
     required bool playAfter,
     required int pauseGeneration,
   }) async {
-    if (_closed || pauseGeneration != _pauseGeneration) return;
+    if (_closed || pauseGeneration != _pauseGeneration) {
+      _recordStreamRetry(DiagnosticPhase.retryCancelled);
+      return;
+    }
     final track = current;
     if (track == null) return;
     _pendingSeek ??= (albumId: albumId, track: track, position: position.value);
     await engine.stop();
     await audioFocus?.deactivate();
-    if (_closed || pauseGeneration != _pauseGeneration) return;
+    if (_closed || pauseGeneration != _pauseGeneration) {
+      _recordStreamRetry(DiagnosticPhase.retryCancelled);
+      return;
+    }
     isPlaying = false;
     buffering = false;
     final wait = _streamRetryWait = Completer<bool>();
@@ -110,7 +155,10 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
     );
     final elapsed = await wait.future;
     _cancelStreamRetry();
-    if (!elapsed || _closed || pauseGeneration != _pauseGeneration) return;
+    if (!elapsed || _closed || pauseGeneration != _pauseGeneration) {
+      _recordStreamRetry(DiagnosticPhase.retryCancelled);
+      return;
+    }
     await _open(retry: true, playAfter: playAfter, preservePosition: true);
   }
 
@@ -118,7 +166,16 @@ extension _PlayerControllerRecoveryOperations on PlayerController {
     if (_streamRetryAttempts == 0) return;
     if (!isPlaying || buffering || value <= position.value) {
       _healthyStreamSince = null;
+      _previousRetryProgress = null;
       return;
+    }
+    if (_awaitingRetryProgress) {
+      final previous = _previousRetryProgress;
+      _previousRetryProgress = value;
+      if (previous != null && value > previous) {
+        _awaitingRetryProgress = false;
+        _recordStreamRetry(DiagnosticPhase.recovered);
+      }
     }
     final now = _clock();
     final previous = _lastHealthyProgress;

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:bplayer/core/diagnostics.dart';
 import 'package:bplayer/core/models.dart';
 import 'package:bplayer/infrastructure/diagnostics/local_diagnostics.dart';
@@ -14,6 +15,44 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test(
+    'exports only allowlisted CDN diagnostics and build identifiers',
+    () async {
+      final store = LocalDiagnostics(directory);
+      final time = DateTime.utc(2026, 11, 30).toIso8601String();
+      final response = {
+        'time': time,
+        'operation': 'streaming',
+        'phase': 'httpResponse',
+        'httpStatus': 403,
+        'stage': 'open',
+        'cdn': 'bilibili',
+        'secondsUntilExpiry': -10,
+        'bufferedSeconds': 0,
+        'sourceChanged': false,
+        'cdnHostChanged': false,
+        'byteOffset': 1024,
+        'build': '0.7.13+20',
+      };
+      await File(store.path).writeAsString(
+        [
+          response,
+          {...response, 'phase': 'prefetchRetry', 'httpStatus': 503},
+          {...response, 'cdn': 'private.cdn.example'},
+          {...response, 'build': '0.7.13+20+secret'},
+          {...response, 'sourceChanged': 'secret'},
+        ].map(jsonEncode).join('\n'),
+      );
+      final jsonLines = (await store.read()).text
+          .split('\n')
+          .where((line) => line.startsWith('{'));
+      expect(jsonLines.map(jsonDecode), [
+        response,
+        {...response, 'phase': 'prefetchRetry', 'httpStatus': 503},
+      ]);
+      await store.close();
+    },
+  );
   test(
     'failures persist across reopening and reports omit untrusted fields',
     () async {
