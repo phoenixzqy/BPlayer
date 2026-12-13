@@ -20,6 +20,7 @@ import 'package:bplayer/features/player/player_queue.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/session/session_view.dart';
 import 'package:bplayer/shared/widgets/common.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,12 +75,17 @@ void main() {
         await j.tap(find.byTooltip(j.l10n.search));
         expect(find.text(j.l10n.providerUnavailable), findsNothing);
         expect(find.text(journeyChapters.first.title), findsOneWidget);
-        await j.reveal(
-          find.text(j.l10n.loadNextPage),
-          _in(DiscoveryView, find.byType(Scrollable)).first,
-          150,
+        final results = find.byKey(const PageStorageKey('discovery-search'));
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getCenter(results),
+            scrollDelta: const Offset(0, 160),
+          ),
         );
-        await j.tap(find.text(j.l10n.loadNextPage));
+        await j.until(
+          () => j.services.discovery.results.length == 2,
+          'next search page after scrolling',
+        );
         expect(j.catalog.searches, [
           ('nothing', 1),
           ('quiet stories', 1),
@@ -91,7 +97,10 @@ void main() {
         final preview = find.byKey(
           ValueKey('preview-audio-${journeyChapters.first.id}'),
         );
-        final resultsScroll = _in(DiscoveryView, find.byType(Scrollable)).first;
+        final resultsScroll = find.descendant(
+          of: results,
+          matching: find.byType(Scrollable),
+        );
         tester.state<ScrollableState>(resultsScroll).position.jumpTo(0);
         await j.settle();
         await j.reveal(preview, resultsScroll, 150);

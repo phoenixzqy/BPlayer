@@ -1,6 +1,6 @@
 # BPlayer UI design audit
 
-Open [`BPlayer-UI.fig`](BPlayer-UI.fig) in OpenPencil and start on **00 / Start here**. The design documents the Still Current interface and compares it with the original capture archive.
+Open [`BPlayer-UI.fig`](BPlayer-UI.fig) in OpenPencil and start on **00 / Start here**. The design documents the selected Still Current interface.
 
 ## B-Player logo concepts
 
@@ -10,7 +10,7 @@ Open **13 / B-Player logo concepts** in the `.fig` or see the [shortlist preview
 
 Still Current is the only redesign direction in the file. It extends the tidal artwork, mineral surfaces, coral transport accent, and frosted playback controls across the app. **03 / 潮汐 design system** shows the editable color variables and control patterns. Text and icons share a vertically centered control row; rail and bottom-nav items share a centered icon/label stack. Actions use targets of at least 48 logical pixels.
 
-The audit covers all 31 views and representative states in the [current UX archive](old/README.md), for **62 editable artboards** at 1280 × 800 desktop and 390 × 844 compact/mobile. Each review board has desktop on the left and compact on the right, with a matching name in the archive index.
+The audit covers 31 views and representative states, for **62 editable artboards** at 1280 × 800 desktop and 390 × 844 compact/mobile. Each review board has desktop on the left and compact on the right.
 
 | OpenPencil page | Views | What to audit |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ The audit covers all 31 views and representative states in the [current UX archi
 | **11 / Settings & data** | Settings, backup and restore, failure logs | Are account, privacy, and recovery actions easy to find? |
 | **12 / Sign-in** | Signed out and waiting for QR scan | Does the gate explain what stays on the device? |
 
-Typography, color variables, and glass effects are editable. The original tidal artwork is in replaceable image fills. The UX boards use Undertow wherever the app mark appears; page 13 retains the editable logo concepts. Fonts are Ubuntu Sans, Ubuntu Sans Mono, and Noto Sans CJK SC; the baseline uses Liberation Sans/Serif/Mono. The static mockups don’t demonstrate keyboard traversal, screen-reader behavior, large text, motion, or native playback. The QR artwork is illustrative and cannot sign anyone in.
+Typography, color variables, and glass effects are editable. The original tidal artwork is in replaceable image fills. The UX boards use Undertow wherever the app mark appears; page 13 retains the editable logo concepts. Fonts are Ubuntu Sans, Ubuntu Sans Mono, and Noto Sans CJK SC. The static mockups don’t demonstrate keyboard traversal, screen-reader behavior, large text, motion, or native playback. The QR artwork is illustrative and cannot sign anyone in.
 
 Rendered review follows the project-local [Huashu Design skill](../.github/skills/huashu-design/SKILL.md). Flutter uses bounded static artwork and opaque surfaces instead of live backdrop blur. High-contrast mode uses an artwork-free listening stage.
 
@@ -34,7 +34,7 @@ The `.fig` captures the visual direction and screen inventory, not every interac
 
 ## Current design system
 
-**01 / Runtime light & dark** contains the Flutter color roles in two variable modes. [`tokens.json`](tokens.json) records the same colors and geometry. High contrast is a separate seed-derived override. **02 / Current library captures** shows the earlier Library layout with only its logos updated for comparison. The [capture archive](old/README.md) preserves the untouched historical screenshots.
+**01 / Runtime light & dark** contains the Flutter color roles in two variable modes. [`tokens.json`](tokens.json) records the same colors and geometry. High contrast is a separate seed-derived override.
 
 | Foundation | Current app |
 | --- | --- |
