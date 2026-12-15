@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/player/bookmarks_sheet.dart';
@@ -148,6 +149,11 @@ void main() {
       _golden(configuration, scene);
     }
   }
+  for (final configuration in _configurations.take(2)) {
+    for (final scene in [_Scene.album, _Scene.queue, _Scene.discover]) {
+      _golden(configuration, scene, layout: MediaLayout.gallery);
+    }
+  }
   for (final configuration in <_Configuration>[
     (
       name: 'narrow-en-light-large',
@@ -170,8 +176,15 @@ void main() {
   }
 }
 
-void _golden(_Configuration configuration, _Scene scene) {
-  testWidgets('${configuration.name}-${scene.name}', (tester) async {
+void _golden(
+  _Configuration configuration,
+  _Scene scene, {
+  MediaLayout layout = MediaLayout.wideList,
+}) {
+  final name =
+      '${configuration.name}-${scene.name}'
+      '${layout == MediaLayout.gallery ? '-gallery' : ''}';
+  testWidgets(name, (tester) async {
     tester.view.physicalSize = configuration.size;
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = configuration.scale;
@@ -187,6 +200,7 @@ void _golden(_Configuration configuration, _Scene scene) {
       await tester.runAsync(services.close);
     });
     await services.settings.setLanguage(configuration.language);
+    await services.settings.setMediaLayout(layout);
     // Select the fixture provider explicitly; no live account or HTTP is used.
     services.discovery.provider(true);
     if (scene != _Scene.emptyLibrary) {
@@ -364,7 +378,7 @@ void _golden(_Configuration configuration, _Scene scene) {
     expect(tester.getSize(find.byKey(_surface)), configuration.size);
     await expectLater(
       find.byKey(_surface),
-      matchesGoldenFile('goldens/${configuration.name}-${scene.name}.png'),
+      matchesGoldenFile('goldens/$name.png'),
     );
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));

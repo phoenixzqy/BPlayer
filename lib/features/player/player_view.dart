@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/media_tiles.dart';
 import '../../shared/widgets/tide_surface.dart';
 import 'player_controller.dart';
 import 'playback_mode_button.dart';
@@ -536,18 +537,13 @@ class _QueuePreview extends StatelessWidget {
           ),
           for (final track in tracks) ...[
             const Divider(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.trackTitle(track),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(clock(track.duration)),
-              ],
+            MediaTile(
+              title: context.trackTitle(track),
+              cover: track.cover,
+              duration: track.duration > Duration.zero
+                  ? clock(track.duration)
+                  : null,
+              onOpen: onQueue,
             ),
           ],
           if (onQueue != null) ...[

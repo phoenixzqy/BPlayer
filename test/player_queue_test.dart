@@ -1,6 +1,9 @@
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/player_queue.dart';
 import 'package:bplayer/l10n/l10n.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
+import 'package:bplayer/shared/widgets/artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -76,7 +79,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('queue-250')), findsNothing);
       final last = find.byKey(const ValueKey('queue-499'));
-      expect(tester.widget<ListTile>(last).selected, isTrue);
+      expect(tester.widget<MediaTile>(last).selected, isTrue);
       await tester.tap(last);
       expect(selected, isFalse);
       await tester.pumpWidget(fixture(0, true));
@@ -125,26 +128,20 @@ void main() {
             of: find.byKey(const ValueKey('queue-250')),
             matching: find.byType(Text),
           );
-          final rowCenter =
-              tester
-                  .getRect(find.byKey(const ValueKey('full-player-queue')))
-                  .top +
-              250 * list.itemExtent! -
-              controller.offset +
-              list.itemExtent! / 2;
+          final tile = find.byKey(const ValueKey('queue-250'));
+          final coverCenter = tester
+              .getCenter(
+                find.descendant(of: tile, matching: find.byType(AlbumArtwork)),
+              )
+              .dy;
           expect(
             tester.getCenter(title).dy,
-            closeTo(rowCenter, 1),
+            scale == 1 ? closeTo(coverCenter, 1) : greaterThan(coverCenter),
             reason:
-                'Title must be centered in its allocated row, not top-aligned',
+                'Wide tiles center their title; large-text tiles put artwork first',
           );
-          expect(
-            tester
-                .widget<ListTile>(find.byKey(const ValueKey('queue-250')))
-                .selected,
-            isTrue,
-          );
-          expect(find.byType(ListTile).evaluate().length, lessThan(20));
+          expect(tester.widget<MediaTile>(tile).selected, isTrue);
+          expect(find.byType(MediaTile).evaluate().length, lessThan(20));
           controller.jumpTo(0);
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const ValueKey('queue-0')));
@@ -156,10 +153,48 @@ void main() {
           await tester.tap(find.byTooltip('Show current chapter'));
           await tester.pumpAndSettle();
           expect(find.byKey(const ValueKey('queue-250')), findsOneWidget);
-          expect(find.byType(ListTile).evaluate().length, lessThan(20));
+          expect(find.byType(MediaTile).evaluate().length, lessThan(20));
           expect(tester.takeException(), isNull);
         },
       );
     }
   }
+
+  testWidgets('gallery queue locates the current item by grid row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    int? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: MediaLayoutScope(
+            layout: MediaLayout.gallery,
+            child: PlayerQueue(
+              tracks: tracks,
+              currentIndex: 251,
+              onSelect: (index) => selected = index,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final current = find.byKey(const ValueKey('queue-251'));
+    final neighbor = find.byKey(const ValueKey('queue-250'));
+    expect(tester.getTopLeft(current).dy, tester.getTopLeft(neighbor).dy);
+    expect(
+      tester.getTopLeft(current).dx,
+      greaterThan(tester.getTopLeft(neighbor).dx),
+    );
+    expect(tester.widget<MediaTile>(current).selected, isTrue);
+    await tester.tap(neighbor);
+    expect(selected, 250);
+    expect(find.byType(MediaTile).evaluate().length, lessThan(20));
+    expect(tester.takeException(), isNull);
+  });
 }

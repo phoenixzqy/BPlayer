@@ -1,10 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/preferences.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/media_tiles.dart';
 
 class PlayerQueue extends StatefulWidget {
   const PlayerQueue({
@@ -25,13 +25,13 @@ class PlayerQueue extends StatefulWidget {
 
 class _PlayerQueueState extends State<PlayerQueue> {
   final _scroll = ScrollController();
-  double _extent = 72;
+  double _extent = 144;
+  int _columns = 1;
   bool _locateScheduled = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _extent = math.max(88, MediaQuery.textScalerOf(context).scale(24) * 2 + 32);
     _scheduleLocate();
   }
 
@@ -56,7 +56,7 @@ class _PlayerQueueState extends State<PlayerQueue> {
   void _locate() {
     if (!_scroll.hasClients) return;
     _scroll.jumpTo(
-      (widget.currentIndex * _extent).clamp(
+      ((widget.currentIndex ~/ _columns) * _extent).clamp(
         0,
         _scroll.position.maxScrollExtent,
       ),
@@ -98,78 +98,54 @@ class _PlayerQueueState extends State<PlayerQueue> {
               ),
             ),
             Expanded(
-              child: Scrollbar(
-                controller: _scroll,
-                child: ListView.builder(
-                  key: const ValueKey('full-player-queue'),
-                  controller: _scroll,
-                  primary: false,
-                  itemExtent: _extent,
-                  itemCount: widget.tracks.length,
-                  itemBuilder: (context, index) {
-                    final track = widget.tracks[index];
-                    final selected = index == widget.currentIndex;
-                    return Padding(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth - 2 * MediaRows.inset;
+                  final columns = MediaRows.columns(context, width);
+                  final scale = MediaQuery.textScalerOf(context).scale(16);
+                  final stacked =
+                      MediaLayoutScope.of(context) == MediaLayout.gallery ||
+                      width < 190 ||
+                      scale > 25;
+                  final extent = stacked ? 182 + 3 * scale : 144.0;
+                  if (columns != _columns || extent != _extent) {
+                    _columns = columns;
+                    _extent = extent;
+                    _scheduleLocate();
+                  }
+                  return Scrollbar(
+                    controller: _scroll,
+                    child: ListView.builder(
+                      key: const ValueKey('full-player-queue'),
+                      controller: _scroll,
+                      primary: false,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
+                        horizontal: MediaRows.inset,
                       ),
-                      child: Center(
-                        child: Material(
-                          color: selected
-                              ? Theme.of(context).colorScheme.secondaryContainer
-                              : Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerLow,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            side: BorderSide(
-                              color: selected
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.outlineVariant,
-                            ),
-                          ),
-                          child: ListTile(
+                      itemExtent: _extent,
+                      itemCount:
+                          (widget.tracks.length + columns - 1) ~/ columns,
+                      itemBuilder: (context, row) => MediaRows.row(
+                        context,
+                        row,
+                        columns,
+                        widget.tracks.length,
+                        (context, index) {
+                          final track = widget.tracks[index];
+                          return MediaTile(
                             key: ValueKey('queue-${track.id}'),
-                            selected: selected,
-                            titleAlignment: ListTileTitleAlignment.center,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
-                            ),
-                            leading: Stack(
-                              children: [
-                                AlbumArtwork(size: 40, cover: track.cover),
-                                if (selected)
-                                  Positioned(
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Icon(
-                                      Icons.play_circle_fill,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
-                                      size: 20,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            title: Text(
-                              context.trackTitle(track),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onTap: widget.enabled
+                            selected: index == widget.currentIndex,
+                            cover: track.cover,
+                            title: context.trackTitle(track),
+                            onOpen: widget.enabled
                                 ? () => widget.onSelect(index)
                                 : null,
-                          ),
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ],

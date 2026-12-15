@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:bplayer/app/bplayer_app.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/core/history.dart';
 import 'package:bplayer/core/models.dart';
@@ -151,7 +152,7 @@ void main() {
     await tester.pumpAndSettle();
     final one = find.ancestor(
       of: find.text('One'),
-      matching: find.byType(Card),
+      matching: find.byType(MediaTile),
     );
     expect(
       find.descendant(of: one, matching: find.text('Sequential')),

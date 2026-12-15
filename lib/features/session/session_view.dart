@@ -152,6 +152,35 @@ class SessionView extends StatelessWidget {
                         },
                 ),
                 const SizedBox(height: 24),
+                DropdownButtonFormField<MediaLayout>(
+                  key: ValueKey(settings!.mediaLayout),
+                  initialValue: settings!.mediaLayout,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.mediaLayout,
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: MediaLayout.wideList,
+                      child: Text(context.l10n.mediaLayoutWideList),
+                    ),
+                    DropdownMenuItem(
+                      value: MediaLayout.gallery,
+                      child: Text(context.l10n.mediaLayoutGallery),
+                    ),
+                  ],
+                  onChanged: settings!.saving
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            perform(
+                              context,
+                              () => settings!.setMediaLayout(value),
+                            );
+                          }
+                        },
+                ),
+                const SizedBox(height: 24),
                 Text(
                   context.l10n.carMode,
                   style: Theme.of(context).textTheme.titleMedium,

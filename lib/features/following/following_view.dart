@@ -5,6 +5,7 @@ import '../../core/following.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/media_tiles.dart';
 import '../../shared/widgets/scroll_pagination.dart';
 import 'following_controller.dart';
 import 'confirm_unfollow.dart';
@@ -189,8 +190,9 @@ class FollowingView extends StatelessWidget {
                   ),
                 ),
               ),
-            SliverList.builder(
-              itemCount: count,
+            MediaRows(
+              count: count,
+              adaptive: browsing,
               itemBuilder: (context, index) {
                 if (!browsing) {
                   final item = followers[index];
@@ -259,31 +261,27 @@ class FollowingView extends StatelessWidget {
 
                 if (controller.content == CreatorContent.videos) {
                   final item = videos[index];
-                  return ListTile(
-                    leading: AlbumArtwork(cover: item.cover, size: 48),
-                    title: Text(
-                      context.trackTitle(item),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  return MediaTile(
+                    key: ValueKey(item.id),
+                    cover: item.cover,
+                    title: context.trackTitle(item),
                     subtitle: Text(
                       context.trackAuthor(item),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: const Icon(Icons.playlist_add),
-                    onTap: previewBusy ? null : () => onVideo(item),
+                    duration: item.duration > Duration.zero
+                        ? clock(item.duration)
+                        : null,
+                    onOpen: previewBusy ? null : () => onVideo(item),
                   );
                 }
 
                 final item = collections[index];
-                return ListTile(
-                  leading: AlbumArtwork(cover: item.cover, size: 48),
-                  title: Text(
-                    item.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                return MediaTile(
+                  key: ValueKey(item.id),
+                  cover: item.cover,
+                  title: item.title,
                   subtitle: Text(
                     context.l10n.collectionVideoCount(
                       item.kind == CollectionKind.season
@@ -292,8 +290,7 @@ class FollowingView extends StatelessWidget {
                       item.videoCount,
                     ),
                   ),
-                  trailing: const Icon(Icons.playlist_add),
-                  onTap: previewBusy ? null : () => onCollection(item),
+                  onOpen: previewBusy ? null : () => onCollection(item),
                 );
               },
             ),

@@ -13,8 +13,15 @@ class ArtworkScope extends InheritedWidget {
 }
 
 class AlbumArtwork extends StatelessWidget {
-  const AlbumArtwork({super.key, this.size = 64, this.index = 0, this.cover});
+  const AlbumArtwork({
+    super.key,
+    this.size = 64,
+    this.width,
+    this.index = 0,
+    this.cover,
+  });
   final double size;
+  final double? width;
   final int index;
   final CoverUri? cover;
 
@@ -37,8 +44,9 @@ class AlbumArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final source = cover;
     final provider = ArtworkScope.maybeOf(context);
-    return SizedBox.square(
-      dimension: size,
+    return SizedBox(
+      width: width ?? size,
+      height: size,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: source == null || provider == null
@@ -46,11 +54,12 @@ class AlbumArtwork extends StatelessWidget {
             : Image(
                 image: provider.image(
                   source,
-                  pixels: (size * MediaQuery.devicePixelRatioOf(context))
-                      .ceil()
-                      .clamp(1, 512),
+                  pixels:
+                      ((width ?? size) * MediaQuery.devicePixelRatioOf(context))
+                          .ceil()
+                          .clamp(1, 512),
                 ),
-                width: size,
+                width: width ?? size,
                 height: size,
                 fit: BoxFit.cover,
                 semanticLabel: context.l10n.coverImage,

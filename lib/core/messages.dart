@@ -196,9 +196,7 @@ enum MessageKey {
   historyLoadFailed('Listening history could not be loaded.'),
   historySaveFailed('Listening history could not be saved.'),
   historyClearFailed('Listening history could not be cleared.'),
-  settingsSaveFailed(
-    'Language preference could not be saved. Please try again.',
-  );
+  settingsSaveFailed('The preference could not be saved. Please try again.');
 
   const MessageKey(this.diagnostic);
   final String diagnostic;

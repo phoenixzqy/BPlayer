@@ -1,5 +1,6 @@
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
 import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 
 import 'dart:async';
 
@@ -273,6 +274,27 @@ void main() {
           expect(
             services.settings.brightness,
             language == 'en' ? AppBrightness.light : AppBrightness.dark,
+          );
+          expect(services.player.isPlaying, isTrue);
+          final layoutField = find.byType(DropdownButtonFormField<MediaLayout>);
+          await tester.scrollUntilVisible(
+            layoutField.hitTestable(),
+            150,
+            scrollable: find.descendant(
+              of: find.byType(SessionView),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.tap(layoutField);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.text(language == 'en' ? 'Cover gallery' : '封面网格').last,
+          );
+          await tester.pumpAndSettle();
+          expect(services.settings.mediaLayout, MediaLayout.gallery);
+          expect(
+            MediaLayoutScope.of(tester.element(layoutField)),
+            MediaLayout.gallery,
           );
           expect(services.player.isPlaying, isTrue);
           expect(tester.takeException(), isNull);

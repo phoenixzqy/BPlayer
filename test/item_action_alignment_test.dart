@@ -4,6 +4,7 @@ import 'package:bplayer/features/discovery/discovery_view.dart';
 import 'package:bplayer/features/library/library_view.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
 import 'package:bplayer/l10n/l10n.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -94,7 +95,7 @@ void main() {
             await tester.pumpAndSettle();
             final tile = find.ancestor(
               of: heart,
-              matching: find.byType(ListTile),
+              matching: find.byType(MediaTile),
             );
             final lastAction = preview
                 ? find.descendant(
@@ -106,22 +107,14 @@ void main() {
                 : find.byType(ReorderableDragStartListener);
             final tileRect = tester.getRect(tile);
             final actionRect = tester.getRect(lastAction);
+            expect(tileRect.contains(actionRect.topLeft), isTrue);
+            expect(tileRect.contains(actionRect.bottomRight), isTrue);
             expect(
-              direction == TextDirection.ltr
-                  ? tileRect.right - actionRect.right
-                  : actionRect.left - tileRect.left,
-              closeTo(preview ? 24 : 16, 0.01),
+              actionRect.top,
+              greaterThanOrEqualTo(
+                tester.getRect(find.text(_track.title)).bottom,
+              ),
             );
-            if (preview || size.width < 600) {
-              expect(
-                actionRect.top,
-                greaterThanOrEqualTo(
-                  tester.getRect(find.text(_track.title)).bottom,
-                ),
-              );
-            } else {
-              expect(actionRect.center.dy, closeTo(tileRect.center.dy, 0.01));
-            }
             expect(tester.getSize(heart).width, greaterThanOrEqualTo(48));
             expect(tester.getSize(heart).height, greaterThanOrEqualTo(48));
             await tester.tap(heart);

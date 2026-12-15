@@ -1,4 +1,5 @@
 import 'package:bplayer/shared/widgets/tide_navigation_rail.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
@@ -509,7 +510,7 @@ void main() {
       expect(find.byType(PlayerView), findsNothing);
       expect(find.byType(Scrollable), findsOneWidget);
       expect(find.byKey(const ValueKey('queue-250')), findsOneWidget);
-      expect(find.byType(ListTile).evaluate().length, lessThan(20));
+      expect(find.byType(MediaTile).evaluate().length, lessThan(20));
       for (final size in [
         const Size(1280, 800),
         const Size(700, 900),

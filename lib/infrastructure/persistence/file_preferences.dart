@@ -24,6 +24,10 @@ class FilePreferences implements PreferencesStore, AppearancePreferencesStore {
           (value) => value.name == json['brightness'],
           orElse: () => AppBrightness.system,
         ),
+        mediaLayout: MediaLayout.values.firstWhere(
+          (value) => value.name == json['mediaLayout'],
+          orElse: () => MediaLayout.wideList,
+        ),
       );
     } on FormatException {
       return const AppearancePreferences();
@@ -35,7 +39,10 @@ class FilePreferences implements PreferencesStore, AppearancePreferencesStore {
     await file.parent.create(recursive: true);
     final staging = File('${_appearanceFile.path}.new');
     await staging.writeAsString(
-      jsonEncode({'brightness': appearance.brightness.name}),
+      jsonEncode({
+        'brightness': appearance.brightness.name,
+        'mediaLayout': appearance.mediaLayout.name,
+      }),
       flush: true,
     );
     await staging.rename(_appearanceFile.path);

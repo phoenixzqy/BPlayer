@@ -22,6 +22,7 @@ import 'package:bplayer/features/player/player_queue.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/session/session_view.dart';
 import 'package:bplayer/shared/widgets/common.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -67,7 +68,7 @@ void main() {
         await j.tap(find.byTooltip(j.l10n.search));
         expect(j.services.discovery.searched, isTrue);
         expect(j.services.discovery.results, isEmpty);
-        expect(find.byType(TrackTile), findsNothing);
+        expect(find.byType(MediaTile), findsNothing);
 
         j.catalog.searchFailures = 1;
         await tester.enterText(query, 'quiet stories');
@@ -125,7 +126,7 @@ void main() {
         await j.tap(find.text(journeyChapters.first.title).first);
         final secondChoice = _in(
           DiscoveryView,
-          find.widgetWithText(ListTile, journeyChapters[1].title),
+          find.widgetWithText(MediaTile, journeyChapters[1].title),
         );
         await j.reveal(
           secondChoice,
@@ -135,7 +136,13 @@ void main() {
         await j.tap(
           find.descendant(of: secondChoice, matching: find.byType(Checkbox)),
         );
-        await j.tap(find.widgetWithText(FilledButton, j.l10n.newAlbum));
+        final import = find.widgetWithText(FilledButton, j.l10n.newAlbum);
+        await j.reveal(
+          import,
+          _in(DiscoveryView, find.byType(Scrollable)).first,
+          -150,
+        );
+        await j.tap(import);
         await j.saveName('Selected journey');
         await j.until(
           () => j.regularAlbums.length == 1,

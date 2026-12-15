@@ -7,6 +7,7 @@ import 'package:bplayer/shared/widgets/tide_bottom_navigation.dart';
 import 'package:bplayer/app/services.dart';
 import 'package:bplayer/features/following/following_controller.dart';
 import 'package:bplayer/shared/widgets/artwork.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,14 +101,16 @@ void main() {
             expect(find.byType(DiscoveryHub), findsOneWidget);
             expect(tester.takeException(), isNull);
             if (surface != 'signed-out' && surface != 'empty') {
-              expect(find.byType(ListTile).evaluate().length, lessThan(30));
+              final media = surface == 'videos' || surface == 'playlists';
+              final tileType = media ? MediaTile : ListTile;
+              expect(find.byType(tileType).evaluate().length, lessThan(30));
               final firstTitle = surface == 'videos'
                   ? fixture.controller.videos.first.title
                   : surface == 'playlists'
                   ? fixture.controller.collections.first.title
                   : fixture.controller.followed.first.name;
               await tester.scrollUntilVisible(
-                find.widgetWithText(ListTile, firstTitle),
+                find.widgetWithText(tileType, firstTitle),
                 300,
                 scrollable: find.byType(Scrollable).first,
               );
@@ -232,7 +235,7 @@ void main() {
       );
       final firstChapter = find.ancestor(
         of: find.text(fixture.base.services.discovery.preview.first.title),
-        matching: find.byType(ListTile),
+        matching: find.byType(MediaTile),
       );
       await tester.scrollUntilVisible(
         firstChapter,

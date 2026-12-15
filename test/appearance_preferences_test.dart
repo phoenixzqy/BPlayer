@@ -68,12 +68,19 @@ void main() {
       await settings.load();
       expect(settings.locale.languageCode, 'zh');
       expect(settings.themeMode, ThemeMode.dark);
+      expect(settings.mediaLayout, MediaLayout.wideList);
+      await settings.setMediaLayout(MediaLayout.gallery);
+      expect(settings.themeMode, ThemeMode.dark);
       await settings.setBrightness(AppBrightness.light);
-      expect(await appearance.readAsString(), '{"brightness":"light"}');
+      expect(
+        await appearance.readAsString(),
+        '{"brightness":"light","mediaLayout":"gallery"}',
+      );
       expect(await file.readAsString(), 'zh');
       final restarted = SettingsController(store: FilePreferences(file));
       await restarted.load();
       expect(restarted.themeMode, ThemeMode.light);
+      expect(restarted.mediaLayout, MediaLayout.gallery);
       await restarted.setLanguage('en');
       final third = SettingsController(store: FilePreferences(file));
       await third.load();
@@ -83,6 +90,7 @@ void main() {
       await File('${file.path}.appearance').writeAsString('invalid');
       await third.load();
       expect(third.themeMode, ThemeMode.system);
+      expect(third.mediaLayout, MediaLayout.wideList);
       settings.dispose();
       restarted.dispose();
       third.dispose();
@@ -96,6 +104,11 @@ void main() {
       throwsA(isA<AppFailure>()),
     );
     expect(settings.themeMode, ThemeMode.system);
+    await expectLater(
+      settings.setMediaLayout(MediaLayout.gallery),
+      throwsA(isA<AppFailure>()),
+    );
+    expect(settings.mediaLayout, MediaLayout.wideList);
     expect(settings.saving, isFalse);
     settings.dispose();
   });

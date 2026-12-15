@@ -5,7 +5,7 @@ import 'dart:ui';
 import 'package:bplayer/app/bplayer_app.dart';
 import '../tool/demo_services.dart';
 import 'package:bplayer/core/models.dart';
-import 'package:bplayer/shared/widgets/common.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +42,7 @@ void main() {
       );
       await tester.pumpWidget(BPlayerApp(services: services));
       await tester.pumpAndSettle();
-      expect(find.byType(TrackTile).evaluate().length, lessThan(30));
+      expect(find.byType(MediaTile).evaluate().length, lessThan(30));
       final viewport = tester.view.physicalSize / tester.view.devicePixelRatio;
       SchedulerBinding.instance.addTimingsCallback(record);
       for (var i = 0; i < 6; i++) {
@@ -53,7 +53,7 @@ void main() {
         );
         await Future<void>.delayed(const Duration(seconds: 1));
         await tester.pumpAndSettle();
-        expect(find.byType(TrackTile).evaluate().length, lessThan(30));
+        expect(find.byType(MediaTile).evaluate().length, lessThan(30));
         expect(tester.takeException(), isNull);
       }
       await Future<void>.delayed(const Duration(seconds: 1));

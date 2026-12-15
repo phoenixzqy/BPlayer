@@ -11,6 +11,7 @@ import '../../core/media.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/media_tiles.dart';
 import '../../shared/widgets/scroll_pagination.dart';
 import '../library/library_controller.dart';
 import '../library/like_button.dart';
@@ -104,7 +105,6 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     return ListenableBuilder(
       listenable: player ?? widget.discovery,
       builder: (context, _) => Wrap(
-        spacing: 4,
         children: [
           if (includeLike)
             LikeButton(
@@ -280,27 +280,22 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                 ),
               ),
             ),
-            SliverList.builder(
-              itemCount: controller.preview.length,
+            MediaRows(
+              count: controller.preview.length,
               itemBuilder: (context, i) {
                 final track = controller.preview[i];
-                return ListTile(
-                  leading: Checkbox(
+                return MediaTile(
+                  key: ValueKey(track.id),
+                  cover: track.cover,
+                  title: context.trackTitle(track),
+                  selected: controller.selected.contains(track.id),
+                  selectionControl: Checkbox(
                     value: controller.selected.contains(track.id),
                     onChanged: (value) =>
                         controller.toggle(track.id, value ?? false),
                   ),
-                  title: Text(context.trackTitle(track)),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(context.trackAuthor(track)),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: _previewButtons(track),
-                      ),
-                    ],
-                  ),
+                  subtitle: Text(context.trackAuthor(track)),
+                  actions: [_previewButtons(track)],
                 );
               },
             ),
@@ -403,17 +398,14 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                 ),
               ),
             ),
-          SliverList.builder(
-            itemCount: collections.length,
+          MediaRows(
+            count: collections.length,
             itemBuilder: (context, i) {
               final collection = collections[i];
-              return ListTile(
-                leading: AlbumArtwork(cover: collection.cover, size: 48),
-                title: Text(
-                  collection.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              return MediaTile(
+                key: ValueKey(collection.id),
+                cover: collection.cover,
+                title: collection.title,
                 subtitle: Text(
                   context.l10n.collectionVideoCount(
                     collection.kind == CollectionKind.season
@@ -422,23 +414,19 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                     collection.videoCount,
                   ),
                 ),
-                trailing: Wrap(
-                  spacing: 4,
-                  children: [
-                    IconButton(
-                      key: ValueKey('collection-creator-${collection.id}'),
-                      tooltip: context.l10n.viewCreator,
-                      onPressed: () => _openCreator(
-                        collection.creatorId,
-                        context.l10n.creatorUid(collection.creatorId),
-                        avatar: collection.cover,
-                      ),
-                      icon: const Icon(Icons.person_outline),
+                actions: [
+                  IconButton(
+                    key: ValueKey('collection-creator-${collection.id}'),
+                    tooltip: context.l10n.viewCreator,
+                    onPressed: () => _openCreator(
+                      collection.creatorId,
+                      context.l10n.creatorUid(collection.creatorId),
+                      avatar: collection.cover,
                     ),
-                    const Icon(Icons.chevron_right),
-                  ],
-                ),
-                onTap: controller.busy
+                    icon: const Icon(Icons.person_outline),
+                  ),
+                ],
+                onOpen: controller.busy
                     ? null
                     : () => _openPreview(
                         collection.source,
@@ -448,18 +436,15 @@ class _DiscoveryViewState extends State<DiscoveryView> {
               );
             },
           ),
-          SliverList.builder(
-            itemCount: controller.results.length,
+          MediaRows(
+            count: controller.results.length,
             itemBuilder: (context, i) {
               final track = controller.results[i];
               final popularity = _popularity(context, track);
-              return ListTile(
-                leading: AlbumArtwork(cover: track.cover, size: 48),
-                title: Text(
-                  context.trackTitle(track),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              return MediaTile(
+                key: ValueKey(track.id),
+                title: context.trackTitle(track),
+                cover: track.cover,
                 subtitle: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,11 +475,10 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                         runSpacing: 2,
                         children: popularity.map(Text.new).toList(),
                       ),
-                    _previewButtons(track, searchResult: true),
                   ],
                 ),
-                isThreeLine: popularity.isNotEmpty || track.creatorId != null,
-                onTap: controller.busy
+                actions: [_previewButtons(track, searchResult: true)],
+                onOpen: controller.busy
                     ? null
                     : () => _openPreview(track.source),
               );

@@ -6,6 +6,7 @@ import '../../core/history.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/media_tiles.dart';
 import '../../shared/widgets/scroll_pagination.dart';
 import '../player/playback_mode_button.dart';
 import 'history_controller.dart';
@@ -143,8 +144,8 @@ class _HistoryViewState extends State<HistoryView> {
                 ),
               ),
             ),
-            SliverList.builder(
-              itemCount: count,
+            MediaRows(
+              count: count,
               itemBuilder: (context, index) => _albums
                   ? _albumCard(history, history.albums[index])
                   : _timelineCard(history, history.timeline[index]),
@@ -189,41 +190,14 @@ class _HistoryViewState extends State<HistoryView> {
     required CoverUri? cover,
     required List<Widget> details,
     required List<Widget> actions,
-  }) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                AlbumArtwork(cover: cover, size: 40),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ...details,
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: actions,
-            ),
-          ],
-        ),
-      ),
+  }) => MediaTile(
+    cover: cover,
+    title: title,
+    details: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: details,
     ),
+    actions: actions,
   );
 
   Widget _albumCard(HistoryController history, AlbumHistoryEntry entry) =>

@@ -5,9 +5,15 @@ abstract interface class PreferencesStore {
 
 enum AppBrightness { system, light, dark }
 
+enum MediaLayout { wideList, gallery }
+
 class AppearancePreferences {
-  const AppearancePreferences({this.brightness = AppBrightness.system});
+  const AppearancePreferences({
+    this.brightness = AppBrightness.system,
+    this.mediaLayout = MediaLayout.wideList,
+  });
   final AppBrightness brightness;
+  final MediaLayout mediaLayout;
 }
 
 /// Optional capability so language-only stores remain compatible.

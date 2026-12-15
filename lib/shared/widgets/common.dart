@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/artwork.dart';
-import '../../core/models.dart';
 import '../../l10n/l10n.dart';
-import 'artwork.dart';
 export 'artwork.dart';
 
 String clock(Duration value) {
@@ -115,82 +112,6 @@ class EmptyState extends StatelessWidget {
   );
 }
 
-class TrackTile extends StatelessWidget {
-  const TrackTile({
-    super.key,
-    required this.track,
-    required this.onPlay,
-    this.trailing,
-    this.actionsBelow = false,
-    this.selected = false,
-    this.bulkSelected,
-    this.onBulkSelected,
-  });
-  final Track track;
-  final VoidCallback? onPlay;
-  final Widget? trailing;
-  final bool actionsBelow;
-  final bool selected;
-  final bool? bulkSelected;
-  final ValueChanged<bool>? onBulkSelected;
-  @override
-  Widget build(BuildContext context) => ListTile(
-    selected: selected,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    leading: onBulkSelected != null
-        ? Semantics(
-            label: context.trackTitle(track),
-            checked: bulkSelected ?? false,
-            child: Checkbox(
-              value: bulkSelected ?? false,
-              onChanged: (value) => onBulkSelected!(value ?? false),
-            ),
-          )
-        : IconButton(
-            tooltip: context.l10n.playTrack(context.trackTitle(track)),
-            icon: Stack(
-              children: [
-                AlbumArtwork(cover: track.cover, size: 40),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.play_arrow_rounded, size: 20),
-                  ),
-                ),
-              ],
-            ),
-            onPressed: onPlay,
-          ),
-    title: Text(
-      context.trackTitle(track),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    ),
-    subtitle: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '${track.kind == SourceKind.demo ? '${context.l10n.sourceDemo} · ' : ''}${context.trackAuthor(track)}${track.duration > Duration.zero ? ' · ${clock(track.duration)}' : ''}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        if (actionsBelow && trailing != null)
-          Align(alignment: AlignmentDirectional.centerEnd, child: trailing!),
-      ],
-    ),
-    trailing: actionsBelow ? null : trailing,
-    onTap: onBulkSelected != null
-        ? () => onBulkSelected!(!(bulkSelected ?? false))
-        : onPlay,
-  );
-}
-
 class BulkSelectionToolbar extends StatelessWidget {
   const BulkSelectionToolbar({
     super.key,
@@ -286,35 +207,4 @@ class BulkSelectionToolbar extends StatelessWidget {
       ],
     );
   }
-}
-
-class AlbumCard extends StatelessWidget {
-  const AlbumCard({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.cover,
-    this.leading,
-  });
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final CoverUri? cover;
-  final Widget? leading;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(14),
-        leading: leading ?? AlbumArtwork(cover: cover),
-        title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
-    ),
-  );
 }

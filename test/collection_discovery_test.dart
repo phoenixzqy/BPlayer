@@ -10,6 +10,7 @@ import 'package:bplayer/features/discovery/discovery_controller.dart';
 import 'package:bplayer/features/discovery/discovery_view.dart';
 import 'package:bplayer/features/library/library_controller.dart';
 import 'package:bplayer/features/library/library_view.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/downloads/download_controller.dart';
 import 'package:bplayer/infrastructure/bilibili/bilibili_api.dart';
@@ -698,7 +699,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Creator UID or profile URL'), findsNothing);
       expect(find.text('DEMO'), findsNothing);
-      expect(find.byType(ListTile).evaluate().length, lessThan(20));
+      expect(find.byType(MediaTile).evaluate().length, lessThan(20));
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
         find.text('First 0 很长的有声读物合集'),
@@ -717,7 +718,7 @@ void main() {
       expect(tester.getRect(tabs), tabBounds);
       expect(tester.getRect(list).top, greaterThanOrEqualTo(tabBounds.bottom));
       expect(find.text('First 0 很长的有声读物合集').hitTestable(), findsNothing);
-      expect(find.byType(ListTile), findsWidgets);
+      expect(find.byType(MediaTile), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
         find.text('Next 0 很长的有声读物合集'),

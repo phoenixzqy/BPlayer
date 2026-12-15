@@ -15,6 +15,7 @@ import '../features/player/player_queue.dart';
 import '../features/session/session_view.dart';
 import '../shared/widgets/common.dart';
 import '../shared/widgets/content_width.dart';
+import '../shared/widgets/media_tiles.dart';
 import '../shared/widgets/brand_mark.dart';
 import '../shared/widgets/tide_bottom_navigation.dart';
 import '../shared/widgets/tide_navigation_rail.dart';
@@ -67,10 +68,12 @@ class BPlayerApp extends StatelessWidget {
       highContrastDarkTheme: playerTheme(Brightness.dark, highContrast: true),
       builder: (context, child) {
         final artwork = services.artwork;
-        if (artwork == null || ArtworkScope.maybeOf(context) != null) {
-          return child!;
-        }
-        return ArtworkScope(provider: artwork, child: child!);
+        return MediaLayoutScope(
+          layout: services.settings.mediaLayout,
+          child: artwork == null || ArtworkScope.maybeOf(context) != null
+              ? child!
+              : ArtworkScope(provider: artwork, child: child!),
+        );
       },
       home: AppShell(
         services: services,

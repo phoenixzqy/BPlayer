@@ -44,6 +44,7 @@ void main() {
       );
       await settingsA.setLanguage('zh');
       await settingsA.setBrightness(AppBrightness.dark);
+      await settingsA.setMediaLayout(MediaLayout.gallery);
       await repo.saveAlbum(
         const Album(id: 'same-id', title: 'A private album'),
       );
@@ -76,6 +77,7 @@ void main() {
       await settingsB.load();
       expect(settingsB.locale.languageCode, 'en');
       expect(settingsB.brightness, AppBrightness.system);
+      expect(settingsB.mediaLayout, MediaLayout.wideList);
       expect(await repo.loadAlbums(), isEmpty);
       expect(await repo.loadPosition('same-track'), Duration.zero);
       expect(await repo.loadLastTrack(), isNull);
@@ -102,6 +104,7 @@ void main() {
       await returning.load();
       expect(returning.locale.languageCode, 'zh');
       expect(returning.brightness, AppBrightness.dark);
+      expect(returning.mediaLayout, MediaLayout.gallery);
       expect((await repo.loadAlbums()).single.title, 'A private album');
       expect(
         await repo.loadPosition('same-track'),

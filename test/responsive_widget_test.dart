@@ -15,7 +15,7 @@ import 'package:bplayer/features/following/following_view.dart';
 import 'package:bplayer/features/library/library_view.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
-import 'package:bplayer/shared/widgets/common.dart';
+import 'package:bplayer/shared/widgets/media_tiles.dart';
 import 'package:bplayer/shared/widgets/brand_mark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -432,10 +432,12 @@ void main() {
             .onPressed,
         isNull,
       );
+      final chapterTiles = find.byType(MediaTile);
+      expect(chapterTiles, findsWidgets);
       expect(
         tester
-            .widgetList<TrackTile>(find.byType(TrackTile))
-            .every((tile) => tile.onPlay == null),
+            .widgetList<MediaTile>(chapterTiles)
+            .every((tile) => tile.onOpen == null),
         isTrue,
       );
       await tester.pumpWidget(
@@ -563,7 +565,7 @@ void main() {
     );
     await tester.pumpWidget(BPlayerApp(services: services));
     await tester.pumpAndSettle();
-    expect(find.byType(TrackTile).evaluate().length, lessThan(30));
+    expect(find.byType(MediaTile).evaluate().length, lessThan(30));
     expect(find.text('Chapter 499'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
