@@ -16,6 +16,7 @@ class FollowingView extends StatelessWidget {
     required this.controller,
     required this.onAccount,
     required this.onVideo,
+    this.videoActions,
     required this.onCollection,
     this.previewBusy = false,
     this.active = true,
@@ -25,6 +26,7 @@ class FollowingView extends StatelessWidget {
   final FollowingController controller;
   final VoidCallback onAccount;
   final ValueChanged<Track> onVideo;
+  final Widget Function(Track)? videoActions;
   final ValueChanged<CatalogCollection> onCollection;
   final bool previewBusy;
   final bool active;
@@ -274,6 +276,7 @@ class FollowingView extends StatelessWidget {
                         ? clock(item.duration)
                         : null,
                     onOpen: previewBusy ? null : () => onVideo(item),
+                    actions: [if (videoActions != null) videoActions!(item)],
                   );
                 }
 

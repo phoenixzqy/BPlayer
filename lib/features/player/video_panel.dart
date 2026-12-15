@@ -12,57 +12,17 @@ import 'player_controller.dart';
 import 'seek_control.dart';
 import 'video_controls_visibility.dart';
 
-class MediaModeControl extends StatelessWidget {
-  const MediaModeControl({super.key, required this.player});
-  final PlayerController player;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: context.l10n.videoModeLabel,
-    child: Wrap(
-      spacing: 8,
-      children: [
-        ChoiceChip(
-          key: const ValueKey('media-mode-audio'),
-          label: Text(context.l10n.videoAudioMode),
-          avatar: const Icon(Icons.headphones),
-          selected: player.mediaMode == MediaMode.audio,
-          onSelected: player.loading
-              ? null
-              : (_) => perform(
-                  context,
-                  () => player.setMediaMode(MediaMode.audio),
-                ),
-        ),
-        ChoiceChip(
-          key: const ValueKey('media-mode-video'),
-          label: Text(context.l10n.videoVideoMode),
-          avatar: const Icon(Icons.videocam_outlined),
-          selected: player.mediaMode == MediaMode.video,
-          onSelected:
-              player.loading ||
-                  !player.supportsVideo ||
-                  player.videoOutput == null
-              ? null
-              : (_) => perform(
-                  context,
-                  () => player.setMediaMode(MediaMode.video),
-                ),
-        ),
-      ],
-    ),
-  );
-}
-
 class VideoPanel extends StatefulWidget {
   const VideoPanel({
     super.key,
     required this.player,
     this.initiallyFullscreen = false,
+    this.cover,
     this.compactPictureHeight,
   });
   final PlayerController player;
   final bool initiallyFullscreen;
+  final Widget? cover;
   final double? compactPictureHeight;
   @override
   State<VideoPanel> createState() => _VideoPanelState();
@@ -126,42 +86,74 @@ class _VideoPanelState extends State<VideoPanel> {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.player.videoFullscreen,
     builder: (context, fullscreen, _) {
-      final fullscreenButton = IconButton(
-        key: const ValueKey('video-fullscreen'),
-        tooltip: context.l10n.videoFullscreen,
-        onPressed: fullscreen ? null : () => perform(context, _fullscreen),
-        icon: const Icon(Icons.fullscreen),
-      );
-      final seekHint = Text(
-        context.l10n.videoSeekHint,
-        style: Theme.of(context).textTheme.bodySmall,
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => SizedBox(
-              height: (constraints.maxWidth * 9 / 16).clamp(
-                0.0,
-                widget.compactPictureHeight ?? 360.0,
-              ),
-              child: fullscreen
-                  ? Center(child: Text(context.l10n.videoFullscreenActive))
-                  : _VideoPicture(player: widget.player, fit: BoxFit.contain),
+      final player = widget.player;
+      final video = player.mediaMode == MediaMode.video;
+      final playing = video && player.isPlaying;
+      void toggle() =>
+          perform(context, () => player.toggleMedium(MediaMode.video));
+      return LayoutBuilder(
+        builder: (context, constraints) => SizedBox(
+          height: (constraints.maxWidth * 9 / 16).clamp(
+            0.0,
+            widget.compactPictureHeight ?? 360.0,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (fullscreen)
+                  Center(child: Text(context.l10n.videoFullscreenActive))
+                else if (video)
+                  _VideoPicture(
+                    player: player,
+                    fit: BoxFit.contain,
+                    onTap: player.loading ? null : toggle,
+                    tapSemanticLabel: playing
+                        ? context.l10n.pause
+                        : context.l10n.playVideoHere,
+                  )
+                else
+                  widget.cover ??
+                      ColoredBox(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                      ),
+                if (!fullscreen && !playing)
+                  Center(
+                    child: IconButton.filled(
+                      key: const ValueKey('cover-video-play'),
+                      tooltip: context.l10n.playVideoHere,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black54,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.square(56),
+                      ),
+                      onPressed: player.loading ? null : toggle,
+                      icon: const Icon(Icons.play_arrow_rounded, size: 36),
+                    ),
+                  ),
+                if (!fullscreen && video)
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: IconButton.filled(
+                      key: const ValueKey('video-fullscreen'),
+                      tooltip: context.l10n.videoFullscreen,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black54,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.square(48),
+                      ),
+                      onPressed: () => perform(context, _fullscreen),
+                      icon: const Icon(Icons.fullscreen),
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (widget.compactPictureHeight != null)
-            Row(
-              children: [
-                Expanded(child: seekHint),
-                fullscreenButton,
-              ],
-            )
-          else ...[
-            Align(alignment: Alignment.centerRight, child: fullscreenButton),
-            seekHint,
-          ],
-        ],
+        ),
       );
     },
   );

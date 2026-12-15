@@ -33,6 +33,54 @@ Widget videoApp(
 );
 
 void main() {
+  testWidgets('cover and audio controls share position without shifting', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final output = FakeVideoOutput();
+    final player = PlayerController(
+      FakeVideoEngine(),
+      FakeModeResolver(),
+      MemoryLibrary(),
+      videoOutput: output,
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(player.shutdown);
+      player.dispose();
+    });
+    await player.start([videoTrack], 0);
+    await player.pause();
+    await player.seek(const Duration(seconds: 32));
+    await tester.pumpWidget(videoApp(player));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    final audio = find.byKey(const ValueKey('audio-toggle'));
+    final video = find.byKey(const ValueKey('cover-video-play'));
+    final before = tester.getRect(audio);
+    expect(before.bottom, lessThan(800));
+    await tester.tap(video);
+    await tester.pumpAndSettle();
+    expect(player.mediaMode, MediaMode.video);
+    expect(player.isPlaying, isTrue);
+    expect(player.position.value, const Duration(seconds: 32));
+    expect(tester.getRect(audio), before);
+    await player.seek(const Duration(seconds: 48));
+    await tester.tap(audio);
+    await tester.pumpAndSettle();
+    expect(player.mediaMode, MediaMode.audio);
+    expect(player.isPlaying, isTrue);
+    expect(player.position.value, const Duration(seconds: 48));
+    expect(output.surfaces, 0);
+    expect(tester.getRect(audio), before);
+    await tester.tap(audio);
+    await tester.pumpAndSettle();
+    expect(player.isPlaying, isFalse);
+  });
+
   for (final highContrast in [false, true]) {
     for (final brightness in Brightness.values) {
       testWidgets('fullscreen keeps $brightness appearance ($highContrast)', (

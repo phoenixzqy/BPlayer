@@ -8,6 +8,7 @@ import '../following/following_controller.dart';
 import '../following/following_view.dart';
 import '../library/library_controller.dart';
 import '../player/player_controller.dart';
+import '../player/preview_actions.dart';
 import 'discovery_controller.dart';
 import 'discovery_view.dart';
 
@@ -19,6 +20,7 @@ class DiscoveryHub extends StatefulWidget {
     required this.onImported,
     required this.onAccount,
     this.player,
+    this.onWatch,
     this.onNavigationChanged,
     this.following,
     this.initialFollowing = false,
@@ -30,6 +32,7 @@ class DiscoveryHub extends StatefulWidget {
   final VoidCallback onImported;
   final VoidCallback onAccount;
   final PlayerController? player;
+  final VoidCallback? onWatch;
   final VoidCallback? onNavigationChanged;
   final bool initialFollowing;
   final bool active;
@@ -158,6 +161,7 @@ class DiscoveryHubState extends State<DiscoveryHub>
       discovery: widget.discovery,
       library: widget.library,
       player: widget.player,
+      onWatch: widget.onWatch,
       onImported: widget.onImported,
       onBack: goBack,
       onPreviewOpened: widget.onNavigationChanged,
@@ -202,6 +206,13 @@ class DiscoveryHubState extends State<DiscoveryHub>
             children: [
               search,
               FollowingView(
+                videoActions: widget.player == null
+                    ? null
+                    : (track) => PreviewActions(
+                        player: widget.player!,
+                        track: track,
+                        onWatch: widget.onWatch,
+                      ),
                 controller: following,
                 active: widget.active && _following,
                 onAccount: widget.onAccount,

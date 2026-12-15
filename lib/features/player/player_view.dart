@@ -233,14 +233,16 @@ class PlayerView extends StatelessWidget {
       }
       final phone = MediaQuery.sizeOf(context).width < 600;
       final video = player.mediaMode == MediaMode.video;
+      final canWatch =
+          allowVideo && player.supportsVideo && player.videoOutput != null;
+      final audioPlaying = !video && player.isPlaying;
       final immersiveCover =
           showArtwork &&
-          !video &&
           track.cover != null &&
           !MediaQuery.highContrastOf(context) &&
           ArtworkScope.maybeOf(context) != null;
       final hasArtwork =
-          showArtwork && !video && (track.cover != null || phone);
+          showArtwork && !canWatch && (track.cover != null || phone);
       final artwork = !hasArtwork || immersiveCover
           ? null
           : phone
@@ -249,28 +251,13 @@ class PlayerView extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          if (allowVideo &&
-              player.supportsVideo &&
-              player.videoOutput != null) ...[
-            MediaModeControl(player: player),
-            SizedBox(height: dense ? 8 : 12),
-          ],
-          if (allowVideo && video && player.videoOutput != null) ...[
-            VideoPanel(
-              player: player,
-              initiallyFullscreen: initialVideoFullscreen,
-              compactPictureHeight: dense
-                  ? (availableHeight * .18).clamp(48.0, 140.0)
-                  : null,
-            ),
-            SizedBox(height: dense ? 8 : 16),
-          ],
           _NowPlayingStage(
             track: track,
             artwork: artwork,
             showcase: showcase,
             dense: dense,
-            showAuthor: !dense || !video,
+            videoPlayer: canWatch ? player : null,
+            initiallyFullscreen: initialVideoFullscreen,
             immersivePlayer: immersiveCover ? player : null,
             coverCanToggle: phone,
           ),
@@ -282,7 +269,7 @@ class PlayerView extends StatelessWidget {
                     ? context.l10n.playbackOffline
                     : context.l10n.playbackStreaming,
               context.sourceLabel(track.kind),
-              if (!immersiveCover && (!dense || video))
+              if (!canWatch && !immersiveCover && !dense)
                 context.trackAuthor(track),
             ].join(' · '),
             maxLines: 1,
@@ -329,9 +316,13 @@ class PlayerView extends StatelessWidget {
                 icon: const Icon(Icons.replay_rounded),
               ),
               FilledButton(
+                key: const ValueKey('audio-toggle'),
                 onPressed: player.loading
                     ? null
-                    : () => perform(context, player.toggle),
+                    : () => perform(
+                        context,
+                        () => player.toggleMedium(MediaMode.audio),
+                      ),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(64, 64),
                   padding: EdgeInsets.zero,
@@ -344,12 +335,12 @@ class PlayerView extends StatelessWidget {
                   ).colorScheme.onTertiaryContainer,
                 ),
                 child: Icon(
-                  player.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
+                  audioPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                   size: 36,
-                  semanticLabel: player.isPlaying
+                  semanticLabel: audioPlaying
                       ? context.l10n.pause
+                      : canWatch
+                      ? context.l10n.playAudioHere
                       : context.l10n.play,
                 ),
               ),
@@ -485,7 +476,8 @@ class _NowPlayingStage extends StatelessWidget {
     required this.artwork,
     required this.showcase,
     required this.dense,
-    required this.showAuthor,
+    required this.videoPlayer,
+    required this.initiallyFullscreen,
     required this.immersivePlayer,
     required this.coverCanToggle,
   });
@@ -494,7 +486,8 @@ class _NowPlayingStage extends StatelessWidget {
   final Widget? artwork;
   final bool showcase;
   final bool dense;
-  final bool showAuthor;
+  final PlayerController? videoPlayer;
+  final bool initiallyFullscreen;
   final PlayerController? immersivePlayer;
   final bool coverCanToggle;
 
@@ -503,46 +496,55 @@ class _NowPlayingStage extends StatelessWidget {
     final heading = _StageLabel(context.l10n.nowPlayingHeading);
     final details = [
       _StageTitle(context.trackTitle(track), dense: dense),
-      if (showAuthor) ...[
-        SizedBox(height: dense ? 4 : 8),
-        Text(
-          context.trackAuthor(track),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
+      SizedBox(height: dense ? 4 : 8),
+      Text(
+        context.trackAuthor(track),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     ];
-    if (immersivePlayer case final player?) {
-      final image = LayoutBuilder(
-        builder: (context, constraints) => ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: constraints.maxWidth.clamp(160.0, 480.0),
-            ),
-            child: Image(
-              key: const ValueKey('immersive-source-cover'),
-              image: ArtworkScope.maybeOf(
-                context,
-              )!.image(track.cover!, pixels: 512),
-              width: constraints.maxWidth,
-              fit: BoxFit.contain,
-              semanticLabel: context.l10n.coverImage,
-              errorBuilder: (context, error, stack) => SizedBox(
-                height: 110,
-                child: Center(child: Text(context.l10n.artworkUnavailable)),
+    if (immersivePlayer != null || videoPlayer != null) {
+      final image = immersivePlayer == null
+          ? null
+          : LayoutBuilder(
+              builder: (context, constraints) => ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: constraints.maxWidth.clamp(160.0, 480.0),
+                  ),
+                  child: Image(
+                    key: const ValueKey('immersive-source-cover'),
+                    image: ArtworkScope.maybeOf(
+                      context,
+                    )!.image(track.cover!, pixels: 512),
+                    width: constraints.maxWidth,
+                    fit: BoxFit.contain,
+                    semanticLabel: context.l10n.coverImage,
+                    errorBuilder: (context, error, stack) => SizedBox(
+                      height: 110,
+                      child: Center(
+                        child: Text(context.l10n.artworkUnavailable),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
-      );
+            );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (coverCanToggle)
-            CoverPlaybackButton(player: player, child: image)
+          if (videoPlayer case final player?)
+            VideoPanel(
+              player: player,
+              cover: image,
+              initiallyFullscreen: initiallyFullscreen,
+              compactPictureHeight: dense ? 140 : null,
+            )
+          else if (coverCanToggle)
+            CoverPlaybackButton(player: immersivePlayer!, child: image)
           else
-            image,
+            image!,
           const SizedBox(height: 12),
           Text(
             context.trackTitle(track),

@@ -265,6 +265,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
+  void openPlayer() => setState(() => playerVisible = true);
+
   void openQueue() => setState(() {
     playerVisible = true;
     queueVisible = true;
@@ -364,6 +366,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 onBackFromAlbum: _browseBack,
               ),
               DiscoveryHub(
+                onWatch: expanded ? null : openPlayer,
                 key: _discoveryKey,
                 active:
                     section == AppDestination.discover &&
@@ -587,9 +590,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                         child: MiniPlayer(
                                           library: services.library,
                                           player: services.player,
-                                          onExpand: () => setState(
-                                            () => playerVisible = true,
-                                          ),
+                                          onExpand: openPlayer,
                                         ),
                                       ),
                                   ],

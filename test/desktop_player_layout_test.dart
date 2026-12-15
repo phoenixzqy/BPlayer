@@ -59,7 +59,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
     expect(services.player.isPlaying, isFalse);
-    expectInsidePlayer(tester, find.byIcon(Icons.play_arrow_rounded));
+    expectInsidePlayer(tester, find.byKey(const ValueKey('audio-toggle')));
+    expectInsidePlayer(tester, find.byKey(const ValueKey('cover-video-play')));
     expect(engine.sources.length, opens);
   });
 
@@ -74,7 +75,7 @@ void main() {
     await tester.pumpAndSettle();
     final opens = engine.sources.length;
     expectInsidePlayer(tester, find.byType(Slider));
-    expectInsidePlayer(tester, find.byIcon(Icons.pause_rounded));
+    expectInsidePlayer(tester, find.byIcon(Icons.play_arrow_rounded));
     expectInsidePlayer(tester, find.byKey(const ValueKey('video-fullscreen')));
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();

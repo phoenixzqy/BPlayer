@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 import '../../core/artwork.dart';
 import '../../core/catalog.dart';
 import '../../core/following.dart';
-import '../../core/media.dart';
+import '../player/preview_actions.dart';
 import '../../core/models.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
@@ -28,6 +28,7 @@ class DiscoveryView extends StatefulWidget {
     this.player,
     this.onBack,
     this.onPreviewOpened,
+    this.onWatch,
     this.onCreator,
     this.active = true,
   });
@@ -37,6 +38,7 @@ class DiscoveryView extends StatefulWidget {
   final PlayerController? player;
   final VoidCallback? onBack;
   final VoidCallback? onPreviewOpened;
+  final VoidCallback? onWatch;
   final ValueChanged<FollowedCreator>? onCreator;
   final bool active;
   @override
@@ -85,9 +87,6 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     scroll.dispose();
     super.dispose();
   }
-
-  Future<void> _play(Track track, MediaMode mode) =>
-      perform(context, () => widget.player!.startPreview(track, mode: mode));
 
   Future<void> _openPreview(
     String source, {
@@ -140,42 +139,23 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     bool includeLike = true,
   }) {
     final player = widget.player;
-    return ListenableBuilder(
-      listenable: player ?? widget.discovery,
-      builder: (context, _) => Wrap(
-        children: [
-          if (includeLike)
-            LikeButton(
-              library: widget.library,
-              track: track,
-              enabled: !widget.discovery.busy,
-              onResolve:
-                  searchResult &&
-                      track.kind == SourceKind.bilibili &&
-                      track.cid == null
-                  ? () => _likeSearchResult(track)
-                  : null,
-            ),
-          if (player != null)
-            IconButton(
-              key: ValueKey('preview-audio-${track.id}'),
-              tooltip: context.l10n.previewAudio,
-              onPressed: player.loading
-                  ? null
-                  : () => _play(track, MediaMode.audio),
-              icon: const Icon(Icons.headphones_outlined),
-            ),
-          if (player?.supportsVideo ?? false)
-            IconButton(
-              key: ValueKey('preview-video-${track.id}'),
-              tooltip: context.l10n.previewVideo,
-              onPressed: player!.loading
-                  ? null
-                  : () => _play(track, MediaMode.video),
-              icon: const Icon(Icons.play_circle_outline),
-            ),
-        ],
-      ),
+    return Wrap(
+      children: [
+        if (includeLike)
+          LikeButton(
+            library: widget.library,
+            track: track,
+            enabled: !widget.discovery.busy,
+            onResolve:
+                searchResult &&
+                    track.kind == SourceKind.bilibili &&
+                    track.cid == null
+                ? () => _likeSearchResult(track)
+                : null,
+          ),
+        if (player != null)
+          PreviewActions(player: player, track: track, onWatch: widget.onWatch),
+      ],
     );
   }
 

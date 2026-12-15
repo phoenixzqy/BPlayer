@@ -694,12 +694,31 @@ void main() {
         await j.tap(find.widgetWithText(FilledButton, j.l10n.unfollowCreator));
         expect(j.creators.relationWrites, [('1', true), ('1', false)]);
         expect(j.services.following!.isFavorite('1'), isTrue);
-        final video = find.text('Narrated chapter 1-1 · 原创章节');
+        final video = _in(
+          FollowingView,
+          find.text('Narrated chapter 1-1 · 原创章节'),
+        );
         await tester.scrollUntilVisible(
           video,
           150,
           scrollable: _in(FollowingView, find.byType(Scrollable)).first,
         );
+        await j.tap(
+          _in(FollowingView, find.byTooltip(j.l10n.previewAudio)).first,
+        );
+        expect(j.services.player.mediaMode, MediaMode.audio);
+        expect(video, findsOneWidget);
+        await j.tap(
+          _in(FollowingView, find.byTooltip(j.l10n.previewVideo)).first,
+        );
+        await j.until(
+          () =>
+              j.services.player.isPlaying &&
+              j.services.player.mediaMode == MediaMode.video,
+          'following video playback',
+        );
+        expect(find.byKey(const ValueKey('video-fullscreen')), findsOneWidget);
+        await j.leavePlayer();
         await j.tap(video);
         expect(j.catalog.previews, ['BV1xx411c7mD']);
         await j.tap(find.widgetWithText(FilledButton, j.l10n.newAlbum));
@@ -806,7 +825,7 @@ void main() {
               j.services.player.mediaMode == MediaMode.video,
           'video preview',
         );
-        await j.openPlayer();
+        expect(find.byKey(const ValueKey('video-fullscreen')), findsOneWidget);
         await j.tap(find.byKey(const ValueKey('video-fullscreen')));
         expect(j.videoOutput.enters, 1);
         expect(j.services.player.videoFullscreen.value, isTrue);

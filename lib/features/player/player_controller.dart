@@ -89,7 +89,10 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
   bool get supportsVideo =>
       engine is VideoPlaybackEngine && resolver is ModePlaybackResolver;
 
-  Future<void> setMediaMode(MediaMode value) async {
+  Future<void> toggleMedium(MediaMode value) =>
+      value == mediaMode ? toggle() : setMediaMode(value, autoplay: true);
+
+  Future<void> setMediaMode(MediaMode value, {bool autoplay = false}) async {
     if (value == _mediaMode && _requestedMediaMode == null) return;
     final request = ++_mediaModeRequest;
     _requestedMediaMode = value;
@@ -107,7 +110,9 @@ class PlayerController extends ChangeNotifier implements MobileMediaPlayer {
         final track = current;
         if (track == null) return;
         final saved = position.value;
-        final resume = _loaded && _lastPlayPauseGeneration == _pauseGeneration;
+        final resume =
+            autoplay ||
+            (_loaded && _lastPlayPauseGeneration == _pauseGeneration);
         await persist();
         if (_closed || request != _mediaModeRequest) return;
         _mediaMode = value;
