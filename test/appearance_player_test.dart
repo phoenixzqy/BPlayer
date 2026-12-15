@@ -374,13 +374,13 @@ void main() {
           await tester.tap(layoutField);
           await tester.pumpAndSettle();
           await tester.tap(
-            find.text(language == 'en' ? 'Cover gallery' : '封面网格').last,
+            find.text(language == 'en' ? 'Wide-cover list' : '宽封面列表').last,
           );
           await tester.pumpAndSettle();
-          expect(services.settings.mediaLayout, MediaLayout.gallery);
+          expect(services.settings.mediaLayout, MediaLayout.wideList);
           expect(
             MediaLayoutScope.of(tester.element(layoutField)),
-            MediaLayout.gallery,
+            MediaLayout.wideList,
           );
           expect(services.player.isPlaying, isTrue);
           expect(tester.takeException(), isNull);

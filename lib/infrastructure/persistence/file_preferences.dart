@@ -49,7 +49,7 @@ class FilePreferences
         ),
         mediaLayout: MediaLayout.values.firstWhere(
           (value) => value.name == json['mediaLayout'],
-          orElse: () => MediaLayout.wideList,
+          orElse: () => const AppearancePreferences().mediaLayout,
         ),
       );
     } on FormatException {

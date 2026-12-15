@@ -10,7 +10,7 @@ enum MediaLayout { wideList, gallery }
 class AppearancePreferences {
   const AppearancePreferences({
     this.brightness = AppBrightness.system,
-    this.mediaLayout = MediaLayout.wideList,
+    this.mediaLayout = MediaLayout.gallery,
   });
   final AppBrightness brightness;
   final MediaLayout mediaLayout;

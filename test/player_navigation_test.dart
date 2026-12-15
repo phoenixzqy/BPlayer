@@ -125,6 +125,9 @@ void main() {
           )
           .first,
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(result);
+    await tester.pumpAndSettle();
     final searchScroll = tester.state<ScrollableState>(
       find
           .descendant(
@@ -317,6 +320,9 @@ void main() {
           )
           .first,
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
     final before = tester
         .state<ScrollableState>(
           find

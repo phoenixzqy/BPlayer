@@ -15,7 +15,7 @@ class MediaLayoutScope extends InheritedWidget {
 
   static MediaLayout of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MediaLayoutScope>()?.layout ??
-      MediaLayout.wideList;
+      const AppearancePreferences().mediaLayout;
 
   @override
   bool updateShouldNotify(MediaLayoutScope oldWidget) =>

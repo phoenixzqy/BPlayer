@@ -1,4 +1,5 @@
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/discovery/discovery_controller.dart';
 import 'package:bplayer/features/discovery/discovery_view.dart';
 import 'package:bplayer/features/library/library_view.dart';
@@ -65,7 +66,10 @@ void main() {
                   ).copyWith(textScaler: TextScaler.linear(scale)),
                   child: Directionality(
                     textDirection: direction,
-                    child: child!,
+                    child: MediaLayoutScope(
+                      layout: MediaLayout.wideList,
+                      child: child!,
+                    ),
                   ),
                 ),
                 home: Scaffold(

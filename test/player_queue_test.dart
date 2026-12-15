@@ -15,6 +15,8 @@ void main() {
       title: 'Chapter $index - A long chapter title',
       kind: SourceKind.local,
       source: '$index.wav',
+      author: index.isOdd ? 'Narrator $index' : '',
+      duration: index.isOdd ? const Duration(seconds: 123) : Duration.zero,
     ),
   );
   for (final language in ['en', 'zh']) {
@@ -126,7 +128,7 @@ void main() {
           final controller = list.controller!;
           final title = find.descendant(
             of: find.byKey(const ValueKey('queue-250')),
-            matching: find.byType(Text),
+            matching: find.text(tracks[250].title),
           );
           final tile = find.byKey(const ValueKey('queue-250'));
           final coverCenter = tester
@@ -135,10 +137,21 @@ void main() {
               )
               .dy;
           expect(
-            tester.getCenter(title).dy,
+            tester
+                .getRect(title)
+                .expandToInclude(
+                  tester.getRect(
+                    find.descendant(
+                      of: tile,
+                      matching: find.text(tester.element(tile).l10n.localAudio),
+                    ),
+                  ),
+                )
+                .center
+                .dy,
             scale == 1 ? closeTo(coverCenter, 1) : greaterThan(coverCenter),
             reason:
-                'Wide tiles center their title; large-text tiles put artwork first',
+                'Wide tiles center their text; large-text tiles put artwork first',
           );
           expect(tester.widget<MediaTile>(tile).selected, isTrue);
           expect(find.byType(MediaTile).evaluate().length, lessThan(20));
@@ -160,7 +173,7 @@ void main() {
     }
   }
 
-  testWidgets('gallery queue locates the current item by grid row', (
+  testWidgets('gallery preference keeps queue metadata in list rows', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -185,15 +198,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     final current = find.byKey(const ValueKey('queue-251'));
-    final neighbor = find.byKey(const ValueKey('queue-250'));
-    expect(tester.getTopLeft(current).dy, tester.getTopLeft(neighbor).dy);
+    final neighbor = find.byKey(const ValueKey('queue-252'));
+    expect(tester.getTopLeft(current).dx, tester.getTopLeft(neighbor).dx);
     expect(
-      tester.getTopLeft(current).dx,
-      greaterThan(tester.getTopLeft(neighbor).dx),
+      tester.getBottomLeft(current).dy,
+      lessThan(tester.getTopLeft(neighbor).dy),
     );
+    expect(find.text('Narrator 251'), findsOneWidget);
+    expect(
+      find.descendant(of: current, matching: find.text('2:03')),
+      findsOneWidget,
+    );
+    expect(find.text('0:00'), findsNothing);
     expect(tester.widget<MediaTile>(current).selected, isTrue);
     await tester.tap(neighbor);
-    expect(selected, 250);
+    expect(selected, 252);
     expect(find.byType(MediaTile).evaluate().length, lessThan(20));
     expect(tester.takeException(), isNull);
   });

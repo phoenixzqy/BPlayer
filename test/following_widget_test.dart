@@ -242,9 +242,14 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(
-        find.descendant(of: firstChapter, matching: find.byType(Checkbox)),
+      final checkbox = find.descendant(
+        of: firstChapter,
+        matching: find.byType(Checkbox),
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(checkbox);
+      await tester.pumpAndSettle();
+      await tester.tap(checkbox);
       await tester.pumpAndSettle();
       expect(fixture.base.services.discovery.selectedTracks, hasLength(2));
       expect(tester.takeException(), isNull);

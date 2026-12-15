@@ -180,6 +180,10 @@ void main() {
       '$viewport library: create, merge, rename, drag reorder, remove chapter and cancel/confirm delete',
       (tester) async {
         final j = await Journey.launch(tester, size);
+        await tester.runAsync(
+          () => j.services.settings.setMediaLayout(MediaLayout.wideList),
+        );
+        await tester.pumpAndSettle();
         await j.tap(find.text(j.l10n.newAlbum));
         await j.saveName('My journey');
         await j.until(
