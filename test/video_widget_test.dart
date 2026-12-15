@@ -3,6 +3,7 @@ import 'package:bplayer/core/models.dart';
 import 'package:bplayer/app/player_theme.dart';
 import 'package:bplayer/features/player/player_controller.dart';
 import 'package:bplayer/features/player/player_view.dart';
+import 'package:bplayer/features/player/video_panel.dart';
 import 'package:bplayer/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +34,54 @@ Widget videoApp(
 );
 
 void main() {
+  testWidgets('phone media expands above bottom-aligned playback actions', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final player = PlayerController(
+      FakeVideoEngine(),
+      FakeModeResolver(),
+      MemoryLibrary(),
+      videoOutput: FakeVideoOutput(),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(player.shutdown);
+      player.dispose();
+    });
+    await player.start([videoTrack], 0);
+    for (final mode in MediaMode.values) {
+      await player.setMediaMode(mode);
+      double? previousHeight;
+      for (final height in [480.0, 680.0, 844.0, 1000.0]) {
+        tester.view.physicalSize = Size(390, height);
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: PlayerView(player: player, onQueue: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final bottom = tester
+            .getBottomLeft(find.byKey(const ValueKey('open-player-queue')))
+            .dy;
+        expect(bottom, closeTo(height - 14, 1));
+        final media = tester.getSize(find.byType(VideoPanel)).height;
+        if (previousHeight != null) expect(media, greaterThan(previousHeight));
+        previousHeight = media;
+        expect(
+          find.byKey(const ValueKey('audio-toggle')).hitTestable(),
+          findsOneWidget,
+        );
+      }
+    }
+  });
+
   testWidgets('cover and audio controls share position without shifting', (
     tester,
   ) async {
