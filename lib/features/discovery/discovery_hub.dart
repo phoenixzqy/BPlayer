@@ -37,7 +37,19 @@ class DiscoveryHub extends StatefulWidget {
   State<DiscoveryHub> createState() => DiscoveryHubState();
 }
 
-class DiscoveryHubState extends State<DiscoveryHub> {
+class DiscoveryHubState extends State<DiscoveryHub>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(
+    length: 2,
+    vsync: this,
+    initialIndex: _following ? 1 : 0,
+  );
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
   late bool _following = widget.initialFollowing;
   bool _previewing = false;
   bool _returnToFollowingAfterPreview = false;
@@ -152,39 +164,35 @@ class DiscoveryHubState extends State<DiscoveryHub> {
       onCreator: (creator) => _openCreator(creator, fromSearch: true),
     );
     if (following == null) return search;
+    if (_tabs.index != (_following ? 1 : 0)) {
+      _tabs.animateTo(_following ? 1 : 0);
+    }
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: TabBar(
+              controller: _tabs,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+              tabs: [
+                Tab(
                   key: const ValueKey('discovery-search-tab'),
-                  showCheckmark: false,
-                  label: Text(context.l10n.searchAndImport),
-                  selected: !_following,
-                  onSelected: (_) {
-                    setState(() => _following = false);
-                    widget.onNavigationChanged?.call();
-                  },
+                  text: context.l10n.searchAndImport,
                 ),
-                ChoiceChip(
+                Tab(
                   key: const ValueKey('discovery-following-tab'),
-                  showCheckmark: false,
-                  label: Text(context.l10n.followingHeading),
-                  selected: _following,
-                  onSelected: (_) {
-                    if (_following && following.selected == null) return;
-                    setState(() => _following = true);
-                    unawaited(following.activate());
-                    widget.onNavigationChanged?.call();
-                  },
+                  text: context.l10n.followingHeading,
                 ),
               ],
+              onTap: (index) {
+                if (index == 1 && _following && following.selected == null) {
+                  return;
+                }
+                setState(() => _following = index == 1);
+                if (_following) unawaited(following.activate());
+                widget.onNavigationChanged?.call();
+              },
             ),
           ),
         ),

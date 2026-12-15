@@ -232,14 +232,9 @@ void main() {
         .position
         .pixels;
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Following'));
+    await tester.tap(find.byKey(const ValueKey('discovery-following-tab')));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Following'))
-          .selected,
-      isTrue,
-    );
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
     final filter = find.byType(TextFormField);
     final filterBounds = tester.getRect(filter);
     final followingList = find.descendant(
@@ -395,7 +390,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Following'));
+      await tester.tap(find.byKey(const ValueKey('discovery-following-tab')));
       await tester.pumpAndSettle();
       final browsingState = tester.state(find.byType(DiscoveryHub));
       if (size.width < 1040) {

@@ -342,15 +342,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 : constraints.maxWidth;
             final workspaceInset = (constraints.maxWidth - workspaceWidth) / 2;
             final playerRailWidth = (workspaceWidth * 0.24).clamp(350.0, 480.0);
-            final listeningFirst =
-                expanded &&
-                section == AppDestination.library &&
-                services.library.selected == null;
             final playerPane = SizedBox(
               key: const ValueKey('listening-pane'),
-              width: listeningFirst
-                  ? (workspaceWidth * .44).clamp(440.0, 640.0)
-                  : playerRailWidth,
+              width: playerRailWidth,
               child: TidePanel(
                 child: PlayerView(
                   key: _playerViewKey,
@@ -358,7 +352,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   allowVideo: !_carAudioPending,
                   player: services.player,
                   onQueue: openQueue,
-                  showcase: listeningFirst,
                 ),
               ),
             );
@@ -398,6 +391,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               ),
               HistoryView(history: services.history),
               SessionView(
+                updates: services.updates,
                 session: services.session,
                 settings: services.settings,
                 backup: services.backup,
@@ -524,10 +518,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               ),
                               const SizedBox(width: 12),
                             ],
-                            if (listeningFirst && !queueVisible) ...[
-                              playerPane,
-                              const SizedBox(width: 12),
-                            ],
                             Expanded(
                               key: const ValueKey('main-content'),
                               child: ContentWidth(
@@ -606,9 +596,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
-                            if (expanded &&
-                                !listeningFirst &&
-                                !queueVisible) ...[
+                            if (expanded && !queueVisible) ...[
                               const SizedBox(width: 12),
                               playerPane,
                             ],

@@ -23,17 +23,17 @@ void main() {
     final rail = tester.getRect(find.byType(TideNavigationRail));
     final player = tester.getRect(find.byType(PlayerView));
     final library = tester.getRect(find.byKey(const ValueKey('main-content')));
-    expect(player.left - rail.right, 12);
-    expect(library.left - player.right, 12);
+    expect(library.left - rail.right, 12);
+    expect(player.left - library.right, 12);
     expect(header.left, rail.left);
-    expect(header.right, library.right);
+    expect(header.right, player.right);
     final title = find.descendant(
       of: find.byKey(const ValueKey('main-content')),
       matching: find.text('Library'),
     );
-    expect(tester.getTopLeft(title).dx - player.right, lessThan(48));
-    expect(rail.left, closeTo(2560 - library.right, 1));
-    expect(library.right - rail.left, lessThanOrEqualTo(1600));
+    expect(tester.getTopLeft(title).dx - rail.right, lessThan(48));
+    expect(rail.left, closeTo(2560 - player.right, 1));
+    expect(player.right - rail.left, lessThanOrEqualTo(1600));
     expect(tester.takeException(), isNull);
   });
 

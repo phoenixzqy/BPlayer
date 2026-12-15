@@ -34,7 +34,11 @@ Rendered review follows the project-local [Huashu Design skill](../.github/skill
 
 ### Current-app parity review
 
-Start on **05 / Discover**. Compare video search's creator link, metadata, Like, and audio/video previews with collection search's creator link and open-to-preview action. In collection preview, chapter selection is separate from previewing, creating an album, or merging into one. The Following and creator boards show remote follow actions separately from local favorites.
+Start on **05 / Discover**. Centered tabs switch between Search & import and Following. Without a query, Discover opens the last category selected by this account, initially For you. Scroll horizontally beside the video and collection icons for Novels, Music, Film & TV, Crosstalk, Storytelling, Podcasts, History, Knowledge and Sleep. Focusing search replaces these chips with hot searches when available. Selecting a keyword submits it; submitting a blank field returns to the saved category. Creator bylines open profiles, while the card opens the source preview. The expanded Library uses the same right-hand player as Discover. Compact mini players use 56 px artwork with a 6 px leading inset.
+
+For you uses the homepage feed. Other categories use paginated video search with curated Chinese terms; Music, Film & TV and Knowledge additionally request the `tids` filter (3, 181 and 36). These are topic searches, not personalized feeds. The [community search reference](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/search/search_request.md) was checked on 2026-12-15. The separate latest-by-region endpoint returned HTTP 412 and is not used.
+
+On 2026-12-15, anonymous checks of the unofficial Bilibili web endpoints `/x/web-interface/wbi/index/top/feed/rcmd` (10 items, `fresh_idx` and `fresh_idx_1h` set to 1 and then 2) returned distinct pages. `/x/web-interface/wbi/search/square?limit=10` returned `data.trending.list[].keyword`. These are observed consumer website responses, not guaranteed Open Platform contracts. Feed and keyword failures are independent and retryable.
 
 Then compare the paired layouts on **06 / Player & queue**, **04 / Library**, **09 / Offline**, and **10 / History**. The layouts share artwork and text hierarchy while keeping chapter management, queue selection, download management, and history actions specific to each surface.
 

@@ -6,12 +6,15 @@ import 'dart:async';
 
 import 'package:bplayer/app/bplayer_app.dart';
 import 'package:bplayer/core/models.dart';
+import 'package:bplayer/core/artwork.dart';
 import 'package:bplayer/core/media.dart';
 import 'package:bplayer/core/preferences.dart';
 import 'package:bplayer/features/player/car_player_view.dart';
 import 'package:bplayer/features/player/player_view.dart';
 import 'package:bplayer/features/session/session_view.dart';
 import 'package:bplayer/infrastructure/demo/demo_catalog.dart';
+import 'package:bplayer/l10n/l10n.dart';
+import 'package:bplayer/shared/widgets/artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +29,80 @@ class _PendingResolver extends FakeResolver {
   Future<PlaybackSource> resolve(Track track) => pending.future;
 }
 
+class _StageArtwork implements ArtworkProvider {
+  @override
+  ImageProvider image(CoverUri cover, {required int pixels}) => ResizeImage(
+    const AssetImage('assets/appearance/still-current.webp'),
+    width: pixels,
+  );
+}
+
 void main() {
+  for (final size in [
+    const Size(390, 844),
+    const Size(350, 590),
+    const Size(1280, 800),
+  ]) {
+    testWidgets('source art fills the audio stage at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final services = fixture();
+      final cover = CoverUri.parse(
+        'https://i0.hdslb.com/bfs/archive/stage.webp',
+      );
+      await services.player.start([
+        Track(
+          id: 'stage',
+          title: 'Cover fixture',
+          kind: SourceKind.demo,
+          source: 'chapter-1.wav',
+          cover: cover,
+        ),
+      ], 0);
+      Widget app({bool highContrast = false}) => ArtworkScope(
+        provider: _StageArtwork(),
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: MediaQuery(
+            data: MediaQueryData(size: size, highContrast: highContrast),
+            child: Scaffold(body: PlayerView(player: services.player)),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final stage = find.byKey(const ValueKey('immersive-source-cover'));
+      expect(stage, findsOneWidget);
+      await tester.runAsync(
+        () => precacheImage(
+          tester.widget<Image>(stage).image,
+          tester.element(stage),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(stage).height, greaterThan(120));
+      expect(tester.getSize(stage).width, closeTo(size.width - 28, 1));
+      expect(tester.widget<Image>(stage).fit, BoxFit.contain);
+      expect(
+        tester.getTopLeft(find.text('Cover fixture')).dy,
+        greaterThan(tester.getBottomLeft(stage).dy),
+      );
+      expect(find.byType(AlbumArtwork), findsNothing);
+      if (size.width < 600) {
+        await tester.tap(find.byKey(const ValueKey('cover-playback')));
+        await tester.pumpAndSettle();
+        expect(services.player.isPlaying, isFalse);
+      }
+      await tester.pumpWidget(app(highContrast: true));
+      await tester.pumpAndSettle();
+      expect(stage, findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(services.close);
+    });
+  }
   testWidgets('car entry cancels a pending video selection', (tester) async {
     final resolver = FakeModeResolver();
     final output = FakeVideoOutput();
@@ -106,6 +182,16 @@ void main() {
     await tester.pumpAndSettle();
     final handle = tester.ensureSemantics();
     expect(find.bySemanticsLabel('Pause — album cover'), findsOneWidget);
+    final miniArt = find.descendant(
+      of: find.byType(MiniPlayer),
+      matching: find.byType(AlbumArtwork),
+    );
+    expect(tester.getSize(miniArt), const Size.square(56));
+    expect(
+      tester.getRect(miniArt).left -
+          tester.getRect(find.byType(MiniPlayer)).left,
+      closeTo(6, 1),
+    );
     await tester.tap(find.byKey(const ValueKey('cover-playback')));
     await tester.pumpAndSettle();
     expect(services.player.isPlaying, isFalse);

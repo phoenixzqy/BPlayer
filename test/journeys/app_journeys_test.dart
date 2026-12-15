@@ -376,6 +376,7 @@ void main() {
           () => j.services.player.current?.id == 'local-2',
           'second chapter',
         );
+        await j.services.player.setMode(PlaybackMode.listLoop);
         await j.tap(find.byTooltip(j.l10n.forward));
         await j.until(
           () => j.services.player.position.value == const Duration(seconds: 15),
@@ -397,15 +398,11 @@ void main() {
               j.services.history!.albums.isNotEmpty,
           'album history loaded',
         );
-        await j.tap(_in(HistoryView, find.byTooltip(j.l10n.playbackMode)));
-        await j.tap(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is CheckedPopupMenuItem<PlaybackMode> &&
-                widget.value == PlaybackMode.listLoop,
-          ),
+        expect(
+          _in(HistoryView, find.byTooltip(j.l10n.playbackMode)),
+          findsNothing,
         );
-        await j.tap(find.text(j.l10n.resumeListening));
+        await j.tap(_in(HistoryView, find.byType(MediaTile)).first);
         await j.until(
           () => j.services.player.isPlaying,
           'history resumes album',
@@ -715,7 +712,7 @@ void main() {
         await j.tap(find.byKey(const ValueKey('discovery-search-tab')));
         await tester.enterText(_field(j.l10n.searchSource), '1');
         await j.tap(find.byTooltip(j.l10n.search));
-        await j.tap(find.text(j.l10n.collectionSearch));
+        await j.tap(find.byTooltip(j.l10n.collectionSearch));
         expect(j.catalog.collectionQueries, ['1']);
         final playlist = find.text('Journey playlist');
         await tester.scrollUntilVisible(

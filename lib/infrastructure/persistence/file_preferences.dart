@@ -1,12 +1,35 @@
 import 'dart:io';
 import 'dart:convert';
 import '../../core/preferences.dart';
+import '../../core/catalog.dart';
 
 /// Bounded preferences, separate from library data and credentials.
-class FilePreferences implements PreferencesStore, AppearancePreferencesStore {
+class FilePreferences
+    implements PreferencesStore, AppearancePreferencesStore, CategoryStore {
   FilePreferences(this.file);
   final File file;
   File get _appearanceFile => File('${file.path}.appearance');
+  File get _categoryFile => File('${file.path}.category');
+
+  @override
+  Future<DiscoveryCategory> readCategory() async {
+    final source = _categoryFile;
+    if (await source.exists() && await source.length() <= 32) {
+      final name = await source.readAsString();
+      for (final category in DiscoveryCategory.values) {
+        if (name == category.name) return category;
+      }
+    }
+    return DiscoveryCategory.recommended;
+  }
+
+  @override
+  Future<void> writeCategory(DiscoveryCategory category) async {
+    await file.parent.create(recursive: true);
+    final staging = File('${_categoryFile.path}.new');
+    await staging.writeAsString(category.name, flush: true);
+    await staging.rename(_categoryFile.path);
+  }
 
   @override
   Future<AppearancePreferences> readAppearance() async {

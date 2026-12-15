@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/preferences.dart';
+import '../../core/app_update.dart';
+import '../settings/update_button.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/brand_mark.dart';
 import '../../l10n/l10n.dart';
@@ -19,6 +21,7 @@ class SessionView extends StatelessWidget {
     this.settings,
     this.backup,
     this.diagnostics,
+    this.updates,
     this.loginOnly = false,
   });
   final SessionController session;
@@ -26,6 +29,7 @@ class SessionView extends StatelessWidget {
   final BackupController? backup;
   final bool loginOnly;
   final DiagnosticsController? diagnostics;
+  final UpdateService? updates;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -49,6 +53,7 @@ class SessionView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
+        if (!loginOnly && updates != null) UpdateButton(service: updates!),
         if (diagnostics != null && !loginOnly) ...[
           ListTile(
             leading: const Icon(Icons.bug_report_outlined),

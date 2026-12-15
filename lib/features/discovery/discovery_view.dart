@@ -17,6 +17,7 @@ import '../library/library_controller.dart';
 import '../library/like_button.dart';
 import '../player/player_controller.dart';
 import 'discovery_controller.dart';
+import 'discovery_topics.dart';
 
 class DiscoveryView extends StatefulWidget {
   const DiscoveryView({
@@ -45,9 +46,42 @@ class DiscoveryView extends StatefulWidget {
 class _DiscoveryViewState extends State<DiscoveryView> {
   late final query = TextEditingController(text: widget.discovery.query);
   final scroll = ScrollController();
+  final searchFocus = FocusNode();
+  @override
+  void initState() {
+    super.initState();
+    searchFocus.addListener(_focusChanged);
+    _activate();
+  }
+
+  void _focusChanged() {
+    final controller = widget.discovery;
+    if (searchFocus.hasFocus &&
+        controller.keywords.isEmpty &&
+        controller.keywordFailure == null) {
+      controller.loadKeywords();
+    }
+  }
+
+  @override
+  void didUpdateWidget(DiscoveryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active || oldWidget.discovery != widget.discovery) {
+      _activate();
+    }
+  }
+
+  void _activate() {
+    if (!widget.active) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.active) widget.discovery.activate();
+    });
+  }
+
   @override
   void dispose() {
     query.dispose();
+    searchFocus.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -67,8 +101,12 @@ class _DiscoveryViewState extends State<DiscoveryView> {
   }
 
   Future<void> _submit() async {
+    searchFocus.unfocus();
     final value = query.text.trim();
-    if (value.isEmpty || widget.discovery.busy) return;
+    if (widget.discovery.busy ||
+        (value.isEmpty && !widget.discovery.supportsFeed)) {
+      return;
+    }
     if (scroll.hasClients) scroll.jumpTo(0);
     if (RegExp(r'^BV[0-9A-Za-z]{10}(?:\b|$)').hasMatch(value) ||
         RegExp(
@@ -145,7 +183,7 @@ class _DiscoveryViewState extends State<DiscoveryView> {
       .onCreator
       ?.call(FollowedCreator(id: id, name: name, avatar: avatar));
 
-  List<String> _popularity(BuildContext context, Track track) {
+  List<Widget> _popularity(BuildContext context, Track track) {
     final popularity = track.popularity;
     if (track.duration <= Duration.zero &&
         (popularity == null || popularity.isEmpty)) {
@@ -154,17 +192,42 @@ class _DiscoveryViewState extends State<DiscoveryView> {
     final format = NumberFormat.compact(
       locale: Localizations.localeOf(context).toLanguageTag(),
     );
+    Widget metric(IconData icon, int value, String Function(String) label) {
+      final number = format.format(value);
+      return Tooltip(
+        message: label(number),
+        child: Semantics(
+          label: label(number),
+          excludeSemantics: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 3,
+            children: [
+              Icon(icon, size: 15),
+              Text(number, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+      );
+    }
+
     return [
-      if (track.duration > Duration.zero)
-        context.l10n.searchDuration(clock(track.duration)),
       if (popularity?.plays case final value?)
-        context.l10n.searchPlayCount(format.format(value)),
+        metric(Icons.play_circle_outline, value, context.l10n.searchPlayCount),
       if (popularity?.favorites case final value?)
-        context.l10n.searchFavoriteCount(format.format(value)),
+        metric(Icons.star_outline, value, context.l10n.searchFavoriteCount),
       if (popularity?.danmaku case final value?)
-        context.l10n.searchDanmakuCount(format.format(value)),
+        metric(
+          Icons.subtitles_outlined,
+          value,
+          context.l10n.searchDanmakuCount,
+        ),
       if (popularity?.comments case final value?)
-        context.l10n.searchCommentCount(format.format(value)),
+        metric(
+          Icons.chat_bubble_outline,
+          value,
+          context.l10n.searchCommentCount,
+        ),
     ];
   }
 
@@ -320,11 +383,16 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                 selected: {controller.useDemo},
                 onSelectionChanged: controller.busy
                     ? null
-                    : (values) => controller.provider(values.first),
+                    : (values) {
+                        controller.provider(values.first);
+                        query.clear();
+                        _activate();
+                      },
               ),
               const SizedBox(height: 12),
             ],
             TextField(
+              focusNode: searchFocus,
               controller: query,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
@@ -338,28 +406,66 @@ class _DiscoveryViewState extends State<DiscoveryView> {
               ),
               onSubmitted: (_) => _submit(),
             ),
-            if (controller.query.isNotEmpty &&
-                controller.canBrowseCollections) ...[
+            if (controller.supportsFeed ||
+                (controller.query.isNotEmpty &&
+                    controller.canBrowseCollections)) ...[
               const SizedBox(height: 12),
-              SegmentedButton<DiscoveryMode>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: DiscoveryMode.videos,
-                    label: Text(context.l10n.videoSearch),
-                  ),
-                  ButtonSegment(
-                    value: DiscoveryMode.collections,
-                    label: Text(context.l10n.collectionSearch),
-                  ),
+              Row(
+                children: [
+                  if (controller.canBrowseCollections)
+                    SegmentedButton<DiscoveryMode>(
+                      style: SegmentedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                      ),
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: DiscoveryMode.videos,
+                          icon: Icon(
+                            Icons.video_library_outlined,
+                            semanticLabel: context.l10n.videoSearch,
+                          ),
+                          tooltip: context.l10n.videoSearch,
+                        ),
+                        ButtonSegment(
+                          value: DiscoveryMode.collections,
+                          icon: Icon(
+                            Icons.collections_bookmark_outlined,
+                            semanticLabel: context.l10n.collectionSearch,
+                          ),
+                          tooltip: context.l10n.collectionSearch,
+                        ),
+                      ],
+                      selected: {controller.mode},
+                      onSelectionChanged: controller.busy
+                          ? null
+                          : (selection) {
+                              if (scroll.hasClients) scroll.jumpTo(0);
+                              controller.selectResults(selection.first);
+                            },
+                    ),
+                  if (controller.supportsFeed) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DiscoveryTopics(
+                        controller: controller,
+                        focus: searchFocus,
+                        onKeyword: (keyword) {
+                          query.text = keyword;
+                          searchFocus.unfocus();
+                          if (scroll.hasClients) scroll.jumpTo(0);
+                          controller.submit(keyword);
+                        },
+                        onCategory: (category) {
+                          query.clear();
+                          if (scroll.hasClients) scroll.jumpTo(0);
+                          controller.selectCategory(category);
+                        },
+                      ),
+                    ),
+                  ],
                 ],
-                selected: {controller.mode},
-                onSelectionChanged: controller.busy
-                    ? null
-                    : (selection) {
-                        if (scroll.hasClients) scroll.jumpTo(0);
-                        controller.selectResults(selection.first);
-                      },
               ),
             ],
           ],
@@ -393,6 +499,11 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
+                      if (controller.supportsFeed && controller.query.isEmpty)
+                        TextButton(
+                          onPressed: () => controller.search(''),
+                          child: Text(context.l10n.accountRetry),
+                        ),
                     ],
                   ],
                 ),
@@ -441,7 +552,18 @@ class _DiscoveryViewState extends State<DiscoveryView> {
             itemBuilder: (context, i) {
               final track = controller.results[i];
               final popularity = _popularity(context, track);
+              final byline = Text(
+                context.trackAuthor(track),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              );
               return MediaTile(
+                duration: track.duration > Duration.zero
+                    ? clock(track.duration)
+                    : null,
                 key: ValueKey(track.id),
                 title: context.trackTitle(track),
                 cover: track.cover,
@@ -450,31 +572,26 @@ class _DiscoveryViewState extends State<DiscoveryView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (track.creatorId case final creatorId?)
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                          key: ValueKey('search-creator-${track.id}'),
-                          onPressed: () => _openCreator(
-                            creatorId,
-                            track.author,
-                            avatar: track.cover,
-                          ),
-                          icon: const Icon(Icons.person_outline, size: 18),
-                          label: Text(
-                            context.trackAuthor(track),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                      InkWell(
+                        key: ValueKey('search-creator-${track.id}'),
+                        onTap: () => _openCreator(
+                          creatorId,
+                          track.author,
+                          avatar: track.cover,
+                        ),
+                        child: SizedBox(
+                          height: 48,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 1,
+                            child: byline,
                           ),
                         ),
                       )
                     else
-                      Text(context.trackAuthor(track)),
+                      byline,
                     if (popularity.isNotEmpty)
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 2,
-                        children: popularity.map(Text.new).toList(),
-                      ),
+                      Wrap(spacing: 12, runSpacing: 2, children: popularity),
                   ],
                 ),
                 actions: [_previewButtons(track, searchResult: true)],

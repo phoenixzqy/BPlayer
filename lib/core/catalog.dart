@@ -4,6 +4,29 @@ import 'catalog_request.dart';
 
 enum CollectionKind { season, series }
 
+enum DiscoveryCategory {
+  recommended,
+  novels,
+  music,
+  film,
+  crosstalk,
+  storytelling,
+  podcasts,
+  history,
+  knowledge,
+  sleep,
+}
+
+abstract interface class CategoryStore {
+  Future<DiscoveryCategory> readCategory();
+  Future<void> writeCategory(DiscoveryCategory category);
+}
+
+abstract interface class DiscoveryFeed {
+  Future<SearchPage> recommendations(int page, DiscoveryCategory category);
+  Future<List<String>> trendingKeywords();
+}
+
 class CatalogCollection {
   const CatalogCollection({
     required this.id,

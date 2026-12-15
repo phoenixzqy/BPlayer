@@ -88,9 +88,7 @@ void main() {
             await tester.tap(find.text(locale == 'en' ? 'Timeline' : '时间线'));
             await tester.pumpAndSettle();
           }
-          await tester.tap(
-            find.text(locale == 'en' ? 'Resume listening' : '继续收听'),
-          );
+          await tester.tap(find.byType(MediaTile).first);
           await tester.pumpAndSettle();
           expect(
             find.text(
@@ -137,6 +135,7 @@ void main() {
     final services = (await tester.runAsync(() => historyServices(fixture)))!;
     await tester.runAsync(() async {
       await fixture.player.startAlbum(albumOne, at: 1);
+      await fixture.player.setMode(PlaybackMode.listLoop);
       await fixture.player.seek(const Duration(seconds: 19));
       fixture.now = fixture.now.add(const Duration(minutes: 1));
       await fixture.player.startAlbum(albumTwo);
@@ -155,42 +154,25 @@ void main() {
       matching: find.byType(MediaTile),
     );
     expect(
-      find.descendant(of: one, matching: find.text('Sequential')),
-      findsOneWidget,
+      find.descendant(of: one, matching: find.byTooltip('Playback mode')),
+      findsNothing,
     );
-    final mode = find.descendant(
-      of: one,
-      matching: find.byTooltip('Playback mode'),
+    expect(
+      find.descendant(of: one, matching: find.text('Resume listening')),
+      findsNothing,
     );
-    await tester.ensureVisible(mode);
-    await tester.pumpAndSettle();
-    await tester.tap(mode);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is CheckedPopupMenuItem<PlaybackMode> &&
-            widget.value == PlaybackMode.listLoop,
+    expect(
+      find.descendant(
+        of: one,
+        matching: find.textContaining(
+          RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$'),
+        ),
       ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      await tester.runAsync(() => fixture.repository.loadAlbumMode('one')),
-      PlaybackMode.listLoop,
-    );
-    expect(fixture.player.albumId, 'two');
-    expect(fixture.player.mode, PlaybackMode.sequential);
-    expect(
-      find.descendant(of: one, matching: find.text('Repeat album')),
       findsOneWidget,
     );
-    final resume = find.descendant(
-      of: one,
-      matching: find.text('Resume listening'),
-    );
-    await tester.ensureVisible(resume);
+    await tester.ensureVisible(one);
     await tester.pumpAndSettle();
-    await tester.tap(resume);
+    await tester.tap(one);
     await tester.pumpAndSettle();
     expect(fixture.player.albumId, 'one');
     expect(fixture.player.current!.id, historyB.id);
@@ -220,7 +202,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Timeline'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Resume listening'));
+      await tester.tap(find.byType(MediaTile).first);
       await tester.pumpAndSettle();
       expect(fixture.player.albumId, isNull);
       expect(fixture.player.queue.single.toJson(), historyA.toJson());

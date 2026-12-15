@@ -41,22 +41,24 @@ Future<void> main() async {
     following: following,
   );
   void selectFollowing(Duration _) {
-    ChoiceChip? followingTab;
+    TabBar? followingTab;
     void visit(Element element) {
       final widget = element.widget;
-      if (widget is ChoiceChip &&
-          widget.key == const ValueKey('discovery-following-tab')) {
+      if (widget is TabBar &&
+          widget.tabs.any(
+            (tab) => tab.key == const ValueKey('discovery-following-tab'),
+          )) {
         followingTab = widget;
       }
       element.visitChildren(visit);
     }
 
     WidgetsBinding.instance.rootElement!.visitChildren(visit);
-    final select = followingTab?.onSelected;
+    final select = followingTab?.onTap;
     if (select == null) {
       throw StateError('The synthetic following tab is unavailable.');
     }
-    select(true);
+    select(1);
   }
 
   var scheduled = false;

@@ -50,10 +50,12 @@ class CoverPlaybackButton extends StatelessWidget {
   const CoverPlaybackButton({
     super.key,
     required this.player,
-    required this.size,
+    this.size = 64,
+    this.child,
   });
   final PlayerController player;
   final double size;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
@@ -77,10 +79,15 @@ class CoverPlaybackButton extends StatelessWidget {
               key: const ValueKey('cover-playback'),
               onTap: onTap,
               borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.all(3),
-                child: AlbumArtwork(size: size, cover: player.current?.cover),
-              ),
+              child:
+                  child ??
+                  Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: AlbumArtwork(
+                      size: size,
+                      cover: player.current?.cover,
+                    ),
+                  ),
             ),
           ),
         ),
@@ -108,10 +115,15 @@ class MiniPlayer extends StatelessWidget {
       return TidePanel(
         radius: 16,
         child: ListTile(
+          contentPadding: const EdgeInsetsDirectional.only(start: 6, end: 8),
+          horizontalTitleGap: 10,
           isThreeLine: player.errorMessage != null,
           leading: MediaQuery.sizeOf(context).width < 600
-              ? CoverPlaybackButton(player: player, size: 42)
-              : AlbumArtwork(size: 42, cover: track.cover),
+              ? CoverPlaybackButton(
+                  player: player,
+                  child: AlbumArtwork(size: 56, cover: track.cover),
+                )
+              : AlbumArtwork(size: 56, cover: track.cover),
           title: Text(
             context.trackTitle(track),
             maxLines: 1,
@@ -221,9 +233,15 @@ class PlayerView extends StatelessWidget {
       }
       final phone = MediaQuery.sizeOf(context).width < 600;
       final video = player.mediaMode == MediaMode.video;
+      final immersiveCover =
+          showArtwork &&
+          !video &&
+          track.cover != null &&
+          !MediaQuery.highContrastOf(context) &&
+          ArtworkScope.maybeOf(context) != null;
       final hasArtwork =
           showArtwork && !video && (track.cover != null || phone);
-      final artwork = !hasArtwork
+      final artwork = !hasArtwork || immersiveCover
           ? null
           : phone
           ? CoverPlaybackButton(player: player, size: dense ? 60 : 128)
@@ -242,7 +260,7 @@ class PlayerView extends StatelessWidget {
               player: player,
               initiallyFullscreen: initialVideoFullscreen,
               compactPictureHeight: dense
-                  ? (availableHeight * .22).clamp(48.0, 140.0)
+                  ? (availableHeight * .18).clamp(48.0, 140.0)
                   : null,
             ),
             SizedBox(height: dense ? 8 : 16),
@@ -253,6 +271,8 @@ class PlayerView extends StatelessWidget {
             showcase: showcase,
             dense: dense,
             showAuthor: !dense || !video,
+            immersivePlayer: immersiveCover ? player : null,
+            coverCanToggle: phone,
           ),
           const SizedBox(height: 8),
           Text(
@@ -262,7 +282,8 @@ class PlayerView extends StatelessWidget {
                     ? context.l10n.playbackOffline
                     : context.l10n.playbackStreaming,
               context.sourceLabel(track.kind),
-              if (!dense || video) context.trackAuthor(track),
+              if (!immersiveCover && (!dense || video))
+                context.trackAuthor(track),
             ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -465,6 +486,8 @@ class _NowPlayingStage extends StatelessWidget {
     required this.showcase,
     required this.dense,
     required this.showAuthor,
+    required this.immersivePlayer,
+    required this.coverCanToggle,
   });
 
   final Track track;
@@ -472,6 +495,8 @@ class _NowPlayingStage extends StatelessWidget {
   final bool showcase;
   final bool dense;
   final bool showAuthor;
+  final PlayerController? immersivePlayer;
+  final bool coverCanToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -487,6 +512,52 @@ class _NowPlayingStage extends StatelessWidget {
         ),
       ],
     ];
+    if (immersivePlayer case final player?) {
+      final image = LayoutBuilder(
+        builder: (context, constraints) => ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: constraints.maxWidth.clamp(160.0, 480.0),
+            ),
+            child: Image(
+              key: const ValueKey('immersive-source-cover'),
+              image: ArtworkScope.maybeOf(
+                context,
+              )!.image(track.cover!, pixels: 512),
+              width: constraints.maxWidth,
+              fit: BoxFit.contain,
+              semanticLabel: context.l10n.coverImage,
+              errorBuilder: (context, error, stack) => SizedBox(
+                height: 110,
+                child: Center(child: Text(context.l10n.artworkUnavailable)),
+              ),
+            ),
+          ),
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (coverCanToggle)
+            CoverPlaybackButton(player: player, child: image)
+          else
+            image,
+          const SizedBox(height: 12),
+          Text(
+            context.trackTitle(track),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          Text(
+            context.trackAuthor(track),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      );
+    }
     return TideStage(
       padding: dense ? const EdgeInsets.all(14) : null,
       child: dense

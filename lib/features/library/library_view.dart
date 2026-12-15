@@ -60,26 +60,29 @@ class LibraryView extends StatelessWidget {
                           style: Theme.of(context).textTheme.headlineSmall,
                         ),
                       ),
-                      Flexible(
-                        child: FilledButton.tonalIcon(
-                          onPressed: () async {
-                            final name = await askName(
-                              context,
-                              context.l10n.createAlbum,
-                            );
-                            if (name != null && context.mounted) {
-                              await perform(context, () async {
-                                await library.create(
-                                  name.trim().isEmpty
-                                      ? context.l10n.untitledAlbum
-                                      : name,
-                                );
-                                onAlbumOpened?.call();
-                              });
-                            }
-                          },
-                          icon: const Icon(Icons.add),
-                          label: Text(context.l10n.newAlbum),
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FilledButton.tonalIcon(
+                            onPressed: () async {
+                              final name = await askName(
+                                context,
+                                context.l10n.createAlbum,
+                              );
+                              if (name != null && context.mounted) {
+                                await perform(context, () async {
+                                  await library.create(
+                                    name.trim().isEmpty
+                                        ? context.l10n.untitledAlbum
+                                        : name,
+                                  );
+                                  onAlbumOpened?.call();
+                                });
+                              }
+                            },
+                            icon: const Icon(Icons.add),
+                            label: Text(context.l10n.newAlbum),
+                          ),
                         ),
                       ),
                     ],
@@ -248,6 +251,7 @@ class _AlbumViewState extends State<AlbumView> {
           MediaQuery.textScalerOf(context).scale(1) >= 1.8;
       final header = Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (library.syncingSource)
             LinearProgressIndicator(
@@ -363,7 +367,8 @@ class _AlbumViewState extends State<AlbumView> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (!compactLargeText)
+                if (!compactLargeText &&
+                    MediaQuery.sizeOf(context).width >= 600)
                   AlbumArtwork(cover: album.artwork, size: 56),
                 FilledButton.icon(
                   onPressed: album.tracks.isEmpty || player.loading
@@ -462,7 +467,19 @@ class _AlbumViewState extends State<AlbumView> {
             ? null
             : () => perform(context, () => player.startAlbum(album, at: index));
         final selected = _selected.contains(track.id);
+        final compact = !gallery && MediaQuery.sizeOf(context).width < 600;
+        final playButton = IconButton(
+          tooltip: context.l10n.playTrack(context.trackTitle(track)),
+          onPressed: play,
+          style: compact
+              ? IconButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                )
+              : null,
+          icon: const Icon(Icons.play_arrow_rounded),
+        );
         return MediaTile(
+          coverAction: compact && !_bulkMode ? playButton : null,
           key: gallery ? ValueKey(track.id) : null,
           title: context.trackTitle(track),
           cover: track.cover,
@@ -484,11 +501,7 @@ class _AlbumViewState extends State<AlbumView> {
               : null,
           actions: [
             if (!_bulkMode) ...[
-              IconButton(
-                tooltip: context.l10n.playTrack(context.trackTitle(track)),
-                onPressed: play,
-                icon: const Icon(Icons.play_arrow_rounded),
-              ),
+              if (!compact) playButton,
               LikeButton(library: library, track: track),
               PopupMenuButton<String>(
                 tooltip: context.l10n.chapterOptions,

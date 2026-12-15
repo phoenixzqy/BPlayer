@@ -8,7 +8,6 @@ import '../../l10n/l10n.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/media_tiles.dart';
 import '../../shared/widgets/scroll_pagination.dart';
-import '../player/playback_mode_button.dart';
 import 'history_controller.dart';
 
 class HistoryView extends StatefulWidget {
@@ -60,7 +59,7 @@ class _HistoryViewState extends State<HistoryView> {
   }
 
   String _date(DateTime date) =>
-      DateFormat.yMMMd(context.l10n.localeName).add_jm().format(date.toLocal());
+      DateFormat('yyyy-MM-dd HH:mm', 'en_US').format(date.toLocal());
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +188,8 @@ class _HistoryViewState extends State<HistoryView> {
     required String title,
     required CoverUri? cover,
     required List<Widget> details,
-    required List<Widget> actions,
+    required VoidCallback? resume,
+    required VoidCallback? remove,
   }) => MediaTile(
     cover: cover,
     title: title,
@@ -197,7 +197,12 @@ class _HistoryViewState extends State<HistoryView> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: details,
     ),
-    actions: actions,
+    onOpen: resume,
+    cornerAction: IconButton.filledTonal(
+      tooltip: context.l10n.removeHistory,
+      onPressed: remove,
+      icon: const Icon(Icons.delete_outline),
+    ),
   );
 
   Widget _albumCard(HistoryController history, AlbumHistoryEntry entry) =>
@@ -209,33 +214,24 @@ class _HistoryViewState extends State<HistoryView> {
             ? context.l10n.untitledAlbum
             : entry.albumTitle,
         details: [
-          Text(context.l10n.historyChapter(context.trackTitle(entry.track))),
+          Text(
+            context.l10n.historyChapter(context.trackTitle(entry.track)),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           Text(context.l10n.resumeAt(clock(entry.position))),
-          Text(context.l10n.lastListened(_date(entry.lastPlayedAt))),
+          Text(
+            _date(entry.lastPlayedAt),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           if (!entry.canResume) Text(context.l10n.chapterUnavailable),
         ],
-        actions: [
-          FilledButton.tonalIcon(
-            onPressed:
-                history.loading || history.player.loading || !entry.canResume
-                ? null
-                : () => history.resumeAlbum(entry),
-            icon: const Icon(Icons.play_arrow),
-            label: Text(context.l10n.resumeListening),
-          ),
-          PlaybackModeButton(
-            value: entry.mode,
-            enabled: !history.loading && !history.player.loading,
-            onChanged: (mode) => history.setMode(entry, mode),
-          ),
-          IconButton(
-            tooltip: context.l10n.removeHistory,
-            onPressed: history.loading
-                ? null
-                : () => history.removeAlbum(entry.albumId),
-            icon: const Icon(Icons.delete_outline),
-          ),
-        ],
+        resume: history.loading || history.player.loading || !entry.canResume
+            ? null
+            : () => history.resumeAlbum(entry),
+        remove: history.loading
+            ? null
+            : () => history.removeAlbum(entry.albumId),
       );
 
   Widget _timelineCard(HistoryController history, PlaybackHistoryEntry entry) =>
@@ -244,23 +240,14 @@ class _HistoryViewState extends State<HistoryView> {
         title: context.trackTitle(entry.track),
         details: [
           Text(context.l10n.resumeAt(clock(entry.position))),
-          Text(context.l10n.lastListened(_date(entry.playedAt))),
-        ],
-        actions: [
-          FilledButton.tonalIcon(
-            onPressed: history.loading || history.player.loading
-                ? null
-                : () => history.replay(entry),
-            icon: const Icon(Icons.play_arrow),
-            label: Text(context.l10n.resumeListening),
-          ),
-          IconButton(
-            tooltip: context.l10n.removeHistory,
-            onPressed: history.loading
-                ? null
-                : () => history.removeTimeline(entry.id),
-            icon: const Icon(Icons.delete_outline),
+          Text(
+            _date(entry.playedAt),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
+        resume: history.loading || history.player.loading
+            ? null
+            : () => history.replay(entry),
+        remove: history.loading ? null : () => history.removeTimeline(entry.id),
       );
 }

@@ -53,18 +53,29 @@ class MediaRows extends StatelessWidget {
     IndexedWidgetBuilder builder,
   ) => Padding(
     padding: const EdgeInsets.only(bottom: gap),
-    child: Row(
-      spacing: gap,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var column = 0; column < columns; column++)
-          Expanded(
-            child: index * columns + column < count
-                ? builder(context, index * columns + column)
-                : const SizedBox.shrink(),
+    child: columns == 1
+        ? builder(context, index)
+        : Table(
+            defaultVerticalAlignment:
+                TableCellVerticalAlignment.intrinsicHeight,
+            columnWidths: {
+              for (var column = 1; column < columns; column++)
+                column * 2 - 1: const FixedColumnWidth(gap),
+            },
+            children: [
+              TableRow(
+                children: [
+                  for (var column = 0; column < columns; column++) ...[
+                    if (column > 0) const SizedBox.shrink(),
+                    if (index * columns + column < count)
+                      builder(context, index * columns + column)
+                    else
+                      const SizedBox.shrink(),
+                  ],
+                ],
+              ),
+            ],
           ),
-      ],
-    ),
   );
 
   @override
@@ -96,6 +107,8 @@ class MediaTile extends StatelessWidget {
     this.onOpen,
     this.selected = false,
     this.selectionControl,
+    this.coverAction,
+    this.cornerAction,
     this.actions = const [],
   });
 
@@ -107,6 +120,8 @@ class MediaTile extends StatelessWidget {
   final VoidCallback? onOpen;
   final bool selected;
   final Widget? selectionControl;
+  final Widget? coverAction;
+  final Widget? cornerAction;
   final List<Widget> actions;
 
   @override
@@ -125,12 +140,18 @@ class MediaTile extends StatelessWidget {
             ? (coverWidth / 1.65).clamp(92.0, 160.0)
             : (coverWidth / 1.45).clamp(88.0, 120.0);
         final artwork = Stack(
+          fit: stacked ? StackFit.loose : StackFit.expand,
           alignment: AlignmentDirectional.bottomEnd,
           children: [
             AlbumArtwork(cover: cover, width: coverWidth, size: coverHeight),
+            if (cornerAction != null)
+              PositionedDirectional(end: 4, top: 4, child: cornerAction!),
+            if (coverAction != null)
+              PositionedDirectional(start: 0, top: 0, child: coverAction!),
             if (duration case final label?)
-              Padding(
-                padding: const EdgeInsets.all(6),
+              PositionedDirectional(
+                bottom: 6,
+                end: 6,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: colors.inverseSurface,
@@ -151,23 +172,39 @@ class MediaTile extends StatelessWidget {
           ],
         );
         final body = Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  title,
+                  maxLines: stacked || actions.isEmpty ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-              ?subtitle,
-              ?details,
+              if (subtitle != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: subtitle,
+                ),
+              if (details != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: details,
+                ),
+              if (stacked && constraints.hasTightHeight) const Spacer(),
               if (selectionControl != null || actions.isNotEmpty)
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [?selectionControl, ...actions],
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [?selectionControl, ...actions],
+                  ),
                 ),
             ],
           ),
@@ -190,15 +227,41 @@ class MediaTile extends StatelessWidget {
               child: stacked
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [artwork, body],
+                      children: [
+                        artwork,
+                        if (constraints.hasTightHeight)
+                          Expanded(child: body)
+                        else
+                          body,
+                      ],
                     )
                   : Padding(
                       padding: const EdgeInsets.all(7),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                      child: Stack(
+                        alignment: AlignmentDirectional.centerStart,
                         children: [
-                          artwork,
-                          Expanded(child: body),
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: coverWidth,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: coverHeight,
+                              ),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                heightFactor: 1,
+                                child: body,
+                              ),
+                            ),
+                          ),
+                          PositionedDirectional(
+                            start: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: coverWidth,
+                            child: artwork,
+                          ),
                         ],
                       ),
                     ),

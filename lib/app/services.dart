@@ -9,6 +9,8 @@ import 'package:sqflite/sqflite.dart' as mobile;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/contracts.dart';
+import '../core/app_update.dart';
+import '../infrastructure/app_updates.dart';
 import '../features/diagnostics/diagnostics_controller.dart';
 import '../infrastructure/diagnostics/local_diagnostics.dart';
 import '../infrastructure/diagnostics/system_diagnostic_clipboard.dart';
@@ -67,8 +69,10 @@ class AppServices {
     this.backup,
     this.ownsSession = true,
     this.diagnostics,
+    this.updates,
   }) : settings = settings ?? SettingsController();
   final DiagnosticsController? diagnostics;
+  final UpdateService? updates;
   final SettingsController settings;
   final HistoryController? history;
   final LibraryController library;
@@ -277,9 +281,18 @@ class AppServices {
       () => lookupAppLocalizations(activeSettings.locale).likeAlbum,
     );
     return AppServices(
+      updates: demoCatalog == null ? const PublishedUpdates() : null,
       library: library,
       player: player,
-      discovery: DiscoveryController(live: catalog, demo: demoCatalog),
+      discovery: DiscoveryController(
+        live: catalog,
+        demo: demoCatalog,
+        store: owner == null
+            ? null
+            : FilePreferences(
+                File(p.join(directory.path, 'language.preference')),
+              ),
+      ),
       downloads: downloads,
       session: session,
       ownsSession: accountSession == null,

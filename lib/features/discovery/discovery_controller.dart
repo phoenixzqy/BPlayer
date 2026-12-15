@@ -17,14 +17,24 @@ typedef _SearchState = ({
 });
 
 class DiscoveryController extends ChangeNotifier {
-  DiscoveryController({required this.live, this.demo, DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  DiscoveryController({
+    required this.live,
+    this.demo,
+    this.store,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
   final Catalog live;
+  final CategoryStore? store;
+  DiscoveryCategory category = DiscoveryCategory.recommended;
+  (bool, String, DiscoveryCategory?) _source(String keyword) =>
+      (useDemo, keyword.toLowerCase(), keyword.isEmpty ? category : null);
   final Catalog? demo;
   final DateTime Function() _now;
   static const _cacheLifetime = Duration(minutes: 5);
-  final _searchCache = <(bool, String, DiscoveryMode), _SearchState>{};
-  final _videoPages = <(bool, String, int), (DateTime, SearchPage)>{};
+  final _searchCache =
+      <((bool, String, DiscoveryCategory?), DiscoveryMode), _SearchState>{};
+  final _videoPages =
+      <((bool, String, DiscoveryCategory?), int), (DateTime, SearchPage)>{};
   bool get canUseDemo => demo != null;
   bool useDemo = false;
   DiscoveryMode mode = DiscoveryMode.videos;
@@ -51,6 +61,56 @@ class DiscoveryController extends ChangeNotifier {
   bool get canBrowseCollections =>
       _catalog is RelatedCollectionCatalog || _catalog is CollectionCatalog;
   String get query => _query;
+  bool get supportsFeed => _catalog is DiscoveryFeed;
+  bool _activated = false;
+  List<String> keywords = const [];
+  AppMessage? keywordFailure;
+  bool loadingKeywords = false;
+  int _generation = 0;
+
+  Future<void> activate() async {
+    if (_disposed || _activated || !supportsFeed) return;
+    _activated = true;
+    if (!busy && _query.isEmpty && preview.isEmpty && !searched) {
+      await _run(() async {
+        category = await store?.readCategory() ?? DiscoveryCategory.recommended;
+        if (!_disposed) await _search('', more: false);
+      });
+    }
+  }
+
+  Future<void> selectCategory(DiscoveryCategory value) async {
+    if (!supportsFeed || busy || _disposed) return;
+    await _run(() async {
+      if (category != value) await store?.writeCategory(value);
+      if (_disposed) return;
+      category = value;
+      await _search('', more: false);
+    });
+  }
+
+  Future<void> loadKeywords() async {
+    if (_disposed || loadingKeywords || !supportsFeed) return;
+    final generation = _generation;
+    loadingKeywords = true;
+    keywordFailure = null;
+    notifyListeners();
+    try {
+      final words = await (_catalog as DiscoveryFeed).trendingKeywords();
+      if (!_disposed && generation == _generation) keywords = words;
+    } catch (error) {
+      if (!_disposed && generation == _generation) {
+        keywordFailure = error is AppFailure
+            ? error.presentation
+            : const AppMessage(MessageKey.providerUnavailable);
+      }
+    } finally {
+      if (!_disposed && generation == _generation) {
+        loadingKeywords = false;
+        notifyListeners();
+      }
+    }
+  }
 
   void setMode(DiscoveryMode value) {
     if (busy || (value == DiscoveryMode.collections && !canBrowseCollections)) {
@@ -92,6 +152,11 @@ class DiscoveryController extends ChangeNotifier {
   void provider(bool demo) {
     if (busy || (demo && !canUseDemo)) return;
     useDemo = demo;
+    _generation++;
+    _activated = false;
+    keywords = const [];
+    keywordFailure = null;
+    loadingKeywords = false;
     mode = DiscoveryMode.videos;
     _query = '';
     _reset();
@@ -128,8 +193,8 @@ class DiscoveryController extends ChangeNotifier {
     final now = _now();
     _searchCache.removeWhere((_, value) => !value.expires.isAfter(now));
     final keyword = more ? _query : query.trim();
-    if (keyword.isEmpty) return;
-    final key = (useDemo, keyword.toLowerCase(), mode);
+    if (keyword.isEmpty && !supportsFeed) return;
+    final key = (_source(keyword), mode);
     final cached = _searchCache.remove(key);
     if (cached != null) _searchCache[key] = cached;
     if (!more) {
@@ -148,8 +213,12 @@ class DiscoveryController extends ChangeNotifier {
       final catalog = _catalog;
       final CollectionPage page;
       if (catalog is RelatedCollectionCatalog) {
-        final videos = await _videoPage(keyword, (_page - 1) ~/ 4 + 1);
-        final offset = ((_page - 1) % 4) * 5;
+        final batches =
+            keyword.isEmpty && category == DiscoveryCategory.recommended
+            ? 2
+            : 4;
+        final videos = await _videoPage(keyword, (_page - 1) ~/ batches + 1);
+        final offset = ((_page - 1) % batches) * 5;
         final found = <CatalogCollection>[];
         for (final track in videos.tracks.skip(offset).take(5)) {
           if (_disposed) return;
@@ -162,7 +231,7 @@ class DiscoveryController extends ChangeNotifier {
           hasMore: videos.tracks.length > offset + 5 || videos.hasMore,
         );
         if (videos.tracks.length <= offset + 5) {
-          _page = ((_page - 1) ~/ 4 + 1) * 4;
+          _page = ((_page - 1) ~/ batches + 1) * batches;
         }
       } else if (catalog is CollectionCatalog) {
         page = await (catalog as CollectionCatalog).collections(
@@ -202,13 +271,15 @@ class DiscoveryController extends ChangeNotifier {
   }
 
   Future<SearchPage> _videoPage(String keyword, int page) async {
-    final key = (useDemo, keyword.toLowerCase(), page);
+    final key = (_source(keyword), page);
     final cached = _videoPages.remove(key);
     if (cached != null && cached.$1.isAfter(_now())) {
       _videoPages[key] = cached;
       return cached.$2;
     }
-    final result = await _catalog.search(keyword, page: page);
+    final result = keyword.isEmpty
+        ? await (_catalog as DiscoveryFeed).recommendations(page, category)
+        : await _catalog.search(keyword, page: page);
     _videoPages[key] = (_now().add(_cacheLifetime), result);
     if (_videoPages.length > 48) _videoPages.remove(_videoPages.keys.first);
     return result;

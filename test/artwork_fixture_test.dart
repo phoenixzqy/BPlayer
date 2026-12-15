@@ -68,7 +68,14 @@ void main() {
           expect(find.text('QUEUE · 58 chapters'), findsOneWidget);
         }
         expect(find.byType(Banner), findsOneWidget);
-        expect(find.byType(AlbumArtwork), findsWidgets);
+        if (surface == 'player' && size.width < 600) {
+          expect(
+            find.byKey(const ValueKey('immersive-source-cover')),
+            findsOneWidget,
+          );
+        } else {
+          expect(find.byType(AlbumArtwork), findsWidgets);
+        }
         expect(
           tester
               .widgetList<RawImage>(find.byType(RawImage))

@@ -172,6 +172,56 @@ class PagedVideoFixture extends DiscoveryFixture {
 }
 
 void main() {
+  test('recommended videos page independently from hot searches', () async {
+    final adapter = FixtureAdapter((request) {
+      if (request.uri.path.endsWith('/square')) {
+        return response({
+          'trending': {
+            'list': [
+              {'keyword': 'Music'},
+              {'keyword': 'Music'},
+            ],
+          },
+        });
+      }
+      final page = int.parse(request.uri.queryParameters['fresh_idx']!);
+      expect(request.uri.queryParameters['fresh_idx_1h'], '$page');
+      return response({
+        'item': [
+          {'goto': 'ad'},
+          {
+            'goto': 'av',
+            'bvid': page == 1 ? bv : 'BV1xx411c7mE',
+            'title': 'Music $page',
+            'owner': {'mid': 42, 'name': 'Reader'},
+            'duration': 74,
+            'stat': {'view': 30, 'danmaku': 4},
+          },
+        ],
+      });
+    });
+    final api = BilibiliApi(Dio()..httpClientAdapter = adapter);
+    final controller = DiscoveryController(
+      live: BilibiliCatalog(api, WbiSigner(api)),
+    );
+    addTearDown(controller.dispose);
+    await controller.activate();
+    await controller.activate();
+    expect(controller.keywords, isEmpty);
+    expect(adapter.requests, hasLength(1));
+    await controller.loadKeywords();
+    expect(controller.keywords, ['Music']);
+    expect(controller.results.single.duration, const Duration(seconds: 74));
+    expect(controller.results.single.popularity?.plays, 30);
+    expect(controller.results.single.creatorId, '42');
+    expect(controller.hasMore, isTrue);
+    await controller.search('', more: true);
+    expect(controller.results.map((item) => item.title), [
+      'Music 1',
+      'Music 2',
+    ]);
+    expect(adapter.requests, hasLength(3));
+  });
   for (final sparse in [false, true]) {
     testWidgets('scroll appends video results once, sparse: $sparse', (
       tester,
@@ -421,11 +471,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Popular reader'), findsOneWidget);
-    expect(find.text('62:03 long'), findsOneWidget);
-    expect(find.textContaining('plays'), findsOneWidget);
-    expect(find.textContaining('favorites'), findsOneWidget);
-    expect(find.textContaining('danmaku'), findsOneWidget);
-    expect(find.textContaining('comments'), findsOneWidget);
+    expect(find.text('62:03'), findsOneWidget);
+    for (final metric in ['plays', 'favorites', 'danmaku', 'comments']) {
+      expect(find.byTooltip(RegExp(metric)), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 

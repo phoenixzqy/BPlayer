@@ -313,7 +313,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Following'));
+    await tester.tap(find.byKey(const ValueKey('discovery-following-tab')));
     await tester.pumpAndSettle();
     for (final size in [
       const Size(3440, 1440),
@@ -365,16 +365,16 @@ void main() {
       expect(shell.center.dx, closeTo(width / 2, 0.1));
       expect(
         tester.getSize(find.byType(LibraryView)).width,
-        lessThanOrEqualTo(1000),
+        lessThanOrEqualTo(1050),
       );
       final rail = tester.getRect(find.byType(TideNavigationRail));
       final player = tester.getRect(find.byType(PlayerView));
       expect(rail.left, greaterThanOrEqualTo(shell.left));
       expect(player.right, lessThanOrEqualTo(shell.right));
-      expect(player.width, greaterThanOrEqualTo(440));
-      expect(player.width, lessThanOrEqualTo(640));
-      expect(player.left - rail.right, 12);
-      expect(tester.getRect(find.byType(LibraryView)).left - player.right, 12);
+      expect(player.width, closeTo(1488 * .24, .1));
+      final library = tester.getRect(find.byType(LibraryView));
+      expect(library.left - rail.right, 12);
+      expect(player.left - library.right, 12);
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());

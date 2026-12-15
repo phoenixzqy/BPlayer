@@ -14,6 +14,7 @@ import 'bilibili_media.dart';
 class BilibiliCatalog
     implements
         Catalog,
+        DiscoveryFeed,
         PlaybackResolver,
         ModePlaybackResolver,
         AuthorizedAudioDownloadResolver,
@@ -27,6 +28,8 @@ class BilibiliCatalog
       .replaceAll(RegExp(r'<[^>]*>'), '')
       .replaceAll('&amp;', '&')
       .replaceAll('&quot;', '"')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
       .replaceAll('&#39;', "'");
 
   static int? _count(Object? value) {
@@ -35,6 +38,7 @@ class BilibiliCatalog
   }
 
   static Duration _searchDuration(Object? value) {
+    if (value is int && value >= 0) return Duration(seconds: value);
     if (value is! String) return Duration.zero;
     final parts = value.split(':');
     if (parts.length < 2 || parts.length > 3) return Duration.zero;
@@ -121,7 +125,80 @@ class BilibiliCatalog
   }
 
   @override
-  Future<SearchPage> search(String query, {int page = 1}) async {
+  Future<SearchPage> recommendations(
+    int page,
+    DiscoveryCategory category,
+  ) async {
+    final topic = switch (category) {
+      DiscoveryCategory.recommended => null,
+      DiscoveryCategory.novels => ('有声小说', null),
+      DiscoveryCategory.music => ('音乐', 3),
+      DiscoveryCategory.film => ('影视解说', 181),
+      DiscoveryCategory.crosstalk => ('相声', null),
+      DiscoveryCategory.storytelling => ('评书', null),
+      DiscoveryCategory.podcasts => ('播客', null),
+      DiscoveryCategory.history => ('历史故事', null),
+      DiscoveryCategory.knowledge => ('科普', 36),
+      DiscoveryCategory.sleep => ('助眠', null),
+    };
+    if (topic != null) return _search(topic.$1, page, region: topic.$2);
+    if (page < 1 || page > 50) {
+      throw const AppFailure.localized(MessageKey.searchLimit);
+    }
+    final response = await api.get(
+      '/x/web-interface/wbi/index/top/feed/rcmd',
+      query: {'ps': 10, 'fresh_idx': page, 'fresh_idx_1h': page},
+    );
+    final items = response['item'];
+    if (items is! List) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    final videos = <Track>[];
+    for (final item in items.take(10)) {
+      if (item is! Map || item['goto'] != 'av') continue;
+      final stats = item['stat'];
+      if (item['title'] is! String || item['owner'] is! Map) {
+        throw const AppFailure.localized(MessageKey.unexpectedResponse);
+      }
+      videos.add(
+        _summary({
+          ...item,
+          if (stats is Map) ...{
+            'play': stats['view'],
+            'video_review': stats['danmaku'],
+          },
+        }, includeSearchMetadata: true),
+      );
+    }
+    return SearchPage(videos, hasMore: items.isNotEmpty && page < 50);
+  }
+
+  @override
+  Future<List<String>> trendingKeywords() async {
+    final response = await api.get(
+      '/x/web-interface/wbi/search/square',
+      query: {'limit': 10},
+    );
+    final trending = response['trending'];
+    if (trending is! Map || trending['list'] is! List) {
+      throw const AppFailure.localized(MessageKey.unexpectedResponse);
+    }
+    return (trending['list'] as List)
+        .whereType<Map>()
+        .map((item) => item['keyword'])
+        .whereType<String>()
+        .map((word) => word.trim())
+        .where((word) => word.isNotEmpty && word.length <= 100)
+        .toSet()
+        .take(10)
+        .toList();
+  }
+
+  @override
+  Future<SearchPage> search(String query, {int page = 1}) =>
+      _search(query, page);
+
+  Future<SearchPage> _search(String query, int page, {int? region}) async {
     if (query.trim().isEmpty) return const SearchPage([]);
     if (page < 1 || page > 25) {
       throw const AppFailure.localized(MessageKey.searchLimit);
@@ -131,6 +208,7 @@ class BilibiliCatalog
       query: await signer.sign({
         'search_type': 'video',
         'keyword': query.trim(),
+        'tids': ?region,
         'page': page,
         'page_size': 20,
       }),
