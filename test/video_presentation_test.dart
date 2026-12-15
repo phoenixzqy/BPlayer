@@ -32,7 +32,7 @@ void main() {
       final output = MediaKitVideoOutput(_UnusedEngine());
       expect(output.supportsRotationLock, isFalse);
       await output.enterFullscreen();
-      await output.setRotationLock(true, landscape: true);
+      await output.setFullscreenOrientation(landscape: true);
       expect(calls, ['Utils.EnterNativeFullscreen']);
       await output.exitFullscreen();
       expect(calls, [

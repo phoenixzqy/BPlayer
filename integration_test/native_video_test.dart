@@ -180,6 +180,26 @@ void main() {
         );
         await pumpNativeOperation(tester, player.play());
         await _waitForPosition(player, const Duration(seconds: 5));
+        final fullscreen = find.byKey(const ValueKey('video-fullscreen'));
+        await tester.ensureVisible(fullscreen);
+        await tester.pump();
+        await tester.tap(fullscreen);
+        await tester.pumpAndSettle();
+        expect(player.videoFullscreen.value, isTrue);
+        await tester.tap(find.byKey(const ValueKey('video-exit-fullscreen')));
+        await tester.pumpAndSettle();
+        expect(player.videoFullscreen.value, isFalse);
+        expect(player.isPlaying, isTrue);
+        await _waitForPosition(
+          player,
+          player.position.value + const Duration(seconds: 1),
+        );
+        expect(await native.getProperty('video-sync'), 'audio');
+        expect(await native.getProperty('hr-seek-framedrop'), 'yes');
+        expect(
+          double.parse(await native.getProperty('avsync')).abs(),
+          lessThan(0.2),
+        );
         expect(
           int.tryParse(await native.getProperty('audio-params/samplerate')),
           greaterThan(0),
@@ -206,6 +226,10 @@ void main() {
         expect(player.isPlaying, isFalse);
         await pumpNativeOperation(tester, player.play());
         await _waitForPosition(player, const Duration(seconds: 18));
+        expect(
+          double.parse(await native.getProperty('avsync')).abs(),
+          lessThan(0.2),
+        );
         await pumpNativeOperation(tester, player.next());
         expect(player.errorMessage, isNull, reason: '$nativeErrors');
         expect(player.current!.id, 'native-video-next');

@@ -52,7 +52,9 @@ class FakeVideoOutput implements VideoOutput {
   int enters = 0;
   int exits = 0;
   int? surfacesAtEnter;
-  final locks = <bool>[];
+  final orientations = <bool>[];
+  @override
+  final ValueNotifier<Rect?> displayBounds = ValueNotifier<Rect?>(null);
   @override
   bool get supportsRotationLock => true;
   @override
@@ -67,8 +69,8 @@ class FakeVideoOutput implements VideoOutput {
   @override
   Future<void> exitFullscreen() async => exits++;
   @override
-  Future<void> setRotationLock(bool locked, {required bool landscape}) async =>
-      locks.add(locked);
+  Future<void> setFullscreenOrientation({required bool landscape}) async =>
+      orientations.add(landscape);
 }
 
 class _FakeSurface extends StatefulWidget {

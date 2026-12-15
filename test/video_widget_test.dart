@@ -119,7 +119,7 @@ void main() {
           expect(tester.takeException(), isNull);
           await tester.tap(find.byKey(const ValueKey('video-rotation-lock')));
           await tester.pumpAndSettle();
-          expect(output.locks, [true]);
+          expect(find.byIcon(Icons.screen_lock_rotation), findsOneWidget);
           final playRect = tester.getRect(
             find.byKey(const ValueKey('video-toggle')),
           );

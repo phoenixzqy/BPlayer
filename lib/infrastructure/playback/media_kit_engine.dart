@@ -164,6 +164,10 @@ class MediaKitEngine implements AudioEngine, VideoPlaybackEngine {
       videoController.value = controller;
       WidgetsBinding.instance.ensureVisualUpdate();
       await controller.platform.future.timeout(_operationTimeout);
+      final native = player.platform as NativePlayer;
+      await native.setProperty('video-sync', 'audio');
+      await native.setProperty('framedrop', 'vo');
+      await native.setProperty('hr-seek-framedrop', 'yes');
     }
     await player.setVideoTrack(
       mode == MediaMode.video ? VideoTrack.auto() : VideoTrack.no(),

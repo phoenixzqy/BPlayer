@@ -52,18 +52,17 @@ class MediaKitVideoOutput implements VideoOutput {
   });
 
   @override
-  Future<void> setRotationLock(bool locked, {required bool landscape}) =>
+  ValueNotifier<Rect?>? get displayBounds => engine.videoController.value?.rect;
+
+  @override
+  Future<void> setFullscreenOrientation({required bool landscape}) =>
       _presentation(() async {
         if (!supportsRotationLock) return;
-        await SystemChrome.setPreferredOrientations(
-          !locked
-              ? []
-              : [
-                  landscape
-                      ? DeviceOrientation.landscapeLeft
-                      : DeviceOrientation.portraitUp,
-                ],
-        );
+        await SystemChrome.setPreferredOrientations([
+          landscape
+              ? DeviceOrientation.landscapeLeft
+              : DeviceOrientation.portraitUp,
+        ]);
       });
 
   @override
@@ -73,7 +72,7 @@ class MediaKitVideoOutput implements VideoOutput {
       return;
     }
     try {
-      await SystemChrome.setPreferredOrientations([]);
+      await setFullscreenOrientation(landscape: false);
     } finally {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }

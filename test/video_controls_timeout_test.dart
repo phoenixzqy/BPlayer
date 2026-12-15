@@ -81,6 +81,49 @@ Future<void> _focusVolume(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('fullscreen follows valid video bounds until locked or closed', (
+    tester,
+  ) async {
+    final player = await _open(tester, const Size(390, 844));
+    final output = player.videoOutput! as FakeVideoOutput;
+    const wide = Rect.fromLTWH(0, 0, 1920, 1080);
+    const tall = Rect.fromLTWH(0, 0, 1080, 1920);
+    output.displayBounds.value = const Rect.fromLTWH(0, 0, 1, 1);
+    expect(output.orientations, isEmpty);
+    output.displayBounds.value = wide;
+    output.displayBounds.value = const Rect.fromLTWH(0, 0, 1280, 720);
+    output.displayBounds.value = tall;
+    expect(output.orientations, [true, false]);
+    final lock = find.byKey(const ValueKey('video-rotation-lock'));
+    await tester.tap(lock);
+    await tester.pumpAndSettle();
+    output.displayBounds.value = wide;
+    expect(output.orientations.last, isFalse);
+    await tester.tap(lock);
+    await tester.pumpAndSettle();
+    expect(output.orientations.last, isTrue);
+    await tester.tap(find.byKey(const ValueKey('video-exit-fullscreen')));
+    await tester.pumpAndSettle();
+    expect(output.exits, 1);
+    output.displayBounds.value = tall;
+    expect(output.orientations.last, isTrue);
+  });
+
+  testWidgets('small touch movement does not cancel a tap to reveal controls', (
+    tester,
+  ) async {
+    await _open(tester, const Size(390, 844));
+    await _expectTimeout(tester);
+    final touch = await tester.startGesture(const Offset(60, 300));
+    await touch.moveBy(const Offset(2, 1));
+    await tester.pump();
+    await touch.up();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byKey(_controls), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byKey(_controls), findsNothing);
+  });
+
   for (final size in const [
     Size(390, 844),
     Size(360, 800),

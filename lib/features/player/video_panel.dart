@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -239,6 +240,8 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
   final _speedMenuRouteSettings = RouteSettings();
   bool _speedMenuKeyboard = false;
   bool _locked = false;
+  bool? _landscape;
+  late final _bounds = widget.player.videoOutput!.displayBounds;
   bool _fill = false;
   bool _leaving = false;
   late ThemeData _fullscreenTheme;
@@ -252,6 +255,10 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onPresented();
+      if (widget.player.videoOutput!.supportsRotationLock) {
+        _bounds?.addListener(_followVideo);
+        _followVideo();
+      }
       _visibility.restartTimeout();
     });
   }
@@ -278,6 +285,9 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
 
   @override
   void dispose() {
+    if (widget.player.videoOutput!.supportsRotationLock) {
+      _bounds?.removeListener(_followVideo);
+    }
     HardwareKeyboard.instance.removeHandler(_observeKeyboard);
     _visibility.removeListener(_visibilityChanged);
     _visibility.dispose();
@@ -343,13 +353,30 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
     return KeyEventResult.ignored;
   }
 
-  Future<void> _rotation() async {
-    final value = !_locked;
-    await widget.player.videoOutput!.setRotationLock(
-      value,
-      landscape: MediaQuery.orientationOf(context) == Orientation.landscape,
+  void _followVideo() {
+    final bounds = _bounds?.value;
+    if (_locked ||
+        bounds == null ||
+        bounds.isEmpty ||
+        bounds.shortestSide <= 1) {
+      return;
+    }
+    final landscape = bounds.width > bounds.height;
+    if (_landscape == landscape) return;
+    _landscape = landscape;
+    unawaited(
+      perform(
+        context,
+        () => widget.player.videoOutput!.setFullscreenOrientation(
+          landscape: landscape,
+        ),
+      ),
     );
-    if (mounted) setState(() => _locked = value);
+  }
+
+  void _rotation() {
+    setState(() => _locked = !_locked);
+    if (!_locked) _followVideo();
   }
 
   Widget _controls(BuildContext context, BoxConstraints constraints) {
@@ -547,7 +574,7 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
                                 ? context.l10n.videoUnlockRotation
                                 : context.l10n.videoLockRotation,
                             onPressed: player.videoOutput!.supportsRotationLock
-                                ? () => perform(context, _rotation)
+                                ? _rotation
                                 : null,
                             icon: Icon(
                               _locked
@@ -714,7 +741,9 @@ class _FullscreenVideoState extends State<_FullscreenVideo> {
               onPointerUp: (event) => _visibility.pointerEnded(event.pointer),
               onPointerCancel: (event) =>
                   _visibility.pointerEnded(event.pointer),
-              onPointerMove: (_) => _visibility.show(),
+              onPointerMove: (event) {
+                if (event.kind == PointerDeviceKind.mouse) _visibility.show();
+              },
               child: LayoutBuilder(
                 builder: (context, constraints) => ListenableBuilder(
                   listenable: widget.player,

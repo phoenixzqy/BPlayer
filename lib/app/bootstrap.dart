@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -19,6 +22,11 @@ Future<void> launchBPlayer({
   WidgetsFlutterBinding.ensureInitialized();
   var settings = SettingsController();
   try {
+    if (Platform.isAndroid || Platform.isIOS) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    }
     final AppServices services;
     if (createServices == null) {
       final root = await getApplicationSupportDirectory();
