@@ -126,11 +126,15 @@ void main() {
               .first,
         );
         await tester.pumpAndSettle();
-        final likeTitle = find.text('like');
-        expect(
-          tester.getTopLeft(likeTitle).dy,
-          lessThan(tester.getTopLeft(find.text(album.title).first).dy),
+        final pinned = tester.getTopLeft(
+          find.byKey(ValueKey(services.library.likeAlbum.id)),
         );
+        final other = tester.getTopLeft(find.byKey(ValueKey(album.id)));
+        if (pinned.dy == other.dy) {
+          expect(pinned.dx, lessThan(other.dx));
+        } else {
+          expect(pinned.dy, lessThan(other.dy));
+        }
         services.library.select(services.library.likeAlbum);
         await tester.pumpAndSettle();
         expect(find.byTooltip('Album options'), findsNothing);

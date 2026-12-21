@@ -583,6 +583,7 @@ class _NowPlayingStage extends StatelessWidget {
           );
     if (videoPlayer case final player?) {
       return VideoPanel(
+        key: GlobalObjectKey(player),
         player: player,
         cover: image,
         initiallyFullscreen: initiallyFullscreen,
