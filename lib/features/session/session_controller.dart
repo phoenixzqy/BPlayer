@@ -105,6 +105,10 @@ class SessionController extends ChangeNotifier implements AccountScope {
       statusMessage = state == LoginState.expired
           ? const AppMessage(MessageKey.sessionExpired)
           : null;
+    } on SessionMaintenanceFailure catch (error) {
+      if (generation != _generation) return;
+      state = LoginState.signedIn;
+      statusMessage = error.message;
     } catch (error) {
       if (generation != _generation) return;
       state = LoginState.error;

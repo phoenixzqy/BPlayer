@@ -51,35 +51,51 @@ class BilibiliSession implements IdentifiedSessionGateway {
       api.clearCookies();
       return LoginState.signedOut;
     }
+    final Map<String, dynamic> saved;
     try {
-      final saved = jsonDecode(value) as Map;
+      saved = jsonDecode(value) as Map<String, dynamic>;
       api.restoreCookies((saved['cookies'] as List).cast<String>());
     } catch (_) {
       api.clearCookies();
       _accountId = null;
       rethrow;
     }
-    final Map<String, dynamic> nav;
+    Map<String, dynamic>? nav;
     try {
       nav = await api.get('/x/web-interface/nav');
     } on AppFailure catch (error) {
       if (generation != _generation) return LoginState.signedOut;
-      if (error.presentation.key != MessageKey.loginRequired) rethrow;
-      api.clearCookies();
-      _accountId = null;
-      return LoginState.expired;
+      final key = error.presentation.key;
+      if (key != MessageKey.loginRequired) {
+        final mid = saved['verified_mid'];
+        if ((key == MessageKey.networkFailed ||
+                key == MessageKey.providerUnavailable) &&
+            mid is int &&
+            mid > 0) {
+          _accountId = '$mid';
+          throw SessionMaintenanceFailure(error.presentation);
+        }
+        rethrow;
+      }
     }
     if (generation != _generation) return LoginState.signedOut;
-    if (nav['isLogin'] == true) {
+    if (nav != null && nav['isLogin'] == true) {
       // A malformed owner in an otherwise successful response is a protocol
       // failure, not a sign-out: keep the verified account until the session
       // is confirmed signed out or expired.
       final owner = _owner(nav);
+      if (saved['verified_mid'] != nav['mid']) {
+        saved['verified_mid'] = nav['mid'];
+        await _save(saved, generation);
+      }
       _accountId = owner;
       return LoginState.signedIn;
     }
     api.clearCookies();
     _accountId = null;
+    if (saved.remove('verified_mid') != null) {
+      await _save(saved, generation);
+    }
     return LoginState.expired;
   }
 
@@ -220,6 +236,7 @@ class BilibiliSession implements IdentifiedSessionGateway {
           final owner = _owner(await checked.get('/x/web-interface/nav'));
           _active(generation);
           await _save({
+            'verified_mid': int.parse(owner),
             'cookies': cookies,
             'refresh_token': data['refresh_token'],
           }, generation);
