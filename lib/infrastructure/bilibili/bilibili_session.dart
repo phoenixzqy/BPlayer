@@ -40,7 +40,7 @@ class BilibiliSession implements IdentifiedSessionGateway {
   @override
   Future<LoginState> restore() => _maintenance ?? _restore();
 
-  Future<LoginState> _restore() async {
+  Future<LoginState> _restore({bool persistOwner = false}) async {
     final generation = _generation;
     await _writes.idle;
     if (generation != _generation) return LoginState.signedOut;
@@ -84,7 +84,7 @@ class BilibiliSession implements IdentifiedSessionGateway {
       // failure, not a sign-out: keep the verified account until the session
       // is confirmed signed out or expired.
       final owner = _owner(nav);
-      if (saved['verified_mid'] != nav['mid']) {
+      if (persistOwner && saved['verified_mid'] != nav['mid']) {
         saved['verified_mid'] = nav['mid'];
         await _save(saved, generation);
       }
@@ -93,7 +93,7 @@ class BilibiliSession implements IdentifiedSessionGateway {
     }
     api.clearCookies();
     _accountId = null;
-    if (saved.remove('verified_mid') != null) {
+    if (persistOwner && saved.remove('verified_mid') != null) {
       await _save(saved, generation);
     }
     return LoginState.expired;
@@ -126,7 +126,7 @@ class BilibiliSession implements IdentifiedSessionGateway {
 
   Future<LoginState> _maintain() async {
     final generation = _generation;
-    final state = await _restore();
+    final state = await _restore(persistOwner: true);
     if (state != LoginState.signedIn || generation != _generation) return state;
     final value = await vault.read();
     if (value == null || generation != _generation) return LoginState.signedOut;

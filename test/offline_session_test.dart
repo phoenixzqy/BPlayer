@@ -61,6 +61,11 @@ void main() {
     code = -503;
     expect((await start()).accountId, '123');
     code = -101;
+    final stored = vault.value;
+    final probe = BilibiliSession(BilibiliApi(dio), vault);
+    expect(await probe.restore(), LoginState.expired);
+    expect(probe.accountId, isNull);
+    expect(vault.value, stored);
     expect((await start()).state, LoginState.expired);
     code = null;
     expect((await start()).accountId, isNull);
