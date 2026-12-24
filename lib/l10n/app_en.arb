@@ -114,6 +114,7 @@
   "themeSystem": "Follow device",
   "themeLight": "Light",
   "themeDark": "Dark",
+  "themeSunsetTide": "Sunset Tide",
   "carMode": "Simple car mode",
   "carModeEnter": "Enter simple car mode",
   "carModeExit": "Exit car mode",

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/media.dart';
+import '../core/preferences.dart';
 import '../features/discovery/discovery_hub.dart';
 import '../features/downloads/download_view.dart';
 import '../features/history/history_view.dart';
@@ -63,7 +64,9 @@ class BPlayerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       themeMode: themeMode ?? services.settings.themeMode,
       theme: playerTheme(Brightness.light),
-      darkTheme: playerTheme(Brightness.dark),
+      darkTheme: services.settings.brightness == AppBrightness.sunsetTide
+          ? sunsetTideTheme
+          : playerTheme(Brightness.dark),
       highContrastTheme: playerTheme(Brightness.light, highContrast: true),
       highContrastDarkTheme: playerTheme(Brightness.dark, highContrast: true),
       builder: (context, child) {

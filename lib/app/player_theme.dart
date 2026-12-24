@@ -1,18 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../shared/widgets/player_surfaces.dart';
+import '../shared/widgets/tide_surface.dart';
 import 'still_current_colors.dart';
+import 'sunset_tide_colors.dart';
 
 final _themes = <(Brightness, bool), ThemeData>{};
 
 ThemeData playerTheme(Brightness brightness, {bool highContrast = false}) =>
-    _themes.putIfAbsent((
-      brightness,
-      highContrast,
-    ), () => _buildTheme(brightness, highContrast));
+    _themes.putIfAbsent(
+      (brightness, highContrast),
+      () => _buildTheme(
+        stillCurrentColors(brightness, highContrast: highContrast),
+        highContrast,
+      ),
+    );
 
-ThemeData _buildTheme(Brightness brightness, bool highContrast) {
-  final scheme = stillCurrentColors(brightness, highContrast: highContrast);
+final sunsetTideTheme = _buildTheme(sunsetTideColors(), false).copyWith(
+  extensions: const [
+    TideBackdrop('assets/appearance/sunset-tide.jpg', Color(0xff041439)),
+  ],
+);
+
+ThemeData _buildTheme(ColorScheme scheme, bool highContrast) {
+  final brightness = scheme.brightness;
   final base = ThemeData(brightness: brightness, colorScheme: scheme);
   final rounded = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(PlayerStyle.radius),

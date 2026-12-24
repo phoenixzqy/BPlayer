@@ -20,7 +20,7 @@ class SettingsController extends ChangeNotifier {
   ThemeMode get themeMode => switch (brightness) {
     AppBrightness.system => ThemeMode.system,
     AppBrightness.light => ThemeMode.light,
-    AppBrightness.dark => ThemeMode.dark,
+    AppBrightness.dark || AppBrightness.sunsetTide => ThemeMode.dark,
   };
 
   Future<void> load() async {

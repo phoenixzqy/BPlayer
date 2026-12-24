@@ -3,7 +3,7 @@ abstract interface class PreferencesStore {
   Future<void> writeLanguage(String languageCode);
 }
 
-enum AppBrightness { system, light, dark }
+enum AppBrightness { system, light, dark, sunsetTide }
 
 enum MediaLayout { wideList, gallery }
 

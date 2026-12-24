@@ -362,6 +362,19 @@ void main() {
             language == 'en' ? AppBrightness.light : AppBrightness.dark,
           );
           expect(services.player.isPlaying, isTrue);
+          await tester.tap(find.byType(DropdownButtonFormField<AppBrightness>));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.text(language == 'en' ? 'Sunset Tide' : '暮潮').last,
+          );
+          await tester.pumpAndSettle();
+          expect(services.settings.brightness, AppBrightness.sunsetTide);
+          final colors = Theme.of(
+            tester.element(find.byType(SessionView)),
+          ).colorScheme;
+          expect(colors.surface, const Color(0xff041439));
+          expect(colors.tertiaryContainer, const Color(0xffff6249));
+          expect(services.player.isPlaying, isTrue);
           final layoutField = find.byType(DropdownButtonFormField<MediaLayout>);
           await tester.scrollUntilVisible(
             layoutField.hitTestable(),

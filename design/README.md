@@ -1,5 +1,17 @@
 # BPlayer UI design audit
 
+## For review: Night listening
+
+Open **15 / Night listening** in [BPlayer-UI.fig](BPlayer-UI.fig) or [view the comparison](Night-listening.png). These three 390 × 844 studies show the same chapter at 12:34. The optional **Sunset Tide** dark theme uses A’s palette and artwork with the existing player controls and layout. Still Current remains the default.
+
+![Three player studies: cover, sleep timer and chapter list](Night-listening.png)
+
+- **A — Sunset Tide:** A full-width dusk treatment of the existing tidal artwork meets a midnight blue (`#041439`) player. Coral (`#FF6249`) connects the elapsed track to the primary transport.
+- **B — Sleep Orbit:** A violet ring on ink (`#030A28`) replaces the cover while a sleep timer is active. The horizontal track still represents chapter progress.
+- **C — Chapter Deck:** A small cover leaves room for the current and next chapters on a raised blue surface (`#0E2452`). The waveform identifies the current chapter without relying on color.
+
+Review the default player first. The timer and chapter views could also open from A without changing the default. Titles and times are illustrative. [Lucide icon notices](Lucide-LICENSE.txt).
+
 Open [`BPlayer-UI.fig`](BPlayer-UI.fig) in OpenPencil and start on **00 / Start here**. The design documents the selected Still Current interface.
 
 ## B-Player logo concepts
@@ -10,7 +22,7 @@ Open **13 / B-Player logo concepts** in the `.fig` or see the [shortlist preview
 
 For the next Discover design review, open **14 / Discover list concepts** for five editable desktop/mobile pairs. These exploratory boards compare full-bleed posters, a cover gallery, a wide-cover list, a lead result, and a cover picker. They leave the baseline Discover boards unchanged and are not included in the audit count below.
 
-Still Current is the only redesign direction in the file. It extends the tidal artwork, mineral surfaces, coral transport accent, and frosted playback controls across the app. **03 / 潮汐 design system** shows the editable color variables and control patterns. Text and icons share a vertically centered control row; rail and bottom-nav items share a centered icon/label stack. Actions use targets of at least 48 logical pixels.
+Still Current remains the approved baseline. It extends the tidal artwork, mineral surfaces, coral transport accent, and frosted playback controls across the app. **03 / 潮汐 design system** shows the editable color variables and control patterns. Text and icons share a vertically centered control row; rail and bottom-nav items share a centered icon/label stack. Actions use targets of at least 48 logical pixels.
 
 The audit covers 32 baseline pairs plus 18 Cover gallery variants at 1280 × 800 desktop and 390 × 844 compact/mobile. Each review board has desktop on the left and compact on the right. The 10 exploratory screens on page 14 are preserved separately.
 

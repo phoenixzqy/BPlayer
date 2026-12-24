@@ -39,6 +39,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/appearance/still-current.webp
+    - assets/appearance/sunset-tide.jpg
     - assets/branding/undertow-symbol-light.png
     - assets/branding/undertow-symbol-dark.png
     - assets/branding/undertow-lockup-light.png

@@ -35,6 +35,21 @@ class TidePanel extends StatelessWidget {
   }
 }
 
+class TideBackdrop extends ThemeExtension<TideBackdrop> {
+  const TideBackdrop(this.asset, this.scrim);
+
+  final String asset;
+  final Color scrim;
+
+  @override
+  TideBackdrop copyWith({String? asset, Color? scrim}) =>
+      TideBackdrop(asset ?? this.asset, scrim ?? this.scrim);
+
+  @override
+  TideBackdrop lerp(TideBackdrop? other, double t) =>
+      other == null || t < .5 ? this : other;
+}
+
 class TideStage extends StatelessWidget {
   const TideStage({super.key, required this.child, this.padding});
 
@@ -44,29 +59,31 @@ class TideStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
+    final backdrop = Theme.of(context).extension<TideBackdrop>();
+    final scrim = backdrop?.scrim ?? const Color(0xff102824);
     return ClipRRect(
       borderRadius: BorderRadius.circular(PlayerStyle.radius),
       child: ColoredBox(
-        color: const Color(0xff122f2d),
+        color: backdrop?.scrim ?? const Color(0xff122f2d),
         child: Stack(
           children: [
             if (!highContrast)
               Positioned.fill(
                 child: Image.asset(
-                  'assets/appearance/still-current.webp',
+                  backdrop?.asset ?? 'assets/appearance/still-current.webp',
                   fit: BoxFit.cover,
                   excludeFromSemantics: true,
                   cacheWidth: 800,
                 ),
               ),
             if (!highContrast)
-              const Positioned.fill(
+              Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xe5102824), Color(0xaa102824)],
+                      colors: [scrim.withAlpha(0xe5), scrim.withAlpha(0xaa)],
                     ),
                   ),
                 ),

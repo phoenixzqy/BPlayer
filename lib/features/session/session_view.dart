@@ -142,6 +142,8 @@ class SessionView extends StatelessWidget {
                           AppBrightness.system => context.l10n.themeSystem,
                           AppBrightness.light => context.l10n.themeLight,
                           AppBrightness.dark => context.l10n.themeDark,
+                          AppBrightness.sunsetTide =>
+                            context.l10n.themeSunsetTide,
                         }),
                       ),
                   ],

@@ -1,0 +1,28 @@
+import 'package:flutter/material.dart';
+
+ColorScheme sunsetTideColors() => ColorScheme.fromSeed(
+  seedColor: const Color(0xff5469dc),
+  brightness: Brightness.dark,
+  primary: const Color(0xffff6249),
+  onPrimary: const Color(0xff030a28),
+  primaryContainer: const Color(0xff642c31),
+  onPrimaryContainer: const Color(0xffffded7),
+  secondary: const Color(0xffb7caff),
+  onSecondary: const Color(0xff041439),
+  secondaryContainer: const Color(0xff203d7b),
+  onSecondaryContainer: const Color(0xffeef3ff),
+  tertiary: const Color(0xffd4baff),
+  onTertiary: const Color(0xff25144a),
+  tertiaryContainer: const Color(0xffff6249),
+  onTertiaryContainer: const Color(0xff030a28),
+  surface: const Color(0xff041439),
+  surfaceContainerLowest: const Color(0xff030a28),
+  surfaceContainerLow: const Color(0xff0a1c43),
+  surfaceContainer: const Color(0xff0e2452),
+  surfaceContainerHigh: const Color(0xff182f61),
+  surfaceContainerHighest: const Color(0xff314572),
+  onSurface: const Color(0xfffafbff),
+  onSurfaceVariant: const Color(0xffb4c3e4),
+  outline: const Color(0xff96addd),
+  outlineVariant: const Color(0xff314572),
+);

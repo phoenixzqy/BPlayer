@@ -86,6 +86,10 @@ void main() {
       await third.load();
       expect(third.locale.languageCode, 'en');
       expect(third.themeMode, ThemeMode.light);
+      await third.setBrightness(AppBrightness.sunsetTide);
+      await restarted.load();
+      expect(restarted.brightness, AppBrightness.sunsetTide);
+      expect(restarted.themeMode, ThemeMode.dark);
       expect(await File('${file.path}.appearance.new').exists(), isFalse);
       await File('${file.path}.appearance').writeAsString('invalid');
       await third.load();
@@ -115,11 +119,12 @@ void main() {
 
   test('all theme content pairs meet WCAG normal-text contrast', () {
     for (final highContrast in [false, true]) {
-      for (final brightness in Brightness.values) {
-        final colors = playerTheme(
-          brightness,
-          highContrast: highContrast,
-        ).colorScheme;
+      for (final theme in [
+        for (final brightness in Brightness.values)
+          playerTheme(brightness, highContrast: highContrast),
+        if (!highContrast) sunsetTideTheme,
+      ]) {
+        final colors = theme.colorScheme;
         for (final pair in [
           (colors.primary, colors.onPrimary),
           (colors.primaryContainer, colors.onPrimaryContainer),
@@ -138,7 +143,7 @@ void main() {
           expect(
             (math.max(a, b) + .05) / (math.min(a, b) + .05),
             greaterThanOrEqualTo(4.5),
-            reason: '$brightness highContrast=$highContrast $pair',
+            reason: '${theme.brightness} highContrast=$highContrast $pair',
           );
         }
       }

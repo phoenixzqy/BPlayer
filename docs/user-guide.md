@@ -179,7 +179,9 @@ not bypass provider restrictions.
 ## Appearance, navigation, and car mode
 
 **Settings -> Appearance** lets you use the system brightness or choose light
-or dark for Still Current. Existing brightness preferences are kept; saved
+or dark for Still Current. Choose **Sunset Tide** for a separate dark theme
+with midnight blue surfaces and coral controls, independent of system brightness.
+Existing brightness preferences are kept; saved
 selections for the retired color palettes are no longer used.
 
 Navigation is Library, Discover, Offline, History, then Settings in compact and
