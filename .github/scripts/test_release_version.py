@@ -203,6 +203,14 @@ class ReleaseVersionTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_mac_runners_require_explicit_opt_in(self):
+        workflow = (Path(__file__).parents[1] / "workflows/release.yml").read_text()
+        self.assertRegex(workflow, r"      build_apple:\n(?:        .*\n)*        type: boolean\n        default: false")
+        self.assertEqual(workflow.count("runs-on: macos-"), 2)
+        for job in ("ios", "macos"):
+            self.assertIn(f"  {job}:\n    if: inputs.build_apple\n", workflow)
+        self.assertEqual(workflow.count("if: inputs.build_apple"), 2)
+
     def test_all_five_packages_embed_allocated_name_and_number(self):
         workflow = (Path(__file__).parents[1] / "workflows/release.yml").read_text()
         for platform in ("apk", "appbundle", "ios", "macos", "windows"):

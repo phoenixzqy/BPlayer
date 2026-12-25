@@ -8,6 +8,11 @@ on:
         description: Optional identifier for matching an operator-script dispatch
         required: false
         type: string
+      build_apple:
+        description: Include iOS and macOS packages (requires two Mac runners)
+        required: false
+        type: boolean
+        default: false
       skip_tests:
         description: Skip release workflow unit tests for an automated dispatch
         required: false
@@ -164,6 +169,7 @@ jobs:
           retention-days: 1
 
   ios:
+    if: inputs.build_apple
     name: Build iOS
     needs: prepare
     runs-on: macos-latest
@@ -222,6 +228,7 @@ jobs:
           retention-days: 1
 
   macos:
+    if: inputs.build_apple
     name: Build macOS
     needs: prepare
     runs-on: macos-26-intel
