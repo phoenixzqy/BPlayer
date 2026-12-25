@@ -166,7 +166,7 @@ jobs:
   ios:
     name: Build iOS
     needs: prepare
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - name: Check out source
@@ -224,7 +224,7 @@ jobs:
   macos:
     name: Build macOS
     needs: prepare
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - name: Check out source
